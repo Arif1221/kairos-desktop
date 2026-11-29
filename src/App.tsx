@@ -2044,6 +2044,15 @@ function PlayerBar() {
                   {current.artist}
                   {current.album ? ` • ${current.album}` : ""}
                 </p>
+                {player.viaEmbed ? (
+                  <p
+                    className="mt-0.5 truncate text-[11px] font-medium"
+                    style={{ color: "var(--accent)" }}
+                  >
+                    Playing via YouTube embed — the audio proxy was blocked
+                    for this song
+                  </p>
+                ) : null}
               </div>
               <button
                 type="button"
@@ -2398,6 +2407,15 @@ function FullPlayer() {
                   {current.artist}
                   {current.album ? ` • ${current.album}` : ""}
                 </p>
+                {player.viaEmbed ? (
+                  <p
+                    className="mt-1 text-xs font-medium"
+                    style={{ color: "var(--accent)" }}
+                  >
+                    Playing via YouTube embed — the audio proxy was blocked
+                    for this song
+                  </p>
+                ) : null}
               </div>
               <button
                 type="button"

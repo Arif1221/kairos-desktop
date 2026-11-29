@@ -15,21 +15,32 @@ import { extractTint, type Track } from "./model";
 // ---------------------------------------------------------------------------
 // Playback engines
 //
-// Songs play through the app's own server-side audio proxy: the server
-// resolves the track via the anonymous InnerTube player endpoint (the
-// ANDROID / IOS clients — the WEB player endpoint is bot-gated and the
-// nocookie embed refuses much of the catalogue), downloads the media
+// Songs play through the app's own server-side audio proxy first: the
+// server resolves the track via the anonymous InnerTube player endpoint
+// (the ANDROID / IOS clients — the WEB player endpoint is bot-gated and
+// the nocookie embed refuses much of the catalogue), downloads the media
 // itself, and hands the client a same-origin blob URL to play in a
 // plain <audio> element. The proxy exists because the signed
 // googlevideo URLs are bound to the resolving IP: handed to the
 // browser directly, every one of them 403'd. First play of a track
 // takes a few seconds while the server fetches it; after that the
-// cached copy is instant. Embedding music.youtube.com itself,
-// ytmdesktop2-style, is not possible in a browser: the site sends
-// X-Frame-Options: SAMEORIGIN, which Electron can strip and a web
-// page cannot.
+// cached copy is instant.
 //
-// The IFrame embed survives only as the Video view in the full player.
+// Embed fallback: YouTube bot-gates the /player endpoint from Vercel's
+// datacentre IPs, so for major-label songs the proxy 502s with "Sign
+// in to confirm you're not a bot". When the proxy fails for a track,
+// the player falls back to the youtube-nocookie.com embed via the
+// YouTube IFrame API, loaded in the user's own browser — YouTube then
+// sees the user's IP, not Vercel's, so the gated song plays. The embed
+// drives the same Kairos UI (transport, seekbar, volume, queue
+// auto-advance) and a small "via YouTube embed" chip says so. If the
+// embed also refuses the track (embedding disabled, 101/150), the
+// track is skipped like any other unplayable one. Embedding
+// music.youtube.com itself, ytmdesktop2-style, is not possible in a
+// browser: the site sends X-Frame-Options: SAMEORIGIN, which Electron
+// can strip and a web page cannot.
+//
+// The IFrame embed also survives as the Video view in the full player.
 // It boots lazily, only when the user asks for video, and any failure
 // there falls back to the audio stream — never to silence.
 // ---------------------------------------------------------------------------
@@ -116,6 +127,9 @@ interface PlayerState {
   radioLoading: boolean;
   /** True while the server fetches the current track's audio (first play). */
   loading: boolean;
+  /** True when the current track is playing through the YouTube embed
+   *  because the audio proxy was bot-gated for it. */
+  viaEmbed: boolean;
   /** Why playback is not happening, in words the user can act on. */
   playerError: string | null;
   /** Re-runs whatever failed: re-resolves the stream, or reloads video. */
@@ -165,6 +179,8 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const [expanded, setExpanded] = useState(false);
   const [videoMode, setVideoMode] = useState(true);
   const [engine, setEngine] = useState<Engine>("audio");
+  const [viaEmbed, setViaEmbed] = useState(false);
+  const viaEmbedRef = useRef(false);
   const [radioLoading, setRadioLoading] = useState(false);
   const [loading, setLoading] = useState(false);
   const [playerError, setPlayerError] = useState<string | null>(null);
@@ -204,6 +220,16 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const failedRef = useRef<Set<string>>(new Set());
   // Generation counter: stale async stream loads are ignored.
   const loadGenRef = useRef(0);
+  // Ref to the lazily-booted video player (defined below); the embed
+  // fallback needs it before its declaration in source order.
+  const bootVideoRef = useRef<() => Promise<boolean>>(() =>
+    Promise.resolve(false),
+  );
+  // Load generation for which the embed fallback was already tried —
+  // one fallback attempt per track, never a proxy/embed ping-pong.
+  const embedFallbackGenRef = useRef(-1);
+  // Stall timer for the embed fallback (cleared when PLAYING arrives).
+  const embedStallRef = useRef<number | null>(null);
   const watchdogRef = useRef<number | null>(null);
   const watchdogStateRef = useRef<{
     gen: number;
@@ -304,6 +330,84 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     [clearWatchdog],
   );
 
+  const clearEmbedStall = useCallback(() => {
+    if (embedStallRef.current != null) {
+      window.clearTimeout(embedStallRef.current);
+      embedStallRef.current = null;
+    }
+  }, []);
+
+  // -- Embed fallback --------------------------------------------------------
+  //
+  // When the audio proxy fails for a track (YouTube bot-gates the
+  // /player endpoint from Vercel's IPs), play it through the
+  // youtube-nocookie embed in this browser instead. YouTube sees the
+  // user's IP, not the datacentre's, so gated songs play. The embed
+  // becomes the engine: transport, seek, volume, queue advance and
+  // time polling all already key off engine === "video".
+  const startEmbedFallback = useCallback(
+    (track: Track, fromSec = 0) => {
+      const gen = loadGenRef.current;
+      clearWatchdog();
+      clearEmbedStall();
+      setLoading(true);
+      setPlayerError(null);
+      viaEmbedRef.current = true;
+      setViaEmbed(true);
+      setEngine("video");
+      void bootVideoRef.current().then((ok) => {
+        if (loadGenRef.current !== gen) return;
+        if (!ok || !videoRef.current) {
+          clearEmbedStall();
+          failTrackRef.current(
+            track,
+            "error",
+            "The audio proxy and the YouTube embed both refused this track.",
+          );
+          return;
+        }
+        videoRef.current.loadVideoById(track.videoId);
+        if (fromSec > 2) {
+          window.setTimeout(() => {
+            if (
+              loadGenRef.current === gen &&
+              stateRef.current.engine === "video"
+            ) {
+              videoRef.current?.seekTo(fromSec, true);
+            }
+          }, 900);
+        }
+        // If PLAYING never arrives, the embed is stalled, not loading:
+        // fail the track so the queue can move on. Cleared by the
+        // embed's onStateChange PLAYING handler.
+        embedStallRef.current = window.setTimeout(() => {
+          if (loadGenRef.current !== gen) return;
+          if (stateRef.current.engine !== "video") return;
+          if (stateRef.current.playing) return;
+          clearEmbedStall();
+          failTrackRef.current(track, "stalled");
+        }, 15000);
+        setLoading(false);
+      });
+    },
+    [clearEmbedStall, clearWatchdog],
+  );
+
+  // Try the embed fallback once for this load generation; if it was
+  // already tried (or the embed itself failed), fail the track.
+  const maybeEmbedFallback = useCallback(
+    (track: Track, fromSec = 0, detail?: string) => {
+      const gen = loadGenRef.current;
+      if (embedFallbackGenRef.current === gen) {
+        failTrackRef.current(track, "error", detail);
+        return;
+      }
+      embedFallbackGenRef.current = gen;
+      startEmbedFallback(track, fromSec);
+    },
+    [startEmbedFallback],
+  );
+
   // -- Audio engine ----------------------------------------------------------
 
   const startAudio = useCallback(
@@ -358,15 +462,17 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
           }
           // Surface the server's actual reason (it names the failing
           // stage: resolve vs download) instead of a generic message.
-          failTrackRef.current(
+          // A proxy failure is not the end of the track: the embed
+          // fallback plays it from this browser instead.
+          maybeEmbedFallback(
             track,
-            "error",
+            fromSec,
             err instanceof Error ? err.message : undefined,
           );
         }
       })();
     },
-    [armWatchdog],
+    [armWatchdog, maybeEmbedFallback],
   );
 
   const loadAt = useCallback(
@@ -381,6 +487,11 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       setPlaying(false);
       // Recorded in history only when playback actually starts.
       pendingRecordRef.current = track;
+      // Fresh track: audio proxy is primary again, embed fallback unused.
+      viaEmbedRef.current = false;
+      setViaEmbed(false);
+      embedFallbackGenRef.current = -1;
+      clearEmbedStall();
       // A new track always starts on the audio stream; if the full
       // player is open in Video view, the video effect re-attaches.
       setEngine("audio");
@@ -595,9 +706,11 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         const { queue: q, index: i } = stateRef.current;
         const track = pendingRecordRef.current ?? q[i];
         if (track) {
-          failTrackRef.current(
+          // A failed audio load (e.g. the proxy 502'd) tries the embed
+          // fallback before the track is failed.
+          maybeEmbedFallback(
             track,
-            "error",
+            timeRef.current,
             audioEl.error?.message || undefined,
           );
         }
@@ -658,6 +771,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
                   const YTS = window.YT;
                   if (!YTS) return;
                   if (e.data === YTS.PlayerState.PLAYING) {
+                    clearEmbedStall();
                     errorStreakRef.current = 0;
                     setPlayerError(null);
                     setPlaying(true);
@@ -679,11 +793,25 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
                 },
                 onError: () => {
                   if (stateRef.current.engine !== "video") return;
+                  const { queue: q, index: i } = stateRef.current;
+                  const track = q[i];
+                  if (viaEmbedRef.current) {
+                    // The embed was the fallback and it refused the
+                    // track too (embedding disabled, removed, or
+                    // blocked): no engine left to try — skip it.
+                    clearEmbedStall();
+                    if (track) {
+                      failTrackRef.current(
+                        track,
+                        "error",
+                        "That video can't be played in the app — embedding is disabled for it.",
+                      );
+                    }
+                    return;
+                  }
                   // The embed can't play this one (embedding disabled,
                   // removed, or blocked). Fall back to the audio stream
                   // for the same track — playback continues.
-                  const { queue: q, index: i } = stateRef.current;
-                  const track = q[i];
                   setVideoMode(false);
                   setPlayerError(
                     "That video can't be shown in the app — playing the audio instead.",
@@ -700,7 +828,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         });
       })
       .catch(() => false);
-  }, [startAudio]);
+  }, [startAudio, clearEmbedStall]);
+
+  bootVideoRef.current = bootVideo;
 
   const activateVideo = useCallback(async () => {
     const st0 = stateRef.current;
@@ -752,9 +882,11 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (showStageVideo) {
       void activateVideo();
-    } else if (engine === "video") {
+    } else if (engine === "video" && !viaEmbedRef.current) {
       // Leaving the Video view: the audio stream takes over, keeping the
-      // place and the play/pause state.
+      // place and the play/pause state. But when the embed is the
+      // fallback engine (proxy bot-gated), it keeps playing hidden —
+      // switching back to audio would just re-hit the failing proxy.
       const wasPlaying = stateRef.current.playing;
       const at = timeRef.current;
       videoRef.current?.pauseVideo();
@@ -804,11 +936,24 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const retryPlayback = useCallback(() => {
     errorStreakRef.current = 0;
     failedRef.current.clear();
+    embedFallbackGenRef.current = -1;
+    clearEmbedStall();
     setPlayerError(null);
     const { queue: q, index: i } = stateRef.current;
     const track = q[i];
     if (!track) return;
     pendingRecordRef.current = track;
+    // A retry always tries the audio proxy again first; the embed
+    // fallback re-engages only if the proxy fails again.
+    const wasEmbedFallback = viaEmbedRef.current;
+    if (wasEmbedFallback) {
+      viaEmbedRef.current = false;
+      setViaEmbed(false);
+      videoRef.current?.pauseVideo();
+      setEngine("audio");
+      startAudio(track, 0);
+      return;
+    }
     if (stateRef.current.engine === "video" && videoRef.current) {
       videoRef.current.loadVideoById(track.videoId);
       setPlaying(true);
@@ -816,7 +961,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     }
     setEngine("audio");
     startAudio(track, 0);
-  }, [startAudio]);
+  }, [startAudio, clearEmbedStall]);
 
   const dismissPlayerError = useCallback(() => setPlayerError(null), []);
 
@@ -937,6 +1082,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       retryPlayback,
       dismissPlayerError,
       tint,
+      viaEmbed,
       playTracks,
       playTrack,
       togglePlay,
@@ -973,6 +1119,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       retryPlayback,
       dismissPlayerError,
       tint,
+      viaEmbed,
       playTracks,
       playTrack,
       togglePlay,
