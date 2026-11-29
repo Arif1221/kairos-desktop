@@ -1,3 +1,5 @@
+⚠️ Unfinished future product — work in progress, not ready for use.
+
 # Kairos Desktop — YouTube Music Desktop
 
 A standalone, logged-out YouTube Music desktop client, wearing the Kairos design.
