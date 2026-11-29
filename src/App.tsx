@@ -2044,15 +2044,6 @@ function PlayerBar() {
                   {current.artist}
                   {current.album ? ` • ${current.album}` : ""}
                 </p>
-                {player.viaEmbed ? (
-                  <p
-                    className="mt-0.5 truncate text-[11px] font-medium"
-                    style={{ color: "var(--accent)" }}
-                  >
-                    Playing via YouTube embed — the audio proxy was blocked
-                    for this song
-                  </p>
-                ) : null}
               </div>
               <button
                 type="button"
@@ -2318,41 +2309,6 @@ function FullPlayer() {
               {current.album || "YouTube Music"}
             </p>
           </div>
-          <div
-            className="flex items-center gap-1 rounded-full p-1"
-            style={{ background: "rgba(255,255,255,0.08)" }}
-            role="group"
-            aria-label="Stage view"
-          >
-            <button
-              type="button"
-              aria-pressed={player.videoMode}
-              onClick={() => player.setVideoMode(true)}
-              className="flex items-center gap-1.5 px-3 text-xs font-medium"
-              style={{
-                borderRadius: 999,
-                height: 32,
-                background: player.videoMode ? "var(--ink)" : undefined,
-                color: player.videoMode ? "var(--ink-fg)" : "var(--dim)",
-              }}
-            >
-              <I.Monitor size={14} /> Video
-            </button>
-            <button
-              type="button"
-              aria-pressed={!player.videoMode}
-              onClick={() => player.setVideoMode(false)}
-              className="flex items-center gap-1.5 px-3 text-xs font-medium"
-              style={{
-                borderRadius: 999,
-                height: 32,
-                background: !player.videoMode ? "var(--ink)" : undefined,
-                color: !player.videoMode ? "var(--ink-fg)" : "var(--dim)",
-              }}
-            >
-              <I.Library size={14} /> Artwork
-            </button>
-          </div>
         </div>
 
         {/* Stage body */}
@@ -2368,32 +2324,25 @@ function FullPlayer() {
             className="flex shrink-0 flex-col"
             style={{ width: "var(--stage-video-width)" }}
           >
-            {player.videoMode ? (
-              <div
-                style={{ width: "100%", aspectRatio: "16 / 9" }}
-                aria-hidden="true"
+            <div
+              className="flex items-center justify-center"
+              style={{ width: "100%", aspectRatio: "16 / 9" }}
+            >
+              <img
+                src={current.thumb}
+                alt={`Artwork for ${current.title}`}
+                className="kairos-coverplay h-full object-contain"
+                style={{
+                  maxWidth: "min(100%, 46vh)",
+                  aspectRatio: "1 / 1",
+                  borderRadius: 12,
+                  transform: player.playing ? "scale(1)" : "scale(0.94)",
+                  boxShadow: player.playing
+                    ? `0 24px 70px rgba(0,0,0,0.55), 0 18px 60px rgba(${player.tint},0.35)`
+                    : "0 24px 70px rgba(0,0,0,0.55)",
+                }}
               />
-            ) : (
-              <div
-                className="flex items-center justify-center"
-                style={{ width: "100%", aspectRatio: "16 / 9" }}
-              >
-                <img
-                  src={current.thumb}
-                  alt={`Artwork for ${current.title}`}
-                  className="kairos-coverplay h-full object-contain"
-                  style={{
-                    maxWidth: "min(100%, 46vh)",
-                    aspectRatio: "1 / 1",
-                    borderRadius: 12,
-                    transform: player.playing ? "scale(1)" : "scale(0.94)",
-                    boxShadow: player.playing
-                      ? `0 24px 70px rgba(0,0,0,0.55), 0 18px 60px rgba(${player.tint},0.35)`
-                      : "0 24px 70px rgba(0,0,0,0.55)",
-                  }}
-                />
-              </div>
-            )}
+            </div>
 
             <div className="mt-5 flex items-start justify-between gap-3">
               <div className="min-w-0">
@@ -2407,15 +2356,6 @@ function FullPlayer() {
                   {current.artist}
                   {current.album ? ` • ${current.album}` : ""}
                 </p>
-                {player.viaEmbed ? (
-                  <p
-                    className="mt-1 text-xs font-medium"
-                    style={{ color: "var(--accent)" }}
-                  >
-                    Playing via YouTube embed — the audio proxy was blocked
-                    for this song
-                  </p>
-                ) : null}
               </div>
               <button
                 type="button"
@@ -2810,10 +2750,11 @@ function FullPlayer() {
                   <div>
                     <dt style={{ color: "var(--dim)" }}>Playback</dt>
                     <dd className="mt-0.5" style={{ color: "var(--dim)" }}>
-                      Streamed through YouTube's privacy-enhanced embed
-                      (youtube-nocookie) — no account, no sign-in, no tracking
-                      cookies. Catalogue data comes from the anonymous
-                      InnerTube API.
+                      Audio only, streamed through the app's own
+                      audio proxy — no account, no sign-in. Catalogue data
+                      comes from the anonymous InnerTube API. Some
+                      major-label songs can't be streamed from this
+                      deployment and will show an error instead of playing.
                     </dd>
                   </div>
                   <div>

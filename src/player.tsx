@@ -1,4 +1,3 @@
-import type { CSSProperties } from "react";
 import {
   createContext,
   useCallback,
@@ -13,100 +12,24 @@ import { api } from "./api";
 import { extractTint, type Track } from "./model";
 
 // ---------------------------------------------------------------------------
-// Playback engines
+// Playback: audio proxy only.
 //
-// Songs play through the app's own server-side audio proxy first: the
-// server resolves the track via the anonymous InnerTube player endpoint
-// (the ANDROID / IOS clients — the WEB player endpoint is bot-gated and
-// the nocookie embed refuses much of the catalogue), downloads the media
-// itself, and hands the client a same-origin blob URL to play in a
-// plain <audio> element. The proxy exists because the signed
-// googlevideo URLs are bound to the resolving IP: handed to the
+// Songs play through the app's own server-side audio proxy: the server
+// resolves the track via the anonymous InnerTube player endpoint,
+// downloads the media itself, and hands the client a same-origin blob
+// URL to play in a plain <audio> element. The proxy exists because the
+// signed googlevideo URLs are bound to the resolving IP: handed to the
 // browser directly, every one of them 403'd. First play of a track
 // takes a few seconds while the server fetches it; after that the
 // cached copy is instant.
 //
-// Embed fallback: YouTube bot-gates the /player endpoint from Vercel's
-// datacentre IPs, so for major-label songs the proxy 502s with "Sign
-// in to confirm you're not a bot". When the proxy fails for a track,
-// the player falls back to the youtube-nocookie.com embed via the
-// YouTube IFrame API, loaded in the user's own browser — YouTube then
-// sees the user's IP, not Vercel's, so the gated song plays. The embed
-// drives the same Kairos UI (transport, seekbar, volume, queue
-// auto-advance) and a small "via YouTube embed" chip says so. If the
-// embed also refuses the track (embedding disabled, 101/150), the
-// track is skipped like any other unplayable one. Embedding
-// music.youtube.com itself, ytmdesktop2-style, is not possible in a
-// browser: the site sends X-Frame-Options: SAMEORIGIN, which Electron
-// can strip and a web page cannot.
-//
-// The IFrame embed also survives as the Video view in the full player.
-// It boots lazily, only when the user asks for video, and any failure
-// there falls back to the audio stream — never to silence.
+// There is deliberately no YouTube embed fallback here. YouTube
+// bot-gates the /player endpoint from Vercel's datacentre IPs, so for
+// major-label songs the proxy 502s with "Sign in to confirm you're
+// not a bot" — and those songs simply do not play on this deployment.
+// That is the honest limitation of proxy-only playback; the player
+// says so instead of silently switching to an embed.
 // ---------------------------------------------------------------------------
-
-interface YTPlayer {
-  loadVideoById(id: string): void;
-  cueVideoById(id: string): void;
-  playVideo(): void;
-  pauseVideo(): void;
-  seekTo(sec: number, allowSeekAhead: boolean): void;
-  getCurrentTime(): number;
-  getDuration(): number;
-  setVolume(v: number): void;
-  getVolume(): number;
-  mute(): void;
-  unMute(): void;
-  isMuted(): boolean;
-  destroy(): void;
-}
-
-declare global {
-  interface Window {
-    YT?: {
-      Player: new (
-        el: HTMLElement,
-        opts: Record<string, unknown>,
-      ) => YTPlayer;
-      PlayerState: { ENDED: number; PLAYING: number; PAUSED: number };
-    };
-    onYouTubeIframeAPIReady?: () => void;
-  }
-}
-
-let apiPromise: Promise<void> | null = null;
-function loadYouTubeApi(): Promise<void> {
-  if (window.YT?.Player) return Promise.resolve();
-  if (apiPromise) return apiPromise;
-  apiPromise = new Promise<void>((resolve, reject) => {
-    // A blocked or stalled script must surface as an error, never as a
-    // player that silently never appears. On failure the cached promise
-    // is dropped so a retry can try again.
-    const fail = (err: Error) => {
-      apiPromise = null;
-      reject(err);
-    };
-    const timer = window.setTimeout(
-      () => fail(new Error("Timed out loading the YouTube player")),
-      15000,
-    );
-    const prev = window.onYouTubeIframeAPIReady;
-    window.onYouTubeIframeAPIReady = () => {
-      window.clearTimeout(timer);
-      prev?.();
-      resolve();
-    };
-    const script = document.createElement("script");
-    script.src = "https://www.youtube.com/iframe_api";
-    script.async = true;
-    script.onerror = () => {
-      window.clearTimeout(timer);
-      fail(new Error("The YouTube player script failed to load"));
-    };
-    document.head.appendChild(script);
-  });
-  return apiPromise;
-}
 
 export type RepeatMode = "off" | "all" | "one";
 
@@ -123,16 +46,12 @@ interface PlayerState {
   shuffle: boolean;
   repeat: RepeatMode;
   expanded: boolean;
-  videoMode: boolean;
   radioLoading: boolean;
   /** True while the server fetches the current track's audio (first play). */
   loading: boolean;
-  /** True when the current track is playing through the YouTube embed
-   *  because the audio proxy was bot-gated for it. */
-  viaEmbed: boolean;
   /** Why playback is not happening, in words the user can act on. */
   playerError: string | null;
-  /** Re-runs whatever failed: re-resolves the stream, or reloads video. */
+  /** Re-runs whatever failed: re-resolves the stream. */
   retryPlayback: () => void;
   dismissPlayerError: () => void;
   tint: string;
@@ -147,7 +66,6 @@ interface PlayerState {
   toggleShuffle: () => void;
   cycleRepeat: () => void;
   setExpanded: (v: boolean) => void;
-  setVideoMode: (v: boolean) => void;
   playAt: (i: number) => void;
   removeAt: (i: number) => void;
 }
@@ -160,11 +78,7 @@ export function usePlayer(): PlayerState {
   return ctx;
 }
 
-type Engine = "audio" | "video";
-
 export function PlayerProvider({ children }: { children: ReactNode }) {
-  const mountRef = useRef<HTMLDivElement>(null);
-  const videoRef = useRef<YTPlayer | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [audioEl, setAudioEl] = useState<HTMLAudioElement | null>(null);
   const [queue, setQueue] = useState<Track[]>([]);
@@ -177,10 +91,6 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const [shuffle, setShuffle] = useState(false);
   const [repeat, setRepeat] = useState<RepeatMode>("off");
   const [expanded, setExpanded] = useState(false);
-  const [videoMode, setVideoMode] = useState(true);
-  const [engine, setEngine] = useState<Engine>("audio");
-  const [viaEmbed, setViaEmbed] = useState(false);
-  const viaEmbedRef = useRef(false);
   const [radioLoading, setRadioLoading] = useState(false);
   const [loading, setLoading] = useState(false);
   const [playerError, setPlayerError] = useState<string | null>(null);
@@ -191,9 +101,6 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     index,
     shuffle,
     repeat,
-    engine,
-    videoMode,
-    expanded,
     volume,
     muted,
     playing,
@@ -203,9 +110,6 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     index,
     shuffle,
     repeat,
-    engine,
-    videoMode,
-    expanded,
     volume,
     muted,
     playing,
@@ -220,16 +124,6 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const failedRef = useRef<Set<string>>(new Set());
   // Generation counter: stale async stream loads are ignored.
   const loadGenRef = useRef(0);
-  // Ref to the lazily-booted video player (defined below); the embed
-  // fallback needs it before its declaration in source order.
-  const bootVideoRef = useRef<() => Promise<boolean>>(() =>
-    Promise.resolve(false),
-  );
-  // Load generation for which the embed fallback was already tried —
-  // one fallback attempt per track, never a proxy/embed ping-pong.
-  const embedFallbackGenRef = useRef(-1);
-  // Stall timer for the embed fallback (cleared when PLAYING arrives).
-  const embedStallRef = useRef<number | null>(null);
   const watchdogRef = useRef<number | null>(null);
   const watchdogStateRef = useRef<{
     gen: number;
@@ -285,9 +179,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   // every 5s that the playhead is actually advancing. Three checks in a
   // row with no progress (15s) means the track has stalled — fail it
   // instead of spinning forever. A track that IS advancing is never
-  // failed, however long it has been loaded: the old one-shot timer
-  // could fire after `playing` had already cleared it in a race and
-  // kill a healthy track.
+  // failed, however long it has been loaded.
   const armWatchdog = useCallback(
     (gen: number, track: Track) => {
       clearWatchdog();
@@ -303,13 +195,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
           clearWatchdog();
           return;
         }
-        if (stateRef.current.engine !== "audio") return;
         const a = audioRef.current;
         if (!a) return;
-        // Paused by the user or ended: not a stall. (The watchdog is
-        // armed only after play() resolves, so a track sitting at
-        // readyState 0 with an unmoving playhead here is genuinely
-        // stuck, not still loading.)
+        // Paused by the user or ended: not a stall.
         if (a.paused || a.ended) {
           st.lastTime = a.currentTime;
           st.stalls = 0;
@@ -330,85 +218,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     [clearWatchdog],
   );
 
-  const clearEmbedStall = useCallback(() => {
-    if (embedStallRef.current != null) {
-      window.clearTimeout(embedStallRef.current);
-      embedStallRef.current = null;
-    }
-  }, []);
-
-  // -- Embed fallback --------------------------------------------------------
-  //
-  // When the audio proxy fails for a track (YouTube bot-gates the
-  // /player endpoint from Vercel's IPs), play it through the
-  // youtube-nocookie embed in this browser instead. YouTube sees the
-  // user's IP, not the datacentre's, so gated songs play. The embed
-  // becomes the engine: transport, seek, volume, queue advance and
-  // time polling all already key off engine === "video".
-  const startEmbedFallback = useCallback(
-    (track: Track, fromSec = 0) => {
-      const gen = loadGenRef.current;
-      clearWatchdog();
-      clearEmbedStall();
-      setLoading(true);
-      setPlayerError(null);
-      viaEmbedRef.current = true;
-      setViaEmbed(true);
-      setEngine("video");
-      void bootVideoRef.current().then((ok) => {
-        if (loadGenRef.current !== gen) return;
-        if (!ok || !videoRef.current) {
-          clearEmbedStall();
-          failTrackRef.current(
-            track,
-            "error",
-            "The audio proxy and the YouTube embed both refused this track.",
-          );
-          return;
-        }
-        videoRef.current.loadVideoById(track.videoId);
-        if (fromSec > 2) {
-          window.setTimeout(() => {
-            if (
-              loadGenRef.current === gen &&
-              stateRef.current.engine === "video"
-            ) {
-              videoRef.current?.seekTo(fromSec, true);
-            }
-          }, 900);
-        }
-        // If PLAYING never arrives, the embed is stalled, not loading:
-        // fail the track so the queue can move on. Cleared by the
-        // embed's onStateChange PLAYING handler.
-        embedStallRef.current = window.setTimeout(() => {
-          if (loadGenRef.current !== gen) return;
-          if (stateRef.current.engine !== "video") return;
-          if (stateRef.current.playing) return;
-          clearEmbedStall();
-          failTrackRef.current(track, "stalled");
-        }, 15000);
-        setLoading(false);
-      });
-    },
-    [clearEmbedStall, clearWatchdog],
-  );
-
-  // Try the embed fallback once for this load generation; if it was
-  // already tried (or the embed itself failed), fail the track.
-  const maybeEmbedFallback = useCallback(
-    (track: Track, fromSec = 0, detail?: string) => {
-      const gen = loadGenRef.current;
-      if (embedFallbackGenRef.current === gen) {
-        failTrackRef.current(track, "error", detail);
-        return;
-      }
-      embedFallbackGenRef.current = gen;
-      startEmbedFallback(track, fromSec);
-    },
-    [startEmbedFallback],
-  );
-
-  // -- Audio engine ----------------------------------------------------------
+  // -- Audio engine (the only engine) ----------------------------------------
 
   const startAudio = useCallback(
     (track: Track, fromSec = 0, autoplay = true) => {
@@ -462,17 +272,17 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
           }
           // Surface the server's actual reason (it names the failing
           // stage: resolve vs download) instead of a generic message.
-          // A proxy failure is not the end of the track: the embed
-          // fallback plays it from this browser instead.
-          maybeEmbedFallback(
+          // There is no fallback engine: a proxy failure fails the
+          // track, honestly.
+          failTrackRef.current(
             track,
-            fromSec,
+            "error",
             err instanceof Error ? err.message : undefined,
           );
         }
       })();
     },
-    [armWatchdog, maybeEmbedFallback],
+    [armWatchdog],
   );
 
   const loadAt = useCallback(
@@ -487,15 +297,6 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       setPlaying(false);
       // Recorded in history only when playback actually starts.
       pendingRecordRef.current = track;
-      // Fresh track: audio proxy is primary again, embed fallback unused.
-      viaEmbedRef.current = false;
-      setViaEmbed(false);
-      embedFallbackGenRef.current = -1;
-      clearEmbedStall();
-      // A new track always starts on the audio stream; if the full
-      // player is open in Video view, the video effect re-attaches.
-      setEngine("audio");
-      videoRef.current?.pauseVideo();
       startAudio(track);
       if (radioSeedRef.current === track.videoId && i >= tracks.length - 1) {
         void fetchRadio(track, tracks);
@@ -523,24 +324,18 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     [loadAt],
   );
 
-  // -- Engine transport helpers ----------------------------------------------
+  // -- Transport -------------------------------------------------------------
 
   const playEngine = useCallback(() => {
-    if (stateRef.current.engine === "video") videoRef.current?.playVideo();
-    else void audioRef.current?.play().catch(() => undefined);
+    void audioRef.current?.play().catch(() => undefined);
   }, []);
 
   const pauseEngine = useCallback(() => {
-    if (stateRef.current.engine === "video") videoRef.current?.pauseVideo();
-    else audioRef.current?.pause();
+    audioRef.current?.pause();
   }, []);
 
   const seekEngine = useCallback((sec: number) => {
-    if (stateRef.current.engine === "video") {
-      videoRef.current?.seekTo(sec, true);
-    } else if (audioRef.current) {
-      audioRef.current.currentTime = sec;
-    }
+    if (audioRef.current) audioRef.current.currentTime = sec;
   }, []);
 
   const advance = useCallback(
@@ -675,10 +470,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       }
     };
     const onPause = () => {
-      if (stateRef.current.engine === "audio") setPlaying(false);
+      setPlaying(false);
     };
     const onTime = () => {
-      if (stateRef.current.engine !== "audio") return;
       timeRef.current = audioEl.currentTime || 0;
       setCurrentTime(timeRef.current);
       if (audioEl.duration) setDuration(audioEl.duration);
@@ -691,26 +485,22 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     };
     const onEnded = () => {
       clearWatchdog();
-      if (stateRef.current.engine === "audio") advanceRef.current(true);
+      advanceRef.current(true);
     };
     const onError = () => {
-      if (stateRef.current.engine !== "audio") return;
       // The loadAt play() promise reports most failures itself; this is
       // the backstop for mid-load network errors. Debounced by gen so a
       // stale error from a replaced track can't fail the new one.
       const gen = loadGenRef.current;
       window.setTimeout(() => {
         if (loadGenRef.current !== gen) return;
-        if (stateRef.current.engine !== "audio") return;
         if (audioEl.readyState >= 3) return;
         const { queue: q, index: i } = stateRef.current;
         const track = pendingRecordRef.current ?? q[i];
         if (track) {
-          // A failed audio load (e.g. the proxy 502'd) tries the embed
-          // fallback before the track is failed.
-          maybeEmbedFallback(
+          failTrackRef.current(
             track,
-            timeRef.current,
+            "error",
             audioEl.error?.message || undefined,
           );
         }
@@ -729,193 +519,6 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       audioEl.removeEventListener("error", onError);
     };
   }, [audioEl, clearWatchdog]);
-
-  // -- Video engine (full-player Video view only) ------------------------------
-
-  const bootVideo = useCallback((): Promise<boolean> => {
-    if (videoRef.current) return Promise.resolve(true);
-    if (!mountRef.current) return Promise.resolve(false);
-    return loadYouTubeApi()
-      .then(() => {
-        const YT = window.YT;
-        if (!YT || !mountRef.current) return false;
-        if (videoRef.current) return true;
-        const mount = mountRef.current;
-        mount.innerHTML = "";
-        const holder = document.createElement("div");
-        holder.style.width = "100%";
-        holder.style.height = "100%";
-        mount.appendChild(holder);
-        return new Promise<boolean>((resolve) => {
-          const timer = window.setTimeout(() => resolve(false), 12000);
-          try {
-            videoRef.current = new YT.Player(holder, {
-              host: "https://www.youtube-nocookie.com",
-              width: "100%",
-              height: "100%",
-              playerVars: {
-                autoplay: 0,
-                rel: 0,
-                playsinline: 1,
-                modestbranding: 1,
-              },
-              events: {
-                onReady: (e: { target: YTPlayer }) => {
-                  window.clearTimeout(timer);
-                  e.target.setVolume(stateRef.current.volume);
-                  if (stateRef.current.muted) e.target.mute();
-                  resolve(true);
-                },
-                onStateChange: (e: { data: number; target: YTPlayer }) => {
-                  if (stateRef.current.engine !== "video") return;
-                  const YTS = window.YT;
-                  if (!YTS) return;
-                  if (e.data === YTS.PlayerState.PLAYING) {
-                    clearEmbedStall();
-                    errorStreakRef.current = 0;
-                    setPlayerError(null);
-                    setPlaying(true);
-                    const d = e.target.getDuration();
-                    if (d) setDuration(d);
-                    const pending = pendingRecordRef.current;
-                    const { queue: q, index: i } = stateRef.current;
-                    if (pending && q[i]?.videoId === pending.videoId) {
-                      pendingRecordRef.current = null;
-                      void api
-                        .recordPlay({ track: pending })
-                        .catch(() => undefined);
-                    }
-                  } else if (e.data === YTS.PlayerState.PAUSED) {
-                    setPlaying(false);
-                  } else if (e.data === YTS.PlayerState.ENDED) {
-                    advanceRef.current(true);
-                  }
-                },
-                onError: () => {
-                  if (stateRef.current.engine !== "video") return;
-                  const { queue: q, index: i } = stateRef.current;
-                  const track = q[i];
-                  if (viaEmbedRef.current) {
-                    // The embed was the fallback and it refused the
-                    // track too (embedding disabled, removed, or
-                    // blocked): no engine left to try — skip it.
-                    clearEmbedStall();
-                    if (track) {
-                      failTrackRef.current(
-                        track,
-                        "error",
-                        "That video can't be played in the app — embedding is disabled for it.",
-                      );
-                    }
-                    return;
-                  }
-                  // The embed can't play this one (embedding disabled,
-                  // removed, or blocked). Fall back to the audio stream
-                  // for the same track — playback continues.
-                  setVideoMode(false);
-                  setPlayerError(
-                    "That video can't be shown in the app — playing the audio instead.",
-                  );
-                  setEngine("audio");
-                  if (track) startAudio(track, timeRef.current);
-                },
-              },
-            });
-          } catch {
-            window.clearTimeout(timer);
-            resolve(false);
-          }
-        });
-      })
-      .catch(() => false);
-  }, [startAudio, clearEmbedStall]);
-
-  bootVideoRef.current = bootVideo;
-
-  const activateVideo = useCallback(async () => {
-    const st0 = stateRef.current;
-    const track = st0.queue[st0.index];
-    if (!track) return;
-    const at = timeRef.current;
-    const wasPlaying = st0.playing;
-    audioRef.current?.pause();
-    const ok = await bootVideo();
-    const st = stateRef.current;
-    if (
-      !ok ||
-      !videoRef.current ||
-      !st.expanded ||
-      !st.videoMode ||
-      st.queue[st.index]?.videoId !== track.videoId
-    ) {
-      if (!ok) {
-        setVideoMode(false);
-        setPlayerError(
-          "Video couldn't load here — the audio keeps playing instead.",
-        );
-      }
-      // We paused the audio to make room for video; hand it back.
-      if (wasPlaying && stateRef.current.engine === "audio") {
-        void audioRef.current?.play().catch(() => undefined);
-      }
-      return;
-    }
-    setEngine("video");
-    if (wasPlaying) {
-      videoRef.current.loadVideoById(track.videoId);
-      if (at > 2) {
-        // The embed starts at 0; jump to the audio position once it can.
-        window.setTimeout(() => {
-          if (stateRef.current.engine === "video") {
-            videoRef.current?.seekTo(at, true);
-          }
-        }, 900);
-      }
-    } else {
-      videoRef.current.cueVideoById(track.videoId);
-      if (at > 2) videoRef.current.seekTo(at, true);
-    }
-  }, [bootVideo]);
-
-  const showStageVideo = expanded && videoMode && current != null;
-
-  useEffect(() => {
-    if (showStageVideo) {
-      void activateVideo();
-    } else if (engine === "video" && !viaEmbedRef.current) {
-      // Leaving the Video view: the audio stream takes over, keeping the
-      // place and the play/pause state. But when the embed is the
-      // fallback engine (proxy bot-gated), it keeps playing hidden —
-      // switching back to audio would just re-hit the failing proxy.
-      const wasPlaying = stateRef.current.playing;
-      const at = timeRef.current;
-      videoRef.current?.pauseVideo();
-      setEngine("audio");
-      if (current) startAudio(current, at, wasPlaying);
-    }
-    // Only on stage-view / track changes.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [showStageVideo, current?.videoId]);
-
-  // Progress polling for the video engine (the audio engine reports via
-  // timeupdate).
-  useEffect(() => {
-    const t = window.setInterval(() => {
-      if (stateRef.current.engine !== "video") return;
-      const p = videoRef.current;
-      if (!p) return;
-      try {
-        const ct = p.getCurrentTime() || 0;
-        timeRef.current = ct;
-        setCurrentTime(ct);
-        const d = p.getDuration();
-        if (d) setDuration(d);
-      } catch {
-        // Player mid-swap; ignore.
-      }
-    }, 250);
-    return () => window.clearInterval(t);
-  }, []);
 
   useEffect(() => {
     if (!current) return;
@@ -936,32 +539,13 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const retryPlayback = useCallback(() => {
     errorStreakRef.current = 0;
     failedRef.current.clear();
-    embedFallbackGenRef.current = -1;
-    clearEmbedStall();
     setPlayerError(null);
     const { queue: q, index: i } = stateRef.current;
     const track = q[i];
     if (!track) return;
     pendingRecordRef.current = track;
-    // A retry always tries the audio proxy again first; the embed
-    // fallback re-engages only if the proxy fails again.
-    const wasEmbedFallback = viaEmbedRef.current;
-    if (wasEmbedFallback) {
-      viaEmbedRef.current = false;
-      setViaEmbed(false);
-      videoRef.current?.pauseVideo();
-      setEngine("audio");
-      startAudio(track, 0);
-      return;
-    }
-    if (stateRef.current.engine === "video" && videoRef.current) {
-      videoRef.current.loadVideoById(track.videoId);
-      setPlaying(true);
-      return;
-    }
-    setEngine("audio");
     startAudio(track, 0);
-  }, [startAudio, clearEmbedStall]);
+  }, [startAudio]);
 
   const dismissPlayerError = useCallback(() => setPlayerError(null), []);
 
@@ -975,7 +559,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     // Nothing loaded into the engine (e.g. after a failed load): Play
     // re-resolves the current track's stream.
     const audio = audioRef.current;
-    if (stateRef.current.engine === "audio" && audio && !audio.src) {
+    if (audio && !audio.src) {
       const { queue: q, index: i } = stateRef.current;
       const track = q[i];
       if (track) {
@@ -991,10 +575,6 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const toggleMute = useCallback(() => {
     const nextMuted = !muted;
     if (audioRef.current) audioRef.current.muted = nextMuted;
-    if (videoRef.current) {
-      if (nextMuted) videoRef.current.mute();
-      else videoRef.current.unMute();
-    }
     setMuted(nextMuted);
   }, [muted]);
 
@@ -1041,10 +621,6 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       audioRef.current.volume = v / 100;
       if (v > 0) audioRef.current.muted = false;
     }
-    if (videoRef.current) {
-      videoRef.current.setVolume(v);
-      if (v > 0) videoRef.current.unMute();
-    }
     setVolumeState(v);
     setMuted(v === 0);
   }, []);
@@ -1075,14 +651,12 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       shuffle,
       repeat,
       expanded,
-      videoMode,
       radioLoading,
       loading,
       playerError,
       retryPlayback,
       dismissPlayerError,
       tint,
-      viaEmbed,
       playTracks,
       playTrack,
       togglePlay,
@@ -1095,7 +669,6 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       cycleRepeat: () =>
         setRepeat((r) => (r === "off" ? "all" : r === "all" ? "one" : "off")),
       setExpanded,
-      setVideoMode,
       playAt,
       removeAt,
     }),
@@ -1112,14 +685,12 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       shuffle,
       repeat,
       expanded,
-      videoMode,
       radioLoading,
       loading,
       playerError,
       retryPlayback,
       dismissPlayerError,
       tint,
-      viaEmbed,
       playTracks,
       playTrack,
       togglePlay,
@@ -1133,37 +704,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     ],
   );
 
-  const stageStyle: CSSProperties = showStageVideo
-    ? {
-        position: "fixed",
-        left: "var(--stage-video-left, 3.5rem)",
-        top: "var(--stage-video-top, 6.5rem)",
-        width: "var(--stage-video-width, min(54vw, 880px))",
-        aspectRatio: "16 / 9",
-        zIndex: 60,
-        borderRadius: 12,
-        overflow: "hidden",
-        background: "#000",
-        boxShadow: "0 24px 80px rgba(0,0,0,0.6)",
-      }
-    : {
-        position: "fixed",
-        right: 12,
-        bottom: 96,
-        width: 200,
-        height: 112,
-        zIndex: 5,
-        opacity: 0,
-        pointerEvents: "none",
-        overflow: "hidden",
-      };
-
   return (
-    <PlayerContext.Provider value={value}>
-      {children}
-      <div aria-hidden={!showStageVideo} style={stageStyle}>
-        <div ref={mountRef} style={{ width: "100%", height: "100%" }} />
-      </div>
-    </PlayerContext.Provider>
+    <PlayerContext.Provider value={value}>{children}</PlayerContext.Provider>
   );
 }
