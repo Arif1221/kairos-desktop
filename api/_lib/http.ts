@@ -15,7 +15,10 @@ export async function readBody(req: VercelRequest): Promise<Record<string, unkno
 }
 
 export function sendJson(res: VercelResponse, status: number, data: unknown): void {
-  res.status(status).setHeader("Content-Type", "application/json");
+  res
+    .status(status)
+    .setHeader("Content-Type", "application/json")
+    .setHeader("X-Kairos-Build", "20261129-tvhtml5");
   res.send(JSON.stringify(data));
 }
 

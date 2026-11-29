@@ -624,6 +624,17 @@ const STREAM_CLIENTS: StreamClient[] = [
     },
   },
   {
+    // TV clients are historically the least bot-gated player clients.
+    userAgent:
+      "Mozilla/5.0 (Linux; Tizen 6.0) AppleWebKit/537.36 (KHTML, like Gecko) Version/6.0 TV Safari/537.36",
+    client: {
+      clientName: "TVHTML5",
+      clientVersion: "7.20240111.09.00",
+      hl: "en",
+      gl: "US",
+    },
+  },
+  {
     userAgent:
       "com.google.android.youtube/20.10.38 (Linux; U; Android 14) gzip",
     client: {
