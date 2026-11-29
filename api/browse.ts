@@ -5,8 +5,8 @@ import {
   runsText,
   shelvesFromResponse,
   thumbFromRenderer,
-} from "./_lib/innertube";
-import { methodNotAllowed, sendError, sendJson } from "./_lib/http";
+} from "./_lib/innertube.js";
+import { methodNotAllowed, sendError, sendJson } from "./_lib/http.js";
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== "GET") return methodNotAllowed(res, "GET");

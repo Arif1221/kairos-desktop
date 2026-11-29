@@ -1,5 +1,5 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
-import { methodNotAllowed, readBody, sendError, sendJson } from "./_lib/http";
+import { methodNotAllowed, readBody, sendError, sendJson } from "./_lib/http.js";
 
 interface LrcHit {
   duration?: number;

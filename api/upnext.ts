@@ -1,6 +1,6 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
-import { bestThumb, findRenderer, innertube, parseDuration, runsList, runsText } from "./_lib/innertube";
-import { methodNotAllowed, sendError, sendJson } from "./_lib/http";
+import { bestThumb, findRenderer, innertube, parseDuration, runsList, runsText } from "./_lib/innertube.js";
+import { methodNotAllowed, sendError, sendJson } from "./_lib/http.js";
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== "GET") return methodNotAllowed(res, "GET");

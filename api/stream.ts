@@ -1,6 +1,6 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
-import { resolveStream } from "./_lib/innertube";
-import { sendJson } from "./_lib/http";
+import { resolveStream } from "./_lib/innertube.js";
+import { sendJson } from "./_lib/http.js";
 
 /**
  * Audio proxy — GET /api/stream?videoId=<id>

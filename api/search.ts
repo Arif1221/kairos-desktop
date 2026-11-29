@@ -1,6 +1,6 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
-import { SEARCH_PARAMS, innertube, shelvesFromResponse } from "./_lib/innertube";
-import { methodNotAllowed, readBody, sendError, sendJson } from "./_lib/http";
+import { SEARCH_PARAMS, innertube, shelvesFromResponse } from "./_lib/innertube.js";
+import { methodNotAllowed, readBody, sendError, sendJson } from "./_lib/http.js";
 
 const FILTERS = ["all", "songs", "videos", "albums", "artists", "playlists"] as const;
 
