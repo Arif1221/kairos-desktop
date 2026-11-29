@@ -5,9 +5,16 @@ A standalone, logged-out YouTube Music desktop client, wearing the Kairos design
 No Google account, no sign-in, no cookies. The catalogue comes from YouTube's
 anonymous InnerTube API (the same endpoints music.youtube.com serves to
 logged-out visitors), and songs play through a server-side audio proxy — the
-server resolves each track anonymously, downloads the audio itself, and the
-browser plays a same-origin stream, so playback doesn't depend on the YouTube
+serverless function resolves each track anonymously and streams the audio
+through to the browser same-origin, so playback doesn't depend on the YouTube
 embed player or on IP-bound stream URLs.
+
+This is the Vercel-deployable port of the app. It was originally built as a
+Muse Spaces app; that version's `@hatch/space-sdk` dependency is a local
+Muse runtime package and cannot install on Vercel, so this tree replaces it
+with plain Vite + React and Vercel Serverless Functions. The client code
+(`src/`) is the same app — Kairos Look system, 19 scenic seekbar scenes,
+six presets, Light / Dark / Pure-black themes.
 
 ## Features
 
@@ -28,42 +35,48 @@ embed player or on IP-bound stream URLs.
   seekbar scenes with live previews, motion, colour-sync, knob and transport
   shapes — all on the Look page, applying instantly.
 - **Local library only** — likes, playlists, saved albums/artists and
-  history live in the app's own database; nothing leaves the machine.
+  history live in the browser's localStorage; nothing leaves the machine.
 
 ## Playback
 
-Songs are played from a server-side audio proxy (`server/src/actions.ts`):
-the server resolves the track's stream anonymously via InnerTube, downloads
-the uncapped progressive audio itself (parallel Range chunks, retries, cached
-as blobs for the newest 48 tracks), and serves it same-origin. First play
-takes a few seconds ("Fetching the audio"); replays are instant. The YouTube
-embed remains only as the full player's optional Video view, and any video
-failure falls back to the song's audio.
+Songs play through `api/stream.ts`: the function resolves the track's
+stream anonymously via InnerTube (ANDROID / IOS player endpoints,
+preferring the uncapped progressive itag 18 format), then streams the
+bytes through to the browser with the browser's Range header passed
+straight to googlevideo — nothing is downloaded in full and nothing is
+stored. First play takes a few seconds while the stream is resolved;
+seeking sends a new Range request. The YouTube embed remains only as
+the full player's optional Video view, and any video failure falls
+back to the song's audio.
 
-Note: the design follows the ytmdesktop2 pattern (a YouTube Music desktop
-client), but music.youtube.com sends `X-Frame-Options: SAMEORIGIN`, so it
-cannot be framed in a plain browser page — only Electron can strip that
-header. The audio-proxy path gets the same result (the whole catalogue
-plays, logged-out) through a route a web page is allowed.
+Note: the design follows the ytmdesktop2 pattern (a YouTube Music
+desktop client), but music.youtube.com sends `X-Frame-Options:
+SAMEORIGIN`, so it cannot be framed in a plain browser page — only
+Electron can strip that header. The audio-proxy path gets the same
+result (the whole catalogue plays, logged-out) through a route a web
+page is allowed.
 
 ## Running it
 
-This source is the Muse Spaces (TypeScript) app as built — `bun` based:
-
 ```sh
-bun install
-bun run build
+npm install
+npm run dev      # local dev server (Vite + /api via `vercel dev`)
+npm run build    # production build (tsc + Vite) -> dist/
 ```
 
-`package.json` references `@hatch/space-sdk` from the local Muse runtime
-(`file:/opt/hatch/skills/spaces/ts-runtime/dist/space-sdk.tgz`); the server
-actions, drizzle migrations (`drizzle/`) and the `space.json` runtime manifest
-are part of that hosting. Outside the Muse runtime, the client (`client/src/`)
-and the InnerTube / audio-proxy logic in `server/src/actions.ts` are the
-portable core.
+For local API development, use the Vercel CLI (`vercel dev`), which
+serves the `api/` functions alongside the Vite app.
+
+## Deploying on Vercel
+
+Import this repo in Vercel (framework: Vite — `vercel.json` already
+sets `buildCommand: npm run build`, `outputDirectory: dist`). No
+environment variables are needed. The `api/` directory is deployed as
+Node Serverless Functions automatically.
 
 ## Stack
 
-- React 19 + TypeScript + Tailwind CSS 4 (client, `client/src/`)
-- Bun server actions + Drizzle (`server/src/`, `drizzle/`)
+- React 19 + TypeScript + Tailwind CSS 4 + Vite (client, `src/`)
+- Vercel Serverless Functions, Node runtime (`api/`)
 - Anonymous InnerTube catalogue + LRCLIB lyrics + server-side audio proxy
+- localStorage library (no database)

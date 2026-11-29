@@ -1,0 +1,427 @@
+/* Kairos design, brought over from the Kairos app / Kairos Web Player
+   (ui/theme/Theme.kt PlayerColors + Look.kt): warm neutrals, the Kairos rose
+   accent, 30px card radius, dot-grid backdrop, frosted panels, milky glass,
+   and the mixed-weight headline. Fonts are self-hosted variable fonts
+   imported in main.tsx — no Google Fonts request. */
+@import "tailwindcss";
+@import "tailwindcss-safe-area";
+
+@theme {
+  --text-xs: 12px;
+  --text-xs--line-height: 16px;
+  --text-sm: 14px;
+  --text-sm--line-height: 20px;
+  --text-base: 16px;
+  --text-base--line-height: 24px;
+  --text-lg: 18px;
+  --text-lg--line-height: 28px;
+  --text-xl: 20px;
+  --text-xl--line-height: 28px;
+  --text-2xl: 24px;
+  --text-2xl--line-height: 32px;
+  --text-3xl: 30px;
+  --text-3xl--line-height: 36px;
+  --text-4xl: 36px;
+  --text-4xl--line-height: 40px;
+  --font-display: "Urbanist Variable", "Urbanist", system-ui, sans-serif;
+}
+
+:root {
+  color-scheme: light;
+  --bg: #f7f7f4;
+  --surface: #ffffff;
+  --surface-2: #efefea;
+  --card: #ffffff;
+  --hover: rgba(21, 21, 21, 0.06);
+  --text: #151515;
+  --dim: #5c5c58;
+  --muted: #5c5c58;
+  --border: rgba(21, 21, 21, 0.3);
+  --line: rgba(21, 21, 21, 0.14);
+  --hairline-soft: rgba(21, 21, 21, 0.2);
+  --accent: #bd3657;
+  --on-accent: #ffffff;
+  --ink: #151515;
+  --ink-fg: #ffffff;
+  --chip: #f1f1ec;
+  --btn: #ffffff;
+  --panel: rgba(255, 255, 255, 0.8);
+  --sheet: #f7f7f4;
+  --mini: rgba(255, 255, 255, 0.96);
+  --dock: rgba(196, 199, 190, 0.82);
+  --row: #ffffff;
+  --card-soft: rgba(255, 255, 255, 0.92);
+  --dots: rgba(127, 127, 127, 0.2);
+  --glass-edge: rgba(255, 255, 255, 0.55);
+  --radius: 30px;
+  --tint: 189, 54, 87;
+  --stage-video-left: 1rem;
+  --stage-video-top: 5.5rem;
+  --stage-video-width: calc(100vw - 2rem);
+  --gutter: 16px;
+  --space-surface: var(--surface);
+  --space-surface-alt: var(--surface-2);
+  --space-muted: var(--dim);
+  --space-border: var(--border);
+  --space-accent: var(--accent);
+}
+
+/* Kairos dark — the app's night palette. Applied by the system preference
+   (unless the user forced light in Look) or by the .kairos-dark class. */
+@media (prefers-color-scheme: dark) {
+  :root:not(.kairos-light) {
+    color-scheme: dark;
+    --bg: #121211;
+    --surface: #1d1d1b;
+    --surface-2: #2b2b29;
+    --card: #1d1d1b;
+    --hover: rgba(255, 255, 255, 0.07);
+    --text: #f4f4f0;
+    --dim: #a9a9a3;
+    --muted: #a9a9a3;
+    --border: rgba(255, 255, 255, 0.45);
+    --line: rgba(255, 255, 255, 0.16);
+    --hairline-soft: rgba(255, 255, 255, 0.3);
+    --ink: #deded8;
+    --ink-fg: #151515;
+    --chip: #2b2b29;
+    --btn: #2b2b29;
+    --panel: rgba(22, 22, 21, 0.8);
+    --sheet: #1d1d1b;
+    --mini: rgba(38, 38, 36, 0.95);
+    --dock: rgba(60, 60, 58, 0.82);
+    --row: #2b2b29;
+    --card-soft: rgba(29, 29, 27, 0.85);
+    --dots: rgba(255, 255, 255, 0.08);
+    --glass-edge: rgba(255, 255, 255, 0.1);
+  }
+}
+.kairos-dark {
+  color-scheme: dark;
+  --bg: #121211;
+  --surface: #1d1d1b;
+  --surface-2: #2b2b29;
+  --card: #1d1d1b;
+  --hover: rgba(255, 255, 255, 0.07);
+  --text: #f4f4f0;
+  --dim: #a9a9a3;
+  --muted: #a9a9a3;
+  --border: rgba(255, 255, 255, 0.45);
+  --line: rgba(255, 255, 255, 0.16);
+  --hairline-soft: rgba(255, 255, 255, 0.3);
+  --ink: #deded8;
+  --ink-fg: #151515;
+  --chip: #2b2b29;
+  --btn: #2b2b29;
+  --panel: rgba(22, 22, 21, 0.8);
+  --sheet: #1d1d1b;
+  --mini: rgba(38, 38, 36, 0.95);
+  --dock: rgba(60, 60, 58, 0.82);
+  --row: #2b2b29;
+  --card-soft: rgba(29, 29, 27, 0.85);
+  --dots: rgba(255, 255, 255, 0.08);
+  --glass-edge: rgba(255, 255, 255, 0.1);
+}
+/* Kairos light, declared on the theme class itself. Custom properties set
+   on an element beat anything it would inherit, so choosing Light in Look
+   applies the full day palette even on a dark-OS device, where the media
+   query above restyles :root. (The class is also mirrored onto <html> in
+   App.tsx, which disarms that media query's :root:not(.kairos-light)
+   guard directly.) */
+.kairos-light {
+  color-scheme: light;
+  --bg: #f7f7f4;
+  --surface: #ffffff;
+  --surface-2: #efefea;
+  --card: #ffffff;
+  --hover: rgba(21, 21, 21, 0.06);
+  --text: #151515;
+  --dim: #5c5c58;
+  --muted: #5c5c58;
+  --border: rgba(21, 21, 21, 0.3);
+  --line: rgba(21, 21, 21, 0.14);
+  --hairline-soft: rgba(21, 21, 21, 0.2);
+  --ink: #151515;
+  --ink-fg: #ffffff;
+  --chip: #f1f1ec;
+  --btn: #ffffff;
+  --panel: rgba(255, 255, 255, 0.8);
+  --sheet: #f7f7f4;
+  --mini: rgba(255, 255, 255, 0.96);
+  --dock: rgba(196, 199, 190, 0.82);
+  --row: #ffffff;
+  --card-soft: rgba(255, 255, 255, 0.92);
+  --dots: rgba(127, 127, 127, 0.2);
+  --glass-edge: rgba(255, 255, 255, 0.55);
+}
+/* Pure black, the app's third surface. */
+.kairos-black {
+  --bg: #000000;
+  --surface: #0e0e0f;
+  --surface-2: #19191a;
+  --card: #0e0e0f;
+  --line: rgba(255, 255, 255, 0.14);
+  --chip: #19191a;
+  --btn: #19191a;
+  --ink: #f4f4f0;
+  --ink-fg: #000000;
+  --panel: rgba(0, 0, 0, 0.88);
+  --sheet: #000000;
+  --mini: rgba(14, 14, 15, 0.97);
+  --dock: rgba(25, 25, 26, 0.85);
+  --row: #19191a;
+  --card-soft: rgba(14, 14, 15, 0.85);
+}
+
+@media (min-width: 1024px) {
+  :root {
+    --stage-video-left: 3.5rem;
+    --stage-video-width: min(52vw, 860px);
+    --gutter: 40px;
+  }
+}
+@media (min-width: 1536px) {
+  :root {
+    --gutter: 56px;
+  }
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: "Urbanist Variable", "Urbanist", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+/* The backdrop's dot grid: one tiny tile repeated (20px step, 1.1px dots). */
+.kairos-dots {
+  background-image: radial-gradient(circle, var(--dots) 1.1px, transparent 1.4px);
+  background-size: 20px 20px;
+  background-position: 10px 10px;
+}
+
+/* Real blur behind frosted surfaces (toolbar, sidebar, mini player). */
+.kairos-frost {
+  backdrop-filter: blur(20px) saturate(1.35);
+  -webkit-backdrop-filter: blur(20px) saturate(1.35);
+}
+
+/* Milky glass for the player's tools bar (the app's glassBar). */
+.kairos-glass {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.82), rgba(255, 255, 255, 0.6));
+  border: 1px solid var(--glass-edge);
+}
+.kairos-dark .kairos-glass,
+.kairos-black .kairos-glass {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.24), rgba(255, 255, 255, 0.12));
+}
+@media (prefers-color-scheme: dark) {
+  :root:not(.kairos-light) .kairos-glass {
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.24), rgba(255, 255, 255, 0.12));
+  }
+}
+
+/* The app's mixed headline: light weight with extra-bold words. */
+.kairos-h1 {
+  font-size: 38px;
+  line-height: 41px;
+  letter-spacing: -0.8px;
+  font-weight: 400;
+}
+.kairos-h1 b,
+.kairos-h1 strong {
+  font-weight: 800;
+}
+
+/* The press every tappable element shares: dip a little, like the app. */
+.kairos-press {
+  transition: transform 130ms cubic-bezier(0.32, 0.72, 0.24, 1);
+}
+.kairos-press:active {
+  transform: scale(0.93);
+}
+.kairos-press-sm {
+  transition: transform 130ms cubic-bezier(0.32, 0.72, 0.24, 1);
+}
+.kairos-press-sm:active {
+  transform: scale(0.97);
+}
+
+/* Sidebar rows get a soft hover wash (the active row's ink fill is inline). */
+.kairos-sidebtn {
+  transition: background 130ms ease, color 130ms ease;
+}
+.kairos-sidebtn:hover {
+  background: var(--chip);
+}
+
+/* Slim scrollbars for the content pane and shelves, Kairos hairline colour. */
+.pane-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: var(--hairline-soft) transparent;
+}
+.pane-scroll::-webkit-scrollbar {
+  width: 10px;
+  height: 8px;
+}
+.pane-scroll::-webkit-scrollbar-thumb {
+  background: var(--hairline-soft);
+  border-radius: 8px;
+  border: 3px solid transparent;
+  background-clip: content-box;
+}
+.pane-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.kairos-scrollrow {
+  scrollbar-width: none;
+}
+.kairos-scrollrow::-webkit-scrollbar {
+  display: none;
+}
+
+/* Volume slider: slim track filled with the accent up to the thumb. */
+input[type="range"].vol,
+.kairos-volume {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 6px;
+  min-height: 0;
+  border-radius: 999px;
+  outline: none;
+  cursor: pointer;
+  accent-color: var(--accent);
+}
+.kairos-volume::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--text);
+  border: 2px solid var(--bg);
+  box-shadow: 0 1px 5px rgba(0, 0, 0, 0.35);
+}
+.kairos-volume::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--text);
+  border: 2px solid var(--bg);
+  box-shadow: 0 1px 5px rgba(0, 0, 0, 0.35);
+}
+
+@keyframes pulse-soft {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+.live-dot {
+  animation: pulse-soft 1.6s ease-in-out infinite;
+}
+
+@keyframes kairos-sheet-up {
+  from { transform: translateY(26px); opacity: 0.4; }
+  to { transform: translateY(0); opacity: 1; }
+}
+@keyframes kairos-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.kairos-sheet { animation: kairos-sheet-up 240ms cubic-bezier(0.32, 0.72, 0.24, 1); }
+.kairos-fade { animation: kairos-fade 180ms ease-out; }
+
+@keyframes kairos-bubble-pop {
+  from { transform: translateY(5px) scale(0.86); opacity: 0; }
+  to { transform: translateY(0) scale(1); opacity: 1; }
+}
+.kairos-bubble { animation: kairos-bubble-pop 170ms cubic-bezier(0.32, 0.72, 0.24, 1); }
+
+/* The full player rises into place (transform only — an opacity ramp made
+   the whole player see-through while it opened). */
+@keyframes kairos-player-up {
+  from { transform: translateY(44px); }
+  to { transform: translateY(0); }
+}
+.kairos-player { animation: kairos-player-up 300ms cubic-bezier(0.32, 0.72, 0.24, 1); }
+.stage-in { animation: kairos-player-up 300ms cubic-bezier(0.32, 0.72, 0.24, 1); }
+
+/* Cover art breathes with playback. */
+.kairos-coverplay {
+  transition: transform 650ms cubic-bezier(0.32, 0.72, 0.24, 1), box-shadow 650ms ease;
+}
+
+/* The radio live bar: a slim accent segment sweeping a thin track. */
+@keyframes kairos-livebar {
+  from { transform: translateX(-110%); }
+  to { transform: translateX(320%); }
+}
+.kairos-livebar {
+  animation: kairos-livebar 2.6s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
+
+/* ---- Full-screen player stage -------------------------------------------
+   The Tidal / YT Music-style dark stage from the Kairos desktop redesign:
+   near-black neutral, a whisper of the album accent, no dot grid, small-
+   radius artwork, flat rail split by hairlines. Always dark, any width. */
+.kairos-stage {
+  --bg: #0a0a0b;
+  --surface: #141416;
+  --surface-2: #1e1e21;
+  --card: #161619;
+  --card-soft: rgba(22, 22, 25, 0.78);
+  --text: #f4f4f1;
+  --dim: #a3a3a0;
+  --muted: #a3a3a0;
+  --border: rgba(255, 255, 255, 0.16);
+  --line: rgba(255, 255, 255, 0.12);
+  --hairline-soft: rgba(255, 255, 255, 0.22);
+  --ink: #ffffff;
+  --ink-fg: #0a0a0b;
+  --btn: #1e1e21;
+  --chip: #1e1e21;
+  --row: #1e1e21;
+  --panel: rgba(10, 10, 11, 0.85);
+  --sheet: #141416;
+  --glass-edge: rgba(255, 255, 255, 0.14);
+  --hover: rgba(255, 255, 255, 0.08);
+  color: var(--text);
+  color-scheme: dark;
+}
+.kairos-stage .kairos-dots {
+  display: none;
+}
+@media (min-width: 1024px) {
+  /* The scene seekbar settles into the stage: colours muted a step toward
+     the near-black, one crisp hairline ring + soft shadow. */
+  .kairos-stage .kairos-seekwrap [role="slider"] {
+    box-shadow: 0 14px 34px rgba(0, 0, 0, 0.42), inset 0 0 0 1px rgba(255, 255, 255, 0.13);
+  }
+  .kairos-stage .kairos-seekwrap canvas {
+    filter: saturate(0.86) brightness(0.94);
+    transition: filter 200ms ease;
+  }
+  .kairos-stage .kairos-seekwrap:hover canvas {
+    filter: saturate(0.95) brightness(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kairos-sheet, .kairos-fade, .kairos-player, .stage-in, .kairos-bubble, .live-dot, .kairos-livebar {
+    animation: none;
+  }
+  .kairos-press, .kairos-press-sm, .kairos-coverplay {
+    transition: none;
+  }
+  .kairos-press:active, .kairos-press-sm:active {
+    transform: none;
+  }
+  * {
+    transition-duration: 0.01ms !important;
+  }
+}
+
+@layer base {
+  button, [role="button"], select, summary, input:not([type="checkbox"], [type="radio"]) {
+    min-height: 2rem;
+  }
+}
