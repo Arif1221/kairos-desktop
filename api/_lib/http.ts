@@ -18,7 +18,7 @@ export function sendJson(res: VercelResponse, status: number, data: unknown): vo
   res
     .status(status)
     .setHeader("Content-Type", "application/json")
-    .setHeader("X-Kairos-Build", "20261129-tvhtml5");
+    .setHeader("X-Kairos-Build", "20261129-web");
   res.send(JSON.stringify(data));
 }
 

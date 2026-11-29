@@ -571,6 +571,8 @@ export const SEARCH_PARAMS: Record<string, string> = {
 interface StreamClient {
   userAgent: string;
   client: Record<string, unknown>;
+  /** InnerTube host; defaults to music.youtube.com. */
+  host?: string;
 }
 
 const STREAM_CLIENTS: StreamClient[] = [
@@ -659,6 +661,30 @@ const STREAM_CLIENTS: StreamClient[] = [
       gl: "US",
     },
   },
+  {
+    // Desktop web client against the www host — a different code path
+    // from the music host, tried last.
+    userAgent:
+      "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+    host: "www.youtube.com",
+    client: {
+      clientName: "WEB",
+      clientVersion: "2.20240111.09.00",
+      hl: "en",
+      gl: "US",
+    },
+  },
+  {
+    userAgent:
+      "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36",
+    host: "www.youtube.com",
+    client: {
+      clientName: "MWEB",
+      clientVersion: "2.20240111.09.00",
+      hl: "en",
+      gl: "US",
+    },
+  },
 ];
 
 export interface ResolvedStream {
@@ -691,7 +717,7 @@ export async function resolveStream(videoId: string): Promise<ResolvedStream> {
     let data: Json;
     try {
       const res = await fetch(
-        `https://music.youtube.com/youtubei/v1/player?key=${INNERTUBE_KEY}&prettyPrint=false`,
+        `https://${sc.host ?? "music.youtube.com"}/youtubei/v1/player?key=${INNERTUBE_KEY}&prettyPrint=false`,
         {
           method: "POST",
           headers: {
