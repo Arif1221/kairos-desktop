@@ -574,6 +574,55 @@ interface StreamClient {
 }
 
 const STREAM_CLIENTS: StreamClient[] = [
+  // Music clients first: the catalogue (WEB_REMIX) works from Vercel's
+  // datacentre IPs, but the plain ANDROID/IOS player calls get bot-gated
+  // there ("Sign in to confirm you're not a bot"). The music-specific and
+  // embedded clients are tried first as they are the least gated.
+  {
+    userAgent:
+      "com.google.android.apps.youtube.music/7.09.53 (Linux; U; Android 14) gzip",
+    client: {
+      clientName: "ANDROID_MUSIC",
+      clientVersion: "7.09.53",
+      androidSdkVersion: 34,
+      hl: "en",
+      gl: "US",
+    },
+  },
+  {
+    userAgent:
+      "com.google.ios.youtubemusic/7.09.53 (iPhone16,2; U; CPU iOS 18_3_1 like Mac OS X;)",
+    client: {
+      clientName: "IOS_MUSIC",
+      clientVersion: "7.09.53",
+      deviceMake: "Apple",
+      deviceModel: "iPhone16,2",
+      osName: "iPhone",
+      osVersion: "18.3.1.22D72",
+      hl: "en",
+      gl: "US",
+    },
+  },
+  {
+    userAgent:
+      "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+    client: {
+      clientName: "WEB_REMIX",
+      clientVersion: "1.20240111.09.00",
+      hl: "en",
+      gl: "US",
+    },
+  },
+  {
+    userAgent:
+      "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+    client: {
+      clientName: "WEB_EMBEDDED_PLAYER",
+      clientVersion: "1.20240111.09.00",
+      hl: "en",
+      gl: "US",
+    },
+  },
   {
     userAgent:
       "com.google.android.youtube/20.10.38 (Linux; U; Android 14) gzip",
