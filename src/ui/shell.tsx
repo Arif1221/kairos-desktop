@@ -1,6 +1,7 @@
 // The frame around the pages: sidebar, top bar, player bar and the Now Playing view.
 
 import { Fragment, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { isLocalId } from "../library/localFiles";
 import { openUpdate, skipUpdate, useUpdate } from "../lib/updates";
 import { useSound } from "../player/sound";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -83,6 +84,9 @@ export function Sidebar() {
       </button>
       <button className={`nav-item ${on("downloads") ? "on" : ""}`} onClick={() => go({ name: "downloads" })}>
         <IDownload size={22} /> <span className="lbl">Downloads</span>
+      </button>
+      <button className={`nav-item ${on("localfiles") ? "on" : ""}`} onClick={() => go({ name: "localfiles" })}>
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M3 6a2 2 0 012-2h4l2 2h8a2 2 0 012 2v10a2 2 0 01-2 2H5a2 2 0 01-2-2z" /><circle cx="11" cy="15" r="2" /><path d="M13 15V9l3 1" /></svg> <span className="lbl">Music on this PC</span>
       </button>
       <div className="nav-label with-action lbl">
         Playlists
@@ -431,7 +435,7 @@ async function loadLyrics(t: Track, source: SourceId, custom: string | undefined
   if (source === "custom") return custom ? fromText(custom, "your edit") : null;
   if (source === "lrclib") return lrclib(t);
   if (source === "netease") return netease(t);
-  if (source === "youtube") return ytPlain(t);
+  if (source === "youtube") return isLocalId(t.id) ? null : ytPlain(t);
   if (custom) return fromText(custom, "your edit");
   // Best match: both timed sources at once; word timing wins when it is wanted.
   const [lr, ne] = await Promise.all([lrclib(t).catch(() => null), netease(t).catch(() => null)]);
@@ -439,7 +443,7 @@ async function loadLyrics(t: Track, source: SourceId, custom: string | undefined
   if (words && neWords) return ne;
   if (lr?.synced) return lr;
   if (ne?.synced) return ne;
-  return (await ytPlain(t)) ?? lr ?? ne;
+  return (isLocalId(t.id) ? null : await ytPlain(t)) ?? lr ?? ne;
 }
 
 function useExtraLines(key: string, texts: string[] | null) {
@@ -815,12 +819,12 @@ export function NowPlaying() {
             <Transport big />
             <Volume />
             <div className="np-tools">
-              <button className="tool" onClick={() => (patch({ radio: true }), toast("Radio is on: similar songs will follow"))}>
+              {!isLocalId(track.id) && <button className="tool" onClick={() => (patch({ radio: true }), toast("Radio is on: similar songs will follow"))}>
                 <IRadio size={20} /> Radio
-              </button>
-              <button className="tool" onClick={share}>
+              </button>}
+              {!isLocalId(track.id) && <button className="tool" onClick={share}>
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M4 12v7h16v-7M12 3v12M7 8l5-5 5 5" /></svg> Share
-              </button>
+              </button>}
               <button
                 className={`tool ${sleep.at || sleep.endOfSong ? "on" : ""}`}
                 onClick={(e) =>

@@ -21,6 +21,8 @@ reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"
 serde = { version = "1", features = ["derive"] }
 tauri-plugin-dialog = "2"
 tauri-plugin-opener = "2"
+# Reads titles, artists and covers from music files on this PC.
+lofty = "0.26"
 
 [profile.release]
 codegen-units = 1

@@ -4,7 +4,7 @@
 export type ArtistRef = { name: string; id?: string };
 
 export type Track = {
-  id: string; // YouTube video id (11 characters)
+  id: string; // YouTube video id (11 characters), or "lf…" for a file on this PC
   title: string;
   artists: ArtistRef[];
   album?: { id?: string; name: string };

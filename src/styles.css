@@ -603,3 +603,9 @@ input[type="range"]::-webkit-slider-runnable-track { background: linear-gradient
 .text-input { height: 40px; min-width: 260px; padding: 0 16px; border-radius: 999px; border: 1px solid rgb(var(--line)); background: rgb(var(--card)); color: rgb(var(--text)); font: inherit; }
 .import-save { margin: 10px 0 16px; }
 .lib-actions { margin: -8px 0 18px; }
+/* Music on this PC */
+.folder-chips { margin: 0 0 14px; }
+.folder-chip { display: inline-flex; align-items: center; gap: 6px; }
+.folder-chip button { width: 20px; height: 20px; border-radius: 50%; line-height: 1; font-size: 15px; color: inherit; opacity: 0.7; }
+.folder-chip button:hover { opacity: 1; background: rgb(255 255 255 / 0.2); }
+.local-filter { margin: 0 0 12px; width: 320px; }

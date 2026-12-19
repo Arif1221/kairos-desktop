@@ -1,6 +1,7 @@
 // The screens that appear in the main area.
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { addFolder, removeFolder, scan, useLocalFiles } from "../library/localFiles";
 import { getVersion } from "@tauri-apps/api/app";
 import { checkForUpdate } from "../lib/updates";
 import { BANDS, PRESETS, useSound } from "../player/sound";
@@ -249,6 +250,47 @@ function DownloadButton({ tracks }: { tracks: Track[] }) {
     >
       <IDownload size={16} /> {label}
     </button>
+  );
+}
+
+export function LocalFiles() {
+  const { folders, songs, scanning } = useLocalFiles();
+  const [q, setQ] = useState("");
+  const shown = q.trim()
+    ? songs.filter((t) => `${t.title} ${t.artists.map((a) => a.name).join(" ")} ${t.album?.name ?? ""}`.toLowerCase().includes(q.trim().toLowerCase()))
+    : songs;
+  return (
+    <div className="page">
+      <Hero thumb={songs.find((t) => t.thumb)?.thumb} kind="On this PC" title="Music on this PC" meta={<span>{songs.length === 1 ? "1 song" : `${songs.length} songs`} in {folders.length === 1 ? "1 folder" : `${folders.length} folders`}</span>}>
+        <PlayButtons tracks={shown} />
+        <button className="btn" onClick={() => void addFolder().catch((e) => toast(`Couldn't read that folder: ${e}`))}>
+          <IPlus size={16} /> Add a folder
+        </button>
+        {folders.length > 0 && (
+          <button className="btn ghost" disabled={scanning} onClick={() => void scan().then((n) => toast(`Found ${n} songs`))}>
+            {scanning ? "Scanning…" : "Scan again"}
+          </button>
+        )}
+      </Hero>
+      {folders.length > 0 && (
+        <div className="chips-wrap folder-chips">
+          {folders.map((f) => (
+            <span key={f} className="chip on folder-chip" title={f}>
+              {f.split(/[\\/]/).filter(Boolean).pop() ?? f}
+              <button aria-label={`Remove ${f}`} title="Stop using this folder (files stay on your PC)" onClick={() => void removeFolder(f)}>×</button>
+            </span>
+          ))}
+        </div>
+      )}
+      {songs.length > 8 && <input className="text-input local-filter" placeholder="Filter your songs" value={q} onChange={(e) => setQ(e.target.value)} />}
+      {shown.length ? (
+        <TrackList tracks={shown} />
+      ) : (
+        <p className="center-msg">
+          {folders.length ? (scanning ? "Looking for music…" : "No music files found in these folders.") : "Add a folder with MP3, M4A, FLAC, OGG or WAV files to play them here."}
+        </p>
+      )}
+    </div>
   );
 }
 

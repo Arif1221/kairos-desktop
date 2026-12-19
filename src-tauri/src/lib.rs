@@ -1,4 +1,5 @@
 mod backup;
+mod local;
 mod offline;
 mod stream;
 
@@ -12,6 +13,7 @@ pub fn run() {
         // Opens the release page in the browser when an update is out.
         .plugin(tauri_plugin_opener::init())
         .manage(stream::Streams::default())
+        .manage(local::Library::default())
         .invoke_handler(tauri::generate_handler![
             stream::stream_register,
             stream::stream_forget,
@@ -20,7 +22,8 @@ pub fn run() {
             offline::offline_save,
             offline::offline_list,
             offline::offline_remove,
-            offline::offline_clear_cache
+            offline::offline_clear_cache,
+            local::local_scan
         ])
         // The <audio> element plays from stream://<videoId>; Rust fetches the bytes.
         .register_asynchronous_uri_scheme_protocol("stream", stream::protocol)

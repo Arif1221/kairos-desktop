@@ -11,6 +11,7 @@ import type { Track } from "../yt/types";
 import { inTauri } from "../lib/http";
 import { useSettings } from "../theme/settings";
 import { toast } from "../ui/toast";
+import { isLocalId } from "./localFiles";
 
 export type Saved = { track: Track; kind: "download" | "cache"; size: number; at: number };
 
@@ -48,7 +49,8 @@ let running = false;
 /** Adds songs to the download queue; they download one at a time. */
 export function download(tracks: Track[]) {
   if (!inTauri) return;
-  const fresh = tracks.filter((t) => !isDownloaded(t.id) && !waiting.has(t.id));
+  // Files from this PC's music folders are already here.
+  const fresh = tracks.filter((t) => !isLocalId(t.id) && !isDownloaded(t.id) && !waiting.has(t.id));
   if (!fresh.length) {
     toast("Already downloaded");
     return;

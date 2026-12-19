@@ -20,6 +20,7 @@ import { toast } from "../ui/toast";
 import { create } from "zustand";
 import { useSettings } from "../theme/settings";
 import { isSaved, keepForOffline } from "../library/offline";
+import { isLocalId, localUrl } from "../library/localFiles";
 
 export const audio = new Audio();
 audio.preload = "auto";
@@ -34,6 +35,7 @@ let failures = 0;
 let countedSeq = -1;
 let switches = 0; // client changes for the current song
 let playingLocal = false; // playing a file saved on this PC
+let playingFile = false; // playing a song from the user's music folders
 const skipLocal = new Set<string>(); // saved files that failed to play this session
 
 const store = usePlayer;
@@ -86,6 +88,19 @@ async function load(track: Track, startAt = 0, autoplay = true, firstClient = pr
   store.getState().patch({ buffering: true, error: null, duration: track.duration ?? 0 });
   try {
     if (!inTauri) throw new Error("Playback needs the Kairos app (run it with `npm run tauri dev`).");
+    if (isLocalId(track.id)) {
+      // A music file from the user's own folders.
+      loadedId = track.id;
+      playingLocal = true;
+      playingFile = true;
+      audio.src = localUrl("local", track.id);
+      audio.playbackRate = useSpeed.getState().rate;
+      if (startAt > 0) audio.currentTime = startAt;
+      if (autoplay) await audio.play();
+      failures = 0;
+      return;
+    }
+    playingFile = false;
     if (isSaved(track.id) && !skipLocal.has(track.id)) {
       // Saved on this PC: Rust plays the file, no link needed.
       loadedId = track.id;
@@ -204,7 +219,8 @@ let radioBusy = false;
 async function topUpRadio() {
   const s = store.getState();
   if (!s.radio || radioBusy || s.index < s.queue.length - 3) return;
-  const seed = s.queue[s.queue.length - 1];
+  // Radio needs a YouTube song to start from; files from this PC can't seed it.
+  const seed = [...s.queue].reverse().find((t) => !isLocalId(t.id));
   if (!seed) return;
   radioBusy = true;
   try {
@@ -219,7 +235,7 @@ async function topUpRadio() {
 function prefetchNext() {
   const s = store.getState();
   const nxt = s.queue[s.index + 1];
-  if (nxt) void link(nxt.id, preferred).catch(() => undefined);
+  if (nxt && !isLocalId(nxt.id) && !isSaved(nxt.id)) void link(nxt.id, preferred).catch(() => undefined);
 }
 
 store.subscribe((s, prev) => {
@@ -266,7 +282,7 @@ audio.addEventListener("playing", () => {
     countedSeq = s.seq;
     const cur = s.current();
     if (cur) useLibrary.getState().pushHistory(cur);
-    if (cur && !playingLocal) keepForOffline(cur);
+    if (cur && !playingLocal && !isLocalId(cur.id)) keepForOffline(cur);
     prefetchNext();
   }
 });
@@ -282,6 +298,11 @@ audio.addEventListener("ended", () => {
 audio.addEventListener("error", () => {
   const cur = store.getState().current();
   if (!cur || !loadedId) return;
+  if (playingFile) {
+    store.getState().patch({ error: "This file couldn't be played. It may have been moved, or its format isn't supported.", playing: false, buffering: false });
+    toast(`Couldn't play "${cur.title}" from your music folder`);
+    return;
+  }
   if (playingLocal) {
     // The saved file didn't play: use the online stream for now. The file
     // stays; the list is checked against the disk on the next start.

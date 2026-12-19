@@ -8,7 +8,7 @@ import { useNav, type Route } from "./ui/nav";
 import { MenuLayer } from "./ui/common";
 import { ErrorBoundary } from "./ui/ErrorBoundary";
 import { Import } from "./ui/importer";
-import { Artist, AutoList, Collection, Downloads, History, Home, Library, Liked, LocalPlaylist, Search, Settings, Stats } from "./ui/pages";
+import { Artist, AutoList, Collection, Downloads, LocalFiles, History, Home, Library, Liked, LocalPlaylist, Search, Settings, Stats } from "./ui/pages";
 import { Backdrop, NowPlaying, PlayerBar, Sidebar, TitleBar, Toasts, TopBar } from "./ui/shell";
 
 const KAIROS_GOLD: RGB = [242, 203, 60];
@@ -29,6 +29,7 @@ function Page({ route }: { route: Route }) {
     case "stats": return <Stats />;
     case "downloads": return <Downloads />;
     case "import": return <Import />;
+    case "localfiles": return <LocalFiles />;
   }
 }
 

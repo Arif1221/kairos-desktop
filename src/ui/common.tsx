@@ -1,6 +1,7 @@
 // Shared pieces: artwork, artist links, the right-click menu, track lists and carousels.
 
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { isLocalId } from "../library/localFiles";
 import { download, isDownloaded, removeSaved, useOffline } from "../library/offline";
 import { create } from "zustand";
 import type { ArtistRef, Card, Track } from "../yt/types";
@@ -187,10 +188,11 @@ export function trackMenu(t: Track, extra: MenuItem[] = []): MenuItem[] {
   const lib = useLibrary.getState();
   const nav = useNav.getState();
   const liked = lib.isLiked(t.id);
+  const local = isLocalId(t.id);
   return [
     { label: "Play next", onClick: () => (p.playNext(t), toast("Playing next")) },
     { label: "Add to queue", onClick: () => (p.addToQueue(t), toast("Added to queue")) },
-    { label: "Start radio", onClick: () => p.playTrack(t) },
+    ...(local ? [] : [{ label: "Start radio", onClick: () => p.playTrack(t) }]),
     "sep",
     { label: liked ? "Remove from Liked songs" : "Add to Liked songs", onClick: () => lib.toggleLike(t) },
     {
@@ -213,9 +215,9 @@ export function trackMenu(t: Track, extra: MenuItem[] = []): MenuItem[] {
         })),
       ],
     },
-    isDownloaded(t.id)
+    ...(local ? [] : [isDownloaded(t.id)
       ? { label: "Remove download", onClick: () => void removeSaved([t.id]).then(() => toast("Download removed")) }
-      : { label: "Download", onClick: () => download([t]) },
+      : { label: "Download", onClick: () => download([t]) }]),
     "sep",
     ...(t.album?.id ? [{ label: "Go to album", onClick: () => nav.go({ name: "album", id: t.album!.id! }) }] : []),
     ...t.artists.filter((a) => a.id).map((a) => ({ label: `Go to ${a.name}`, onClick: () => nav.go({ name: "artist", id: a.id! }) })),

@@ -153,6 +153,26 @@ pub fn protocol<R: tauri::Runtime>(
     let app = ctx.app_handle().clone();
     tauri::async_runtime::spawn(async move {
         let id = id_of(&request);
+        // Music files the user added: /local/<id> plays one, /cover/<id> is its picture.
+        if let Some(rest) = id.strip_prefix("local/").or_else(|| id.strip_prefix("cover/")) {
+            let is_cover = id.starts_with("cover/");
+            let path = crate::local::is_local_id(rest).then(|| app.state::<crate::local::Library>().path(rest)).flatten();
+            let response = match path {
+                None => plain(StatusCode::NOT_FOUND, "not in your music folders"),
+                Some(p) if is_cover => match crate::local::cover(&p) {
+                    Some((bytes, mime)) => Response::builder()
+                        .header(header::CONTENT_TYPE, mime)
+                        .header(header::CACHE_CONTROL, "max-age=86400")
+                        .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
+                        .body(bytes)
+                        .unwrap(),
+                    None => plain(StatusCode::NOT_FOUND, "no cover"),
+                },
+                Some(p) => serve_file(&p, crate::local::mime_for(&p), &request),
+            };
+            responder.respond(response);
+            return;
+        }
         // A song saved on this PC plays from the file, with no network at all.
         if let Some((path, mime)) = crate::offline::local_file(&app, &id) {
             log(&id, &format!("from saved file, {:?}", request.headers().get(header::RANGE)));
