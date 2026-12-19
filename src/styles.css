@@ -368,7 +368,7 @@ h2 { font-size: 22px; font-weight: 750; }
 .nav-label { font-weight: 700; }
 
 /* Top bar */
-.topbar { background: none; backdrop-filter: none; padding: 10px 40px; }
+.topbar { background: linear-gradient(rgb(var(--bg) / 0.92), rgb(var(--bg) / 0.75) 70%, transparent); backdrop-filter: blur(10px); padding: 10px 40px; }
 .icon-btn.round { width: 44px; height: 44px; background: rgb(var(--card) / 0.8); color: rgb(var(--text)); }
 .icon-btn.round.big { width: 48px; height: 48px; }
 .search { height: 48px; flex-basis: 440px; background: rgb(var(--card) / 0.9); border: 1px solid transparent; color: rgb(var(--text)); }
@@ -560,3 +560,15 @@ input[type="range"]::-webkit-slider-runnable-track { background: linear-gradient
   background: rgb(var(--card) / 0.8); color: rgb(var(--text)); font: 15px/1.6 ui-monospace, Consolas, monospace;
 }
 .select { align-self: flex-start; min-width: 220px; height: 40px; padding: 0 14px; border-radius: 999px; border: 1px solid rgb(var(--line)); background: rgb(var(--card)); color: rgb(var(--text)); font: inherit; font-weight: 650; }
+.load-more { min-height: 48px; display: grid; place-items: center; color: rgb(var(--muted)); font-size: 14px; }
+/* Kinetic lyrics: one line at a time, words rise in as they're sung */
+.kinetic { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: center; gap: 18px; cursor: default; }
+.nowplaying.focus .kinetic { align-items: center; text-align: center; }
+.k-line { font-size: 52px; font-weight: 850; line-height: 1.15; letter-spacing: -0.01em; animation: k-in 0.45s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.nowplaying.focus .k-line { font-size: 72px; }
+.kw { display: inline-block; white-space: pre; opacity: 0.22; transform: translateY(10px) scale(0.96); transition: opacity 0.25s, transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1), color 0.25s; }
+.kw.on { opacity: 1; transform: none; color: rgb(var(--text)); }
+.k-next { font-size: 22px; font-weight: 700; color: rgb(var(--muted)); }
+@keyframes k-in { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .k-line, .kw { animation: none; transition: none; transform: none; } }
+.nowplaying.focus .lyr-bar { justify-content: center; }

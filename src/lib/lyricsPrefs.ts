@@ -14,9 +14,10 @@ type LyricsPrefs = {
   extra: Extra;
   to: string; // translate into this language code
   words: boolean; // highlight word by word when the source has word timing
+  style: "list" | "kinetic"; // a scrolling list, or one big line at a time
   setSong: (id: string, p: SongPref) => void;
   setCustom: (id: string, text: string | null) => void;
-  set: (p: Partial<Pick<LyricsPrefs, "extra" | "to" | "words">>) => void;
+  set: (p: Partial<Pick<LyricsPrefs, "extra" | "to" | "words" | "style">>) => void;
 };
 
 const MAX_SONGS = 3000;
@@ -29,6 +30,7 @@ export const useLyricsPrefs = create<LyricsPrefs>()(
       extra: "off",
       to: "en",
       words: true,
+      style: "list",
       setSong: (id, p) =>
         set((s) => {
           const next = { ...s.songs, [id]: { ...s.songs[id], ...p } };

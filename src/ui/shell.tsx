@@ -7,7 +7,7 @@ import { next, prev, seek, setSleep, setSpeed, toggle, useSleep, useSpeed } from
 import { useLibrary } from "../library/store";
 import { useSettings } from "../theme/settings";
 import { useAsync } from "../lib/useAsync";
-import { activeLine, lrclib, netease, parseLrc, toLrc, translateLines, type Lyrics, type SourceId } from "../lib/lyrics";
+import { activeLine, lrclib, netease, parseLrc, toLrc, translateLines, type LyricLine, type Lyrics, type SourceId, type Word } from "../lib/lyrics";
 import { hash, useLyricsPrefs } from "../lib/lyricsPrefs";
 import { time } from "../lib/format";
 import { yt } from "../yt/client";
@@ -494,6 +494,11 @@ function LyricsView({ track }: { track: Track }) {
       <button className={`pill sm ${prefs.extra === "romanize" ? "on" : ""}`} onClick={() => prefs.set({ extra: prefs.extra === "romanize" ? "off" : "romanize" })}>
         Romanize
       </button>
+      {lines && (
+        <button className={`pill sm ${prefs.style === "kinetic" ? "on" : ""}`} onClick={() => prefs.set({ style: prefs.style === "kinetic" ? "list" : "kinetic" })}>
+          Kinetic
+        </button>
+      )}
       <button className="pill sm" onClick={() => setEditing(true)}>Edit</button>
     </div>
   );
@@ -536,6 +541,15 @@ function LyricsView({ track }: { track: Track }) {
       </div>
     );
   }
+  if (prefs.style === "kinetic") {
+    return (
+      <div className="lyr-wrap">
+        {bar}
+        {extraNote && <div className="lyr-note">{extraNote}</div>}
+        <Kinetic lines={lines} cur={cur} at={at} sub={cur >= 0 && lines[cur].text ? sub(cur) : undefined} />
+      </div>
+    );
+  }
   return (
     <div className="lyr-wrap">
       {bar}
@@ -574,6 +588,40 @@ function LyricsView({ track }: { track: Track }) {
           {lines.some((l) => l.words) ? " · word by word" : ""} · click a line to jump there
         </div>
       </div>
+    </div>
+  );
+}
+
+/** Words with times: the source's own, or the line's time shared out evenly. */
+function wordsOf(l: LyricLine, end: number): Word[] {
+  if (l.words?.length) return l.words;
+  const parts = l.text.split(/(?<=\s)/);
+  const span = Math.min(end - l.time, Math.max(1, parts.length * 0.45));
+  const step = span / Math.max(1, parts.length);
+  return parts.map((text, i) => ({ time: l.time + i * step, end: l.time + (i + 1) * step, text }));
+}
+
+/** One line at a time, big, each word rising in as it is sung. */
+function Kinetic({ lines, cur, at, sub }: { lines: LyricLine[]; cur: number; at: number; sub?: string }) {
+  const i = Math.max(0, cur);
+  const line = lines[i];
+  const next = lines.slice(i + 1).find((l) => l.text);
+  const words = line.text ? wordsOf(line, lines[i + 1]?.time ?? line.time + 5) : [];
+  return (
+    <div className="kinetic" onClick={() => seek(line.time)}>
+      <div className="k-line" key={i}>
+        {cur < 0 || !line.text ? (
+          <span className="kw on">♪</span>
+        ) : (
+          words.map((w, j) => (
+            <span key={j} className={`kw ${at >= w.time ? "on" : ""}`}>
+              {w.text}
+            </span>
+          ))
+        )}
+      </div>
+      {sub && <div className="lyr-sub now">{sub}</div>}
+      {next && <div className="k-next">{next.text}</div>}
     </div>
   );
 }

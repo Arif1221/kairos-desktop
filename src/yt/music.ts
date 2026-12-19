@@ -150,10 +150,35 @@ export async function home(yt: Innertube): Promise<Shelf[]> {
   return shelves;
 }
 
-async function searchOne(yt: Innertube, q: string, type: "song" | "video" | "album" | "artist" | "playlist") {
+type SearchKind = "song" | "video" | "album" | "artist" | "playlist";
+type Paged = { has_continuation: boolean; getContinuation(): Promise<Paged>; contents?: Node };
+
+// Where each search kind left off, so the list can grow as the user scrolls.
+const pages = new Map<string, Paged>();
+
+async function searchOne(yt: Innertube, q: string, type: SearchKind) {
   const res: Node = await yt.music.search(q, { type });
+  pages.set(`${type}:${q}`, res as Paged);
   const items: Node[] = (res.contents ?? []).flatMap((s: Node) => s?.contents ?? []);
   return items;
+}
+
+function tilesOf(list: Node[], kind: CardKind): Card[] {
+  return list
+    .map((i) =>
+      cardFromTile({
+        ...i,
+        item_type: kind,
+        title: i.title ?? i.name,
+        subtitle:
+          i.subtitle ??
+          [i.author?.name ?? artistsOf(i.artists ?? i.authors).map((a) => a.name).join(", "), i.year, i.item_count]
+            .filter(Boolean)
+            .join(" • "),
+        thumbnail: i.thumbnail,
+      }),
+    )
+    .filter((c): c is Card => !!c);
 }
 
 export async function search(yt: Innertube, q: string): Promise<SearchResults> {
@@ -165,29 +190,26 @@ export async function search(yt: Innertube, q: string): Promise<SearchResults> {
   const failed = settled.find((r): r is PromiseRejectedResult => r.status === "rejected");
   if (failed && settled.every((r) => r.status === "rejected")) throw failed.reason;
   const [songs, videos, albums, artists, playlists] = settled.map((r) => (r.status === "fulfilled" ? r.value : []));
-  const tiles = (list: Node[], kind: CardKind) =>
-    list
-      .map((i) =>
-        cardFromTile({
-          ...i,
-          item_type: kind,
-          title: i.title ?? i.name,
-          subtitle:
-            i.subtitle ??
-            [i.author?.name ?? artistsOf(i.artists ?? i.authors).map((a) => a.name).join(", "), i.year, i.item_count]
-              .filter(Boolean)
-              .join(" • "),
-          thumbnail: i.thumbnail,
-        }),
-      )
-      .filter((c): c is Card => !!c);
   return {
     songs: songs.map((i) => trackFromRow(i)).filter((t): t is Track => !!t),
     videos: videos.map((i) => trackFromRow(i)).filter((t): t is Track => !!t),
-    albums: tiles(albums, "album"),
-    artists: tiles(artists, "artist"),
-    playlists: tiles(playlists, "playlist"),
+    albums: tilesOf(albums, "album"),
+    artists: tilesOf(artists, "artist"),
+    playlists: tilesOf(playlists, "playlist"),
   };
+}
+
+/** The next page of one kind of search result, or null when there is no more. */
+export async function searchMore(q: string, type: SearchKind): Promise<Track[] | Card[] | null> {
+  const key = `${type}:${q}`;
+  const at = pages.get(key);
+  if (!at?.has_continuation) return null;
+  const next = await at.getContinuation();
+  pages.set(key, next);
+  const c = next.contents as Node | undefined;
+  const items: Node[] = c?.contents ?? (Array.isArray(c) ? c.flatMap((s: Node) => s?.contents ?? []) : []);
+  if (type === "song" || type === "video") return items.map((i) => trackFromRow(i)).filter((t): t is Track => !!t);
+  return tilesOf(items, type);
 }
 
 function headerArtists(h: Node): ArtistRef[] {

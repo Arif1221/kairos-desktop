@@ -1,10 +1,10 @@
 // The screens that appear in the main area.
 
-import { useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { LANGUAGES, useLyricsPrefs } from "../lib/lyricsPrefs";
 import { yt } from "../yt/client";
 import * as music from "../yt/music";
-import type { Collection as CollectionData, Track } from "../yt/types";
+import type { Card, Collection as CollectionData, Track } from "../yt/types";
 import { useAsync } from "../lib/useAsync";
 import { totalTime } from "../lib/format";
 import { usePlayer } from "../player/store";
@@ -71,13 +71,73 @@ export function Home() {
 
 type Tab = "top" | "songs" | "videos" | "albums" | "artists" | "playlists";
 
+/** Calls onMore when it scrolls into view; the list grows until onMore says there is no more. */
+function LoadMore({ onMore }: { onMore: () => Promise<boolean> }) {
+  const el = useRef<HTMLDivElement>(null);
+  const [state, setState] = useState<"idle" | "loading" | "done" | "error">("idle");
+  const busy = useRef(false);
+  useEffect(() => {
+    const node = el.current;
+    if (!node || state === "done" || state === "error") return;
+    const io = new IntersectionObserver(
+      async ([e]) => {
+        if (!e.isIntersecting || busy.current) return;
+        busy.current = true;
+        setState("loading");
+        try {
+          setState((await onMore()) ? "idle" : "done");
+        } catch {
+          setState("error");
+        } finally {
+          busy.current = false;
+        }
+      },
+      { rootMargin: "400px" },
+    );
+    io.observe(node);
+    return () => io.disconnect();
+  }, [onMore, state]);
+  return (
+    <div ref={el} className="load-more">
+      {state === "loading" && "Loading more…"}
+      {state === "error" && (
+        <button className="btn ghost" onClick={() => setState("idle")}>Couldn't load more. Try again</button>
+      )}
+    </div>
+  );
+}
+
 export function Search({ q }: { q: string }) {
+  return <SearchResultsPage key={q} q={q} />;
+}
+
+function SearchResultsPage({ q }: { q: string }) {
   const [tab, setTab] = useState<Tab>("top");
+  const [extra, setExtra] = useState<Record<string, (Track | Card)[]>>({});
   const res = useAsync(q ? `search:${q}` : null, async () => music.search(await yt(), q));
+  const kindOf: Record<string, "song" | "video" | "album" | "artist" | "playlist"> = {
+    songs: "song", videos: "video", albums: "album", artists: "artist", playlists: "playlist",
+  };
+  const more = useCallback(async () => {
+    const kind = kindOf[tab];
+    if (!kind) return false;
+    const got = await music.searchMore(q, kind);
+    if (!got?.length) return false;
+    setExtra((e) => ({ ...e, [tab]: [...(e[tab] ?? []), ...got] }));
+    return true;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [q, tab]);
   if (!q) return <div className="page center-msg">Search for songs, albums, artists and playlists.</div>;
   if (res.loading && !res.data) return <Spinner />;
   if (res.error) return <ErrorBox message={res.error} retry={res.reload} />;
-  const r = res.data!;
+  const base = res.data!;
+  const r = {
+    songs: [...base.songs, ...((extra.songs ?? []) as Track[])],
+    videos: [...base.videos, ...((extra.videos ?? []) as Track[])],
+    albums: [...base.albums, ...((extra.albums ?? []) as Card[])],
+    artists: [...base.artists, ...((extra.artists ?? []) as Card[])],
+    playlists: [...base.playlists, ...((extra.playlists ?? []) as Card[])],
+  };
   const nothing = !r.songs.length && !r.videos.length && !r.albums.length && !r.artists.length && !r.playlists.length;
   if (nothing) return <div className="page center-msg">No results for “{q}”. Try other words.</div>;
   const tabs: [Tab, string, number][] = [
@@ -143,6 +203,7 @@ export function Search({ q }: { q: string }) {
       {tab === "albums" && grid(r.albums)}
       {tab === "artists" && grid(r.artists)}
       {tab === "playlists" && grid(r.playlists)}
+      {tab !== "top" && <LoadMore key={tab} onMore={more} />}
     </div>
   );
 }
