@@ -12,7 +12,7 @@
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { usePlayer } from "./store";
 import { yt } from "../yt/client";
-import { AUDIO_CLIENTS, resolveAudio, upNext } from "../yt/music";
+import { AUDIO_CLIENTS, resolveAudio, resolveVideo, upNext, videoCounterpart } from "../yt/music";
 import type { AudioSource, Track } from "../yt/types";
 import { inTauri } from "../lib/http";
 import { useLibrary } from "../library/store";
@@ -50,6 +50,7 @@ let countedSeq = -1;
 let switches = 0; // client changes for the current song
 let playingLocal = false; // playing a file saved on this PC
 let playingFile = false; // playing a song from the user's music folders
+let loadedPlayId: string | null = null; // the YouTube id whose sound is playing (a song's video in Video mode)
 const skipLocal = new Set<string>(); // saved files that failed to play this session
 
 const store = usePlayer;
@@ -97,6 +98,65 @@ async function registerWorking(track: Track, first: number, token: number | null
   throw new Error(errors[0]?.split(": ").slice(1).join(": ") || "No audio link worked.");
 }
 
+// ---- Video mode: the Song / Video switch in Now Playing ----------------------
+// The picture plays in a muted <video> (ui/video.tsx) that follows this audio
+// element. For a song with an official music video, the sound comes from that
+// video too, so the two stay in step.
+
+export const useVideo = create<{ on: boolean; map: Record<string, string>; error: string | null }>(() => ({ on: false, map: {}, error: null }));
+
+function playIdOf(t: Track): string {
+  const v = useVideo.getState();
+  return (v.on && v.map[t.id]) || t.id;
+}
+
+/** The YouTube id whose picture to show for this song in Video mode. */
+export const videoIdOf = (t: Track) => useVideo.getState().map[t.id];
+
+function reloadAtPosition(t: Track) {
+  void load(t, audio.currentTime || store.getState().position, !audio.paused);
+}
+
+async function ensureVideo(t: Track) {
+  if (isLocalId(t.id)) {
+    useVideo.setState({ error: "Files from your PC have no video." });
+    return;
+  }
+  useVideo.setState({ error: null });
+  let vid = useVideo.getState().map[t.id];
+  if (!vid) {
+    vid = await videoCounterpart(await yt(), t).catch(() => t.id);
+    useVideo.setState((s) => ({ map: { ...s.map, [t.id]: vid! } }));
+  }
+  const s = useVideo.getState();
+  if (s.on && store.getState().current()?.id === t.id && loadedPlayId !== vid && vid !== t.id) reloadAtPosition(t);
+}
+
+export async function setVideoMode(on: boolean) {
+  useVideo.setState({ on, error: null });
+  const cur = store.getState().current();
+  if (!cur) return;
+  if (on) await ensureVideo(cur);
+  else if (loadedPlayId && loadedPlayId !== cur.id && loadedId === cur.id) reloadAtPosition(cur);
+}
+
+/** Registers the video stream (no sound) with Rust and returns its address. */
+export async function videoUrlFor(videoId: string): Promise<string> {
+  const max = useSettings.getState().videoHeight;
+  const errors: string[] = [];
+  for (let k = 0; k < AUDIO_CLIENTS.length; k++) {
+    const client = (preferred + k) % AUDIO_CLIENTS.length;
+    try {
+      const src = await resolveVideo(await yt(), videoId, AUDIO_CLIENTS[client], max);
+      await invoke("stream_register", { id: videoId, url: src.url, mime: src.mime, length: src.length, userAgent: src.userAgent, video: true });
+      return `${convertFileSrc("", "stream")}video/${videoId}?c=${client}`;
+    } catch (e) {
+      errors.push(e instanceof Error ? e.message : String(e));
+    }
+  }
+  throw new Error(errors[0] || "No video for this song.");
+}
+
 // ---- gapless: the next song waits ready in the other element -----------------
 
 type Prepared = { id: string; el: HTMLAudioElement; client: number; kind: "file" | "saved" | "stream" };
@@ -111,7 +171,7 @@ function upcoming(): Track | undefined {
 }
 
 async function prepareNext() {
-  if (preparing || !inTauri || !useSettings.getState().gapless) return;
+  if (preparing || !inTauri || !useSettings.getState().gapless || useVideo.getState().on) return;
   const nxt = upcoming();
   const cur = store.getState().current();
   if (!nxt || !cur || nxt.id === cur.id || prepared?.id === nxt.id) return;
@@ -164,6 +224,7 @@ async function swapToPrepared(track: Track, startAt: number, autoplay: boolean, 
   old.removeAttribute("src");
   old.load();
   loadedId = track.id;
+  loadedPlayId = track.id;
   loadedClient = p.client;
   playingFile = p.kind === "file";
   playingLocal = p.kind !== "stream";
@@ -186,13 +247,15 @@ async function load(track: Track, startAt = 0, autoplay = true, firstClient = pr
   store.getState().patch({ buffering: true, error: null, duration: track.duration ?? 0 });
   try {
     if (!inTauri) throw new Error("Playback needs the Kairos app (run it with `npm run tauri dev`).");
-    if (await swapToPrepared(track, startAt, autoplay, token)) return;
+    const playId = playIdOf(track);
+    if (playId === track.id && (await swapToPrepared(track, startAt, autoplay, token))) return;
     dropPrepared();
     if (isLocalId(track.id)) {
       // A music file from the user's own folders.
       loadedId = track.id;
       playingLocal = true;
       playingFile = true;
+      loadedPlayId = track.id;
       audio.src = localUrl("local", track.id);
       audio.playbackRate = useSpeed.getState().rate;
       if (startAt > 0) audio.currentTime = startAt;
@@ -201,11 +264,12 @@ async function load(track: Track, startAt = 0, autoplay = true, firstClient = pr
       return;
     }
     playingFile = false;
-    if (isSaved(track.id) && !skipLocal.has(track.id)) {
+    if (playId === track.id && isSaved(track.id) && !skipLocal.has(track.id)) {
       // Saved on this PC: Rust plays the file, no link needed.
       loadedId = track.id;
       playingLocal = true;
       audio.src = `${convertFileSrc(track.id, "stream")}?local=1`;
+      loadedPlayId = track.id;
       audio.playbackRate = useSpeed.getState().rate;
       if (startAt > 0) audio.currentTime = startAt;
       if (autoplay) await audio.play();
@@ -213,7 +277,8 @@ async function load(track: Track, startAt = 0, autoplay = true, firstClient = pr
       return;
     }
     playingLocal = false;
-    const client = await registerWorking(track, firstClient, token);
+    // In Video mode a song may play from its music video instead (see useVideo).
+    const client = await registerWorking(playId === track.id ? track : { ...track, id: playId }, firstClient, token);
     if (client === null || token !== loadToken) return; // the user already picked another song
     loadedId = track.id;
     loadedClient = client;
@@ -222,7 +287,8 @@ async function load(track: Track, startAt = 0, autoplay = true, firstClient = pr
       localStorage.setItem(PREF_KEY, AUDIO_CLIENTS[client]);
     }
     // A new query string makes <audio> drop its old buffer when we switch client.
-    audio.src = `${convertFileSrc(track.id, "stream")}?c=${client}`;
+    audio.src = `${convertFileSrc(playId, "stream")}?c=${client}`;
+    loadedPlayId = playId;
     audio.playbackRate = useSpeed.getState().rate;
     if (startAt > 0) audio.currentTime = startAt;
     if (autoplay) await audio.play();
@@ -343,7 +409,10 @@ store.subscribe((s, prev) => {
   if (s.seq !== prev.seq) {
     const cur = s.current();
     switches = 0;
-    if (cur) void load(cur, 0);
+    if (cur) {
+      void load(cur, 0);
+      if (useVideo.getState().on) void ensureVideo(cur);
+    }
     else audio.pause();
   }
   if (s.volume !== prev.volume || s.muted !== prev.muted) applyVolume();

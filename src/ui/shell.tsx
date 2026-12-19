@@ -6,7 +6,7 @@ import { openUpdate, skipUpdate, useUpdate } from "../lib/updates";
 import { useSound } from "../player/sound";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { usePlayer } from "../player/store";
-import { next, prev, seek, setSleep, setSpeed, toggle, useSleep, useSpeed } from "../player/engine";
+import { audioElement, next, prev, seek, setSleep, setSpeed, setVideoMode, toggle, useSleep, useSpeed, useVideo, videoUrlFor } from "../player/engine";
 import { useLibrary } from "../library/store";
 import { useSettings, type SeekScene } from "../theme/settings";
 import { useAsync } from "../lib/useAsync";
@@ -821,6 +821,88 @@ function QueueView() {
   );
 }
 
+/** The current line of the song's lyrics, as a subtitle over the video. */
+function VideoSubtitle({ track }: { track: Track }) {
+  const prefs = useLyricsPrefs();
+  const pref = prefs.songs[track.id] ?? {};
+  const source = pref.source ?? "auto";
+  const custom = prefs.custom[track.id];
+  const key = `${track.id}:${source}:${custom ? hash(custom) : ""}:${prefs.words ? "w" : ""}`;
+  const res = useAsync(`lyrics:${key}`, () => loadLyrics(track, source, custom, prefs.words));
+  const position = usePlayer((s) => s.position);
+  const lines = res.data?.synced;
+  if (!lines) return null;
+  const i = activeLine(lines, position + 0.15 - (pref.offset ?? 0));
+  const text = i >= 0 ? lines[i].text : "";
+  return text ? <div className="video-sub">{text}</div> : null;
+}
+
+/** The music video, muted, following the audio element (which plays the sound). */
+function VideoView({ track, theater, setTheater }: { track: Track; theater: boolean; setTheater: (b: boolean) => void }) {
+  const vid = useVideo((s) => s.map[track.id]);
+  const problem = useVideo((s) => s.error);
+  const subs = useSettings((s) => s.videoSubs);
+  const set = useSettings((s) => s.set);
+  const el = useRef<HTMLVideoElement>(null);
+  const [state, setState] = useState<"wait" | "ready" | "error">("wait");
+  const [msg, setMsg] = useState("");
+
+  useEffect(() => {
+    if (!vid) return;
+    let live = true;
+    setState("wait");
+    videoUrlFor(vid)
+      .then((url) => {
+        if (live && el.current) el.current.src = url;
+      })
+      .catch((e: unknown) => {
+        if (!live) return;
+        console.warn("[kairos] video failed", e);
+        setState("error");
+        setMsg(/not a bot|sign in/i.test(String(e)) ? "YouTube wants this connection to prove it isn't a bot." : "This video couldn't load.");
+      });
+    return () => {
+      live = false;
+      const v = el.current;
+      if (v) {
+        v.removeAttribute("src");
+        v.load();
+      }
+    };
+  }, [vid]);
+
+  useEffect(() => {
+    // Keep the picture on the sound: same play state, speed and time (within 0.35 s).
+    const t = setInterval(() => {
+      const v = el.current;
+      const a = audioElement();
+      if (!v || !v.currentSrc || v.readyState < 1) return;
+      if (Math.abs(v.playbackRate - a.playbackRate) > 0.01) v.playbackRate = a.playbackRate;
+      if (Math.abs(v.currentTime - a.currentTime) > 0.35) v.currentTime = a.currentTime;
+      if (a.paused && !v.paused) v.pause();
+      else if (!a.paused && v.paused && !v.ended) void v.play().catch(() => undefined);
+    }, 200);
+    return () => clearInterval(t);
+  }, []);
+
+  return (
+    <div className="np-video">
+      <video ref={el} muted playsInline onLoadedData={() => setState("ready")} onError={() => (setState("error"), setMsg("The video didn't load."))} onDoubleClick={() => setTheater(!theater)} />
+      {state === "wait" && !problem && <div className="video-msg">Loading the video…</div>}
+      {(problem || state === "error") && <div className="video-msg">{problem ?? msg} The song keeps playing.</div>}
+      {subs && state === "ready" && <VideoSubtitle track={track} />}
+      <div className="video-tools">
+        <button className={`pill sm ${subs ? "on" : ""}`} onClick={() => set({ videoSubs: !subs })} title="Lyrics as subtitles">
+          CC
+        </button>
+        <button className="pill sm" onClick={() => setTheater(!theater)} title="Bigger video (double-click it too)">
+          {theater ? "Smaller" : "Bigger"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export function NowPlaying() {
   const track = usePlayer((s) => s.queue[s.index]);
   const panel = usePlayer((s) => s.panel);
@@ -831,6 +913,8 @@ export function NowPlaying() {
   const sleep = useSleep();
   const rate = useSpeed((s) => s.rate);
   const soundOn = useSound((s) => s.on);
+  const videoOn = useVideo((s) => s.on);
+  const [theater, setTheater] = useState(false);
   const [, tick] = useState(0);
   useEffect(() => {
     if (!sleep.at) return;
@@ -850,12 +934,22 @@ export function NowPlaying() {
     }
   };
   return (
-    <div className={`nowplaying ${lyricsFocus ? "focus" : ""}`} role="dialog" aria-label="Now Playing">
+    <div className={`nowplaying ${lyricsFocus ? "focus" : ""} ${videoOn && theater ? "theater" : ""}`} role="dialog" aria-label="Now Playing">
       <div className="wash" aria-hidden="true" />
       <div className="np-head">
         <button className="icon-btn round big" title="Close (Esc)" aria-label="Close Now Playing" onClick={() => patch({ nowOpen: false })}>
           <IDown />
         </button>
+        {!isLocalId(track.id) && (
+              <div className="seg small mode-switch" role="tablist" aria-label="Song or video">
+                <button role="tab" aria-selected={!videoOn} className={!videoOn ? "on" : ""} onClick={() => void setVideoMode(false)}>
+                  Song
+                </button>
+                <button role="tab" aria-selected={videoOn} className={videoOn ? "on" : ""} onClick={() => void setVideoMode(true)}>
+                  Video
+                </button>
+              </div>
+            )}
         <div className="seg" role="tablist" aria-label="Side panel">
           <button role="tab" aria-selected={panel === "lyrics"} className={panel === "lyrics" ? "on" : ""} onClick={() => patch({ panel: "lyrics" })}>
             Lyrics
@@ -867,8 +961,8 @@ export function NowPlaying() {
       </div>
       <div className="np-body">
         {!lyricsFocus && (
-          <section className="np-left" aria-label="Player">
-            <Art src={bigArt} className="np-art" />
+          <section className={`np-left ${videoOn ? "with-video" : ""}`} aria-label="Player">
+            {videoOn && !isLocalId(track.id) ? <VideoView track={track} theater={theater} setTheater={setTheater} /> : <Art src={bigArt} className="np-art" />}
             <div className="np-meta">
               <div className="t-text">
                 <h1 title={track.title}>{track.title}</h1>

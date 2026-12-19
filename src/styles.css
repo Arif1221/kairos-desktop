@@ -675,3 +675,18 @@ input[type="range"]::-webkit-slider-runnable-track { background: linear-gradient
 .scene-pick button { display: flex; flex-direction: column; gap: 6px; padding: 8px; border-radius: 16px; border: 2px solid transparent; font-weight: 650; text-align: left; }
 .scene-pick button.on { border-color: rgb(var(--ink)); }
 .scene-pick .starry { height: 30px; pointer-events: none; --pct: 45%; }
+
+/* Video mode: Song / Video switch, the video, subtitles */
+.mode-switch { position: absolute; left: 50%; transform: translateX(-50%); }
+.seg.small button { height: 32px; padding: 0 18px; font-size: 13px; }
+.np-left.with-video { flex-basis: 600px; }
+.np-video { position: relative; width: 100%; aspect-ratio: 16 / 9; border-radius: 22px; overflow: hidden; background: #000; box-shadow: 0 26px 60px rgb(0 0 0 / 0.3); }
+.np-video video { width: 100%; height: 100%; object-fit: contain; display: block; }
+.video-msg { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; color: #fff; font-size: 14px; background: rgb(0 0 0 / 0.55); }
+.video-sub { position: absolute; left: 6%; right: 6%; bottom: 7%; text-align: center; color: #fff; font-size: clamp(15px, 2.4vw, 26px); font-weight: 750; line-height: 1.25; text-shadow: 0 2px 6px rgb(0 0 0 / 0.9), 0 0 2px #000; pointer-events: none; }
+.video-tools { position: absolute; top: 10px; right: 10px; display: flex; gap: 6px; opacity: 0; transition: opacity 0.2s; }
+.np-video:hover .video-tools, .video-tools:focus-within { opacity: 1; }
+.video-tools .pill { background: rgb(0 0 0 / 0.55); color: #fff; }
+.video-tools .pill.on { background: #fff; color: #111; }
+.nowplaying.theater .np-right { display: none; }
+.nowplaying.theater .np-left { flex: 1; max-width: 1100px; margin: 0 auto; }

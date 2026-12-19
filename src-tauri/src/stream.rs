@@ -99,6 +99,7 @@ pub async fn stream_register(
     mime: String,
     length: u64,
     user_agent: String,
+    video: Option<bool>,
 ) -> Result<(), String> {
     if !valid_id(&id) {
         return Err("bad video id".into());
@@ -127,7 +128,9 @@ pub async fn stream_register(
     if map.len() > 64 {
         map.clear();
     }
-    map.insert(id, Entry { url, mime, length, user_agent });
+    // A music video's picture is a separate stream, served at /video/<id>.
+    let key = if video == Some(true) { format!("video/{id}") } else { id };
+    map.insert(key, Entry { url, mime, length, user_agent });
     Ok(())
 }
 

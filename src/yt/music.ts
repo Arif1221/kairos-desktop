@@ -295,6 +295,8 @@ export async function artist(yt: Innertube, id: string): Promise<ArtistPage> {
 export async function upNext(yt: Innertube, id: string): Promise<Track[]> {
   const panel: Node = await yt.music.getUpNext(id, true);
   return (panel.contents ?? [])
+    // A song with a music video comes wrapped as { primary, counterpart }.
+    .map((v: Node) => v?.primary ?? v)
     .filter((v: Node) => v?.video_id)
     .map(
       (v: Node): Track => ({
@@ -368,4 +370,47 @@ export async function suggestions(yt: Innertube, q: string): Promise<string[]> {
   };
   walk((res as { data?: unknown }).data);
   return out;
+}
+
+/**
+ * The picture of a music video: YouTube sends it as a stream of its own, with
+ * no sound. Prefers H.264 (every Windows PC decodes it in hardware), then VP9,
+ * at or below `maxHeight`.
+ */
+export async function resolveVideo(yt: Innertube, id: string, client: AudioClient, maxHeight: number): Promise<AudioSource> {
+  const info: Node = await yt.getBasicInfo(id, { client });
+  if (info.playability_status?.status !== "OK") throw new Error(info.playability_status?.reason || "YouTube won't play this video.");
+  const formats: Node[] = (info.streaming_data?.adaptive_formats ?? []).filter(
+    (f: Node) => f.has_video && !f.has_audio && f.url && f.content_length && (f.height ?? 0) <= maxHeight && /avc1|vp9|vp09/.test(String(f.mime_type)),
+  );
+  if (!formats.length) throw new Error(`No video from the ${client} client.`);
+  const rank = (f: Node) => (String(f.mime_type).includes("avc1") ? 1e8 : 0) + (f.height ?? 0) * 1e4 + (f.fps ?? 30) * 10 + (f.bitrate ?? 0) / 1e6;
+  const best = formats.sort((a, b) => rank(b) - rank(a))[0];
+  return { url: best.url, mime: String(best.mime_type).split(";")[0], length: Number(best.content_length), userAgent: USER_AGENT[client], client };
+}
+
+/**
+ * The music video that goes with a song, like YouTube Music's Song / Video
+ * switch. A plain video is its own answer. An "Art track" (a song with only
+ * its cover as picture) uses YouTube's counterpart when it gives one, else the
+ * top video result by the same artist with the same title and about the same length.
+ */
+export async function videoCounterpart(yt: Innertube, track: Track): Promise<string> {
+  const r = await yt.actions.execute("/next", { videoId: track.id, client: "YTMUSIC" });
+  const raw = JSON.stringify((r as { data?: unknown }).data ?? {});
+  const counterpart = raw.match(/"counterpart":\[\{"counterpartRenderer":\{"playlistPanelVideoRenderer":\{[^]*?"videoId":"([\w-]{11})"/)?.[1];
+  if (counterpart) return counterpart;
+  if (raw.match(/"musicVideoType":"(\w+)"/)?.[1] !== "MUSIC_VIDEO_TYPE_ATV") return track.id;
+  const artist = track.artists[0]?.name ?? "";
+  const items = await searchOne(yt, `${artist} ${track.title} official music video`, "video");
+  const want = track.title.toLowerCase().replace(/\s*[([].*$/, "").trim();
+  // Versions that aren't the song's own video, unless the song's title says so.
+  const other = /\b(remix|cover|live|lyrics?|karaoke|instrumental|slowed|sped|bass boosted|dance|reaction|zumba|8d)\b/i;
+  for (const v of items.map((i) => trackFromRow(i)).filter((t): t is Track => !!t).slice(0, 6)) {
+    const title = v.title.toLowerCase();
+    const byArtist = v.artists.some((a) => a.name.toLowerCase() === artist.toLowerCase());
+    const close = !track.duration || !v.duration || Math.abs(v.duration - track.duration) <= 90;
+    if (byArtist && title.includes(want) && (!other.test(title) || other.test(track.title)) && close) return v.id;
+  }
+  return track.id;
 }

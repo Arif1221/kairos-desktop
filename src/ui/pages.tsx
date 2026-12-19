@@ -900,6 +900,17 @@ export function Settings() {
           <input type="checkbox" checked={s.gapless} onChange={(e) => s.set({ gapless: e.target.checked })} />
           <span>Gapless: get the next song ready so it starts the moment this one ends</span>
         </label>
+        <label className="switch">
+          <input type="checkbox" checked={s.videoSubs} onChange={(e) => s.set({ videoSubs: e.target.checked })} />
+          <span>Show lyrics as subtitles over videos</span>
+        </label>
+        <div className="tabs" style={{ marginTop: 8 }}>
+          {[480, 720, 1080].map((h) => (
+            <button key={h} className={`chip ${s.videoHeight === h ? "on" : ""}`} onClick={() => s.set({ videoHeight: h })}>
+              Video up to {h}p
+            </button>
+          ))}
+        </div>
       </section>
       <section className="setting">
         <h2>Audio quality</h2>

@@ -17,6 +17,8 @@ type Settings = {
   template: Template; // overall look: colours, corners, mood
   seekScene: SeekScene; // the picture inside the big seek bar
   motion: Motion; // how fast scene animations run
+  videoSubs: boolean; // lyrics as subtitles over the video
+  videoHeight: number; // best video quality to ask for (480, 720 or 1080)
   smartShuffle: boolean; // spread artists and albums out when shuffling
   gapless: boolean; // get the next song ready before this one ends
   set: (patch: Partial<Omit<Settings, "set">>) => void;
@@ -34,6 +36,8 @@ export const useSettings = create<Settings>()(
       template: "kairos",
       seekScene: "starry",
       motion: "normal",
+      videoSubs: true,
+      videoHeight: 720,
       smartShuffle: true,
       gapless: true,
       set: (patch) => set(patch),
