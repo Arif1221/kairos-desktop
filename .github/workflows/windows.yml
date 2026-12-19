@@ -1,12 +1,10 @@
-# Builds the Windows installer. Runs only when started by hand (Actions tab ->
-# "Windows build" -> Run workflow) or for a version tag like v0.1.0, so normal
-# pushes don't use up Actions minutes.
+# Test build of the Windows installer, without releasing it. Runs only when
+# started by hand (Actions tab -> "Windows build" -> Run workflow); the
+# installer is attached to the run. Real releases come from release.yml.
 name: Windows build
 
 on:
   workflow_dispatch:
-  push:
-    tags: ["v*"]
 
 jobs:
   build:

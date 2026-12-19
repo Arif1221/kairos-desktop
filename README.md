@@ -78,6 +78,23 @@ If the first run says ``linker `link.exe` not found``, the C++ Build Tools
 No PC setup? The **Windows build** workflow (Actions tab → Run workflow) builds
 the installer on GitHub and attaches it to the run.
 
+## Releasing
+
+Releases are automatic. On every push to `main`, the **Release** workflow
+checks the version in `package.json`; if there's no GitHub release for it yet,
+it builds the Windows installer and publishes release `v<version>` with notes
+made from the commits. To cut a release:
+
+```sh
+npm version 0.2.0 --no-git-tag-version   # the app version comes from package.json
+git commit -am "Kairos Music 0.2.0"
+git push                                  # to main
+```
+
+Pushes that keep the same version don't release anything. The installer is
+not code-signed yet, so Windows SmartScreen shows "Unknown publisher" on
+first install (More info → Run anyway).
+
 ## Project layout
 
 | Path | What it does |
