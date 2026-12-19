@@ -353,3 +353,8 @@ input[type="range"]:hover::-webkit-slider-thumb, input[type="range"]:focus-visib
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
+
+/* ---- crash panel (ErrorBoundary) ---- */
+.crash { grid-column: 1 / -1; grid-row: 1; z-index: 16; display: flex; flex-direction: column; gap: 12px; padding: 40px 56px; background: rgb(var(--bg)); user-select: text; }
+.main > .crash { padding: 40px 32px; }
+.crash pre { font: 12px/1.5 ui-monospace, Consolas, monospace; color: rgb(var(--muted)); white-space: pre-wrap; margin: 0; }

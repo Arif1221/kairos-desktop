@@ -91,7 +91,8 @@ pub async fn stream_register(
         .header(header::RANGE, format!("bytes={at}-{at}"))
         .send()
         .await
-        .map_err(|e| format!("network error: {e}"))?;
+        // without_url(): the link is long and private-ish, keep it out of messages.
+        .map_err(|e| format!("network error: {}", e.without_url()))?;
     log(&id, &format!("probe byte {at} -> {}", probe.status()));
     if !probe.status().is_success() {
         return Err(format!("youtube refused the link ({})", probe.status().as_u16()));
@@ -181,7 +182,7 @@ async fn serve(id: &str, e: &Entry, request: &Request<Vec<u8>>) -> Response<Vec<
     let upstream = match upstream {
         Ok(r) => r,
         Err(err) => {
-            log(id, &format!("bytes {start}-{end}: network error {err}"));
+            log(id, &format!("bytes {start}-{end}: network error {}", err.without_url()));
             return plain(StatusCode::BAD_GATEWAY, "network error");
         }
     };

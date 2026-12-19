@@ -5,6 +5,7 @@ import { useSettings } from "./theme/settings";
 import { accentFrom, tune, type RGB } from "./theme/accent";
 import { useNav, type Route } from "./ui/nav";
 import { MenuLayer } from "./ui/common";
+import { ErrorBoundary } from "./ui/ErrorBoundary";
 import { Artist, Collection, History, Home, Liked, LocalPlaylist, Search, Settings } from "./ui/pages";
 import { Backdrop, NowPlaying, PlayerBar, Sidebar, Toasts, TopBar } from "./ui/shell";
 
@@ -131,9 +132,15 @@ export default function App() {
       <Sidebar />
       <main className="main">
         <TopBar />
-        <Page route={route} />
+        <ErrorBoundary key={JSON.stringify(route)} label="This page">
+          <Page route={route} />
+        </ErrorBoundary>
       </main>
-      {nowOpen && <NowPlaying />}
+      {nowOpen && (
+        <ErrorBoundary label="Now Playing" onClose={() => usePlayer.getState().patch({ nowOpen: false })}>
+          <NowPlaying />
+        </ErrorBoundary>
+      )}
       <PlayerBar />
       <MenuLayer />
       <Toasts />
