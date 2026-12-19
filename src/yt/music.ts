@@ -199,6 +199,12 @@ export async function search(yt: Innertube, q: string): Promise<SearchResults> {
   };
 }
 
+/** Songs only, for matching a typed list of songs. */
+export async function searchSongs(yt: Innertube, q: string): Promise<Track[]> {
+  const items = await searchOne(yt, q, "song");
+  return items.map((i) => trackFromRow(i)).filter((t): t is Track => !!t);
+}
+
 /** The next page of one kind of search result, or null when there is no more. */
 export async function searchMore(q: string, type: SearchKind): Promise<Track[] | Card[] | null> {
   const key = `${type}:${q}`;

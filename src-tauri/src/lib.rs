@@ -9,6 +9,8 @@ pub fn run() {
         .plugin(tauri_plugin_http::init())
         // Save and Open dialogs for backups.
         .plugin(tauri_plugin_dialog::init())
+        // Opens the release page in the browser when an update is out.
+        .plugin(tauri_plugin_opener::init())
         .manage(stream::Streams::default())
         .invoke_handler(tauri::generate_handler![
             stream::stream_register,

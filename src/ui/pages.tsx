@@ -1,6 +1,8 @@
 // The screens that appear in the main area.
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { getVersion } from "@tauri-apps/api/app";
+import { checkForUpdate } from "../lib/updates";
 import { BANDS, PRESETS, useSound } from "../player/sound";
 import { clearCache, download, removeSaved, sizeText, useOffline } from "../library/offline";
 import { LANGUAGES, useLyricsPrefs } from "../lib/lyricsPrefs";
@@ -576,10 +578,15 @@ export function Library() {
       <h1 className="greeting">
         Your <b>library</b>
       </h1>
+      <div className="tabs lib-actions">
+        <button className="btn" onClick={() => go({ name: "import" })}>
+          <IPlus size={16} /> Import a playlist
+        </button>
+      </div>
       <div className="lib-grid">
         {tile("Liked songs", `${liked.length} songs`, () => go({ name: "liked" }), liked[0]?.thumb)}
         {tile("Recently played", `${history.length} songs`, () => go({ name: "history" }), history[0]?.thumb)}
-        {tile("Downloads", `${downloadCount} songs on this PC`, () => go({ name: "downloads" }))}
+        {tile("Downloads", `${downloadCount === 1 ? "1 song" : `${downloadCount} songs`} on this PC`, () => go({ name: "downloads" }))}
         {AUTO_LISTS.map((a) => {
           const list = autoPlaylist(a.id, plays, known, liked);
           return tile(a.title, list.length ? `${list.length} songs` : "Fills up as you listen", () => go({ name: "auto", id: a.id }), list[0]?.thumb);
@@ -749,6 +756,10 @@ function Equalizer() {
 export function Settings() {
   const s = useSettings();
   const ly = useLyricsPrefs();
+  const [version, setVersion] = useState("");
+  useEffect(() => {
+    void getVersion().then(setVersion).catch(() => undefined);
+  }, []);
   const cacheBytes = useOffline((x) => Object.values(x.saved).filter((v) => v.kind === "cache").reduce((n, v) => n + v.size, 0));
   const themes: [Theme, string][] = [
     ["dark", "Dark"],
@@ -835,6 +846,21 @@ export function Settings() {
             <option key={code} value={code}>{name}</option>
           ))}
         </select>
+      </section>
+      <section className="setting">
+        <h2>Updates</h2>
+        <p className="setting-note">You have Kairos {version || "…"}.</p>
+        <div className="tabs">
+          <button
+            className="btn"
+            onClick={async () => {
+              const u = await checkForUpdate(true);
+              toast(u ? `Kairos ${u.version} is out. See the note in the sidebar.` : "You have the newest version");
+            }}
+          >
+            Check for updates
+          </button>
+        </div>
       </section>
       <section className="setting">
         <h2>Backup</h2>

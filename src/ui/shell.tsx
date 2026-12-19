@@ -1,6 +1,7 @@
 // The frame around the pages: sidebar, top bar, player bar and the Now Playing view.
 
 import { Fragment, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { openUpdate, skipUpdate, useUpdate } from "../lib/updates";
 import { useSound } from "../player/sound";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { usePlayer } from "../player/store";
@@ -104,6 +105,7 @@ export function Sidebar() {
           </button>
         ))}
       </div>
+      <UpdateNote />
       <button className={`nav-item bottom ${on("settings") ? "on" : ""}`} onClick={() => go({ name: "settings" })}>
         <ISettings /> <span className="lbl">Settings</span>
       </button>
@@ -387,6 +389,21 @@ export function PlayerBar() {
         </button>
       </div>
     </footer>
+  );
+}
+
+/** A small card in the sidebar when a newer Kairos is out. */
+function UpdateNote() {
+  const update = useUpdate((s) => s.update);
+  if (!update) return null;
+  return (
+    <div className="update-note lbl" role="status">
+      <b>Kairos {update.version} is out</b>
+      <div className="update-actions">
+        <button className="btn primary sm" onClick={openUpdate}>Get it</button>
+        <button className="btn ghost sm" onClick={skipUpdate}>Not now</button>
+      </div>
+    </div>
   );
 }
 

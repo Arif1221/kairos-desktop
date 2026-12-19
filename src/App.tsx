@@ -2,10 +2,12 @@ import { useEffect } from "react";
 import { usePlayer } from "./player/store";
 import { seekBy, toggle, next, prev } from "./player/engine";
 import { useSettings } from "./theme/settings";
+import { checkForUpdate } from "./lib/updates";
 import { accentFrom, pastel, toneOf, tune, type RGB } from "./theme/accent";
 import { useNav, type Route } from "./ui/nav";
 import { MenuLayer } from "./ui/common";
 import { ErrorBoundary } from "./ui/ErrorBoundary";
+import { Import } from "./ui/importer";
 import { Artist, AutoList, Collection, Downloads, History, Home, Library, Liked, LocalPlaylist, Search, Settings, Stats } from "./ui/pages";
 import { Backdrop, NowPlaying, PlayerBar, Sidebar, TitleBar, Toasts, TopBar } from "./ui/shell";
 
@@ -26,6 +28,7 @@ function Page({ route }: { route: Route }) {
     case "auto": return <AutoList key={route.id} id={route.id} />;
     case "stats": return <Stats />;
     case "downloads": return <Downloads />;
+    case "import": return <Import />;
   }
 }
 
@@ -135,6 +138,11 @@ export default function App() {
   const nowOpen = usePlayer((s) => s.nowOpen);
   useTheme();
   useShortcuts();
+  useEffect(() => {
+    // Look for a newer release a little after start, so it doesn't slow the first page.
+    const t = setTimeout(() => void checkForUpdate(), 8000);
+    return () => clearTimeout(t);
+  }, []);
   useEffect(() => {
     // New page: start at the top.
     document.querySelector(".main")?.scrollTo({ top: 0 });
