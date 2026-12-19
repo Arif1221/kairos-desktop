@@ -344,6 +344,7 @@ export function NowPlaying() {
   if (!track) return null;
   return (
     <div className="nowplaying" role="dialog" aria-label="Now Playing">
+      {track.thumb && <img className="np-bg" src={track.thumb} alt="" referrerPolicy="no-referrer" />}
       <div className="np-left">
         <Art src={track.thumb?.replace(/=w544-h544/, "=w1080-h1080")} className="np-art" />
         <div className="np-meta">

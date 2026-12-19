@@ -59,11 +59,15 @@ async function load(track: Track, startAt = 0, autoplay = true, fresh = false) {
     failures = 0;
   } catch (e) {
     if (token !== loadToken) return;
-    const msg = e instanceof Error ? e.message : String(e);
+    let msg = e instanceof Error ? e.message : String(e);
+    // "Sign in to confirm you're not a bot" is about this internet connection,
+    // not this song, so skipping ahead would only fail again.
+    const botCheck = /not a bot|sign in to confirm/i.test(msg);
+    if (botCheck) msg = "YouTube is asking this connection to prove it isn't a bot. Try again in a few minutes.";
     store.getState().patch({ error: msg, buffering: false, playing: false });
-    toast(`Couldn't play "${track.title}": ${msg}`);
+    toast(botCheck ? msg : `Couldn't play "${track.title}": ${msg}`);
     // Skip a broken song, but stop after 3 in a row so we don't race through the queue.
-    if (autoplay && ++failures < 3) setTimeout(() => store.getState().next(true), 1500);
+    if (autoplay && !botCheck && ++failures < 3) setTimeout(() => store.getState().next(true), 1500);
   }
 }
 

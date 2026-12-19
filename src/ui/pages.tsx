@@ -14,6 +14,21 @@ import { toast } from "./toast";
 import { Art, Artists, CardTile, Carousel, ErrorBox, QuickPicks, Spinner, TrackList } from "./common";
 import { IEdit, IPlay, IRadio, IShuffle, ITrash } from "./icons";
 
+/** Long album and artist texts start folded to four lines. */
+function Description({ text }: { text: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="description-box">
+      <p className={`description ${open ? "" : "folded"}`}>{text}</p>
+      {text.length > 320 && (
+        <button className="link more-link" onClick={() => setOpen(!open)}>
+          {open ? "Show less" : "Show more"}
+        </button>
+      )}
+    </div>
+  );
+}
+
 export function Home() {
   const res = useAsync("home", async () => music.home(await yt()));
   const history = useLibrary((s) => s.history);
@@ -174,7 +189,7 @@ export function Collection({ kind, id }: { kind: "album" | "playlist"; id: strin
       >
         <PlayButtons tracks={c.tracks} />
       </Hero>
-      {c.description && <p className="description">{c.description}</p>}
+      {c.description && <Description text={c.description} />}
       <TrackList tracks={c.tracks} showAlbum={kind === "playlist"} showArt={kind === "playlist"} />
     </div>
   );
@@ -228,7 +243,7 @@ export function Artist({ id }: { id: string }) {
       {a.description && (
         <section className="shelf">
           <h2>About</h2>
-          <p className="description">{a.description}</p>
+          <Description text={a.description} />
         </section>
       )}
     </div>
