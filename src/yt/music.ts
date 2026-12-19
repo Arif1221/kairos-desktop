@@ -143,11 +143,13 @@ async function searchOne(yt: Innertube, q: string, type: "song" | "video" | "alb
 
 export async function search(yt: Innertube, q: string): Promise<SearchResults> {
   // YouTube's mixed "all" results no longer parse cleanly, so ask for each kind.
-  const [songs, videos, albums, artists, playlists] = await Promise.all(
-    (["song", "video", "album", "artist", "playlist"] as const).map((t) =>
-      searchOne(yt, q, t).catch(() => [] as Node[]),
-    ),
-  );
+  const kinds = ["song", "video", "album", "artist", "playlist"] as const;
+  const settled = await Promise.allSettled(kinds.map((t) => searchOne(yt, q, t)));
+  // One kind failing still shows the rest; all failing is an error to show,
+  // not an empty page.
+  const failed = settled.find((r): r is PromiseRejectedResult => r.status === "rejected");
+  if (failed && settled.every((r) => r.status === "rejected")) throw failed.reason;
+  const [songs, videos, albums, artists, playlists] = settled.map((r) => (r.status === "fulfilled" ? r.value : []));
   const tiles = (list: Node[], kind: CardKind) =>
     list
       .map((i) =>

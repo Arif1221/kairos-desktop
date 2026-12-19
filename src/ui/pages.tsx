@@ -70,6 +70,8 @@ export function Search({ q }: { q: string }) {
   if (res.loading && !res.data) return <Spinner />;
   if (res.error) return <ErrorBox message={res.error} retry={res.reload} />;
   const r = res.data!;
+  const nothing = !r.songs.length && !r.videos.length && !r.albums.length && !r.artists.length && !r.playlists.length;
+  if (nothing) return <div className="page center-msg">No results for “{q}”. Try other words.</div>;
   const tabs: [Tab, string, number][] = [
     ["top", "Top results", 1],
     ["songs", "Songs", r.songs.length],
