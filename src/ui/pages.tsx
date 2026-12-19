@@ -1,6 +1,7 @@
 // The screens that appear in the main area.
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { BANDS, PRESETS, useSound } from "../player/sound";
 import { clearCache, download, removeSaved, sizeText, useOffline } from "../library/offline";
 import { LANGUAGES, useLyricsPrefs } from "../lib/lyricsPrefs";
 import { yt } from "../yt/client";
@@ -685,6 +686,66 @@ export function Stats() {
   );
 }
 
+function Equalizer() {
+  const s = useSound();
+  const setBand = (i: number, v: number) => {
+    const gains = [...s.gains];
+    gains[i] = v;
+    s.set({ gains, preset: "Custom" });
+  };
+  return (
+    <section className="setting" id="sound">
+      <h2>Sound</h2>
+      <label className="switch">
+        <input type="checkbox" checked={s.on} onChange={(e) => s.set({ on: e.target.checked })} />
+        <span>Use the equaliser and sound effects</span>
+      </label>
+      <div className={`eq-box ${s.on ? "" : "off"}`} aria-disabled={!s.on}>
+        <div className="tabs">
+          {Object.keys(PRESETS).map((name) => (
+            <button key={name} className={`chip ${s.preset === name ? "on" : ""}`} disabled={!s.on} onClick={() => s.set({ preset: name, gains: PRESETS[name] })}>
+              {name}
+            </button>
+          ))}
+          {s.preset === "Custom" && <span className="chip on">Custom</span>}
+        </div>
+        <div className="eq-bands">
+          {BANDS.map((f, i) => (
+            <label key={f} className="eq-band">
+              <span className="eq-db">{s.gains[i] > 0 ? "+" : ""}{s.gains[i]}</span>
+              <span className="eq-slot">
+              <input
+                type="range"
+                min={-12}
+                max={12}
+                step={1}
+                value={s.gains[i]}
+                style={{ ["--pct" as string]: `${((s.gains[i] + 12) / 24) * 100}%` }}
+                disabled={!s.on}
+                aria-label={`${f < 1000 ? f : f / 1000 + "k"} Hz`}
+                onChange={(e) => setBand(i, Number(e.target.value))}
+                onDoubleClick={() => setBand(i, 0)}
+              />
+              </span>
+              <span className="eq-hz">{f < 1000 ? f : `${f / 1000}k`}</span>
+            </label>
+          ))}
+        </div>
+        <label className="eq-row">
+          <span>Bass boost</span>
+          <input type="range" min={0} max={12} step={1} value={s.bass} style={{ ["--pct" as string]: `${(s.bass / 12) * 100}%` }} disabled={!s.on} onChange={(e) => s.set({ bass: Number(e.target.value) })} />
+          <span className="eq-db">{s.bass ? `+${s.bass} dB` : "Off"}</span>
+        </label>
+        <label className="switch">
+          <input type="checkbox" checked={s.level} disabled={!s.on} onChange={(e) => s.set({ level: e.target.checked })} />
+          <span>Even out loud and quiet songs</span>
+        </label>
+        <p className="setting-note">Double-click a slider to reset it. Changes are instant.</p>
+      </div>
+    </section>
+  );
+}
+
 export function Settings() {
   const s = useSettings();
   const ly = useLyricsPrefs();
@@ -734,6 +795,7 @@ export function Settings() {
           ))}
         </div>
       </section>
+      <Equalizer />
       <section className="setting">
         <h2>Audio quality</h2>
         <div className="tabs">

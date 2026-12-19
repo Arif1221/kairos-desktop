@@ -1,6 +1,7 @@
 // The frame around the pages: sidebar, top bar, player bar and the Now Playing view.
 
 import { Fragment, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { useSound } from "../player/sound";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { usePlayer } from "../player/store";
 import { next, prev, seek, setSleep, setSpeed, toggle, useSleep, useSpeed } from "../player/engine";
@@ -746,6 +747,7 @@ export function NowPlaying() {
   const showMenu = useMenu((s) => s.show);
   const sleep = useSleep();
   const rate = useSpeed((s) => s.rate);
+  const soundOn = useSound((s) => s.on);
   const [, tick] = useState(0);
   useEffect(() => {
     if (!sleep.at) return;
@@ -819,6 +821,16 @@ export function NowPlaying() {
                 onClick={(e) => showMenu(e, [0.75, 0.9, 1, 1.1, 1.25, 1.5].map((r) => ({ label: `${r}×${r === rate ? "  ✓" : ""}`, onClick: () => setSpeed(r) })))}
               >
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M12 13l4-4M4.9 19a9 9 0 1114.2 0" /></svg> {rate === 1 ? "Speed" : `${rate}×`}
+              </button>
+              <button
+                className={`tool ${soundOn ? "on" : ""}`}
+                onClick={() => {
+                  patch({ nowOpen: false });
+                  useNav.getState().go({ name: "settings" });
+                  setTimeout(() => document.getElementById("sound")?.scrollIntoView({ block: "start", behavior: "smooth" }), 80);
+                }}
+              >
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M5 20v-6M5 10V4M12 20v-9M12 7V4M19 20v-4M19 12V4M3 14h4M10 7h4M17 16h4" /></svg> Sound
               </button>
               {track.album?.id && (
                 <button className="tool" onClick={() => useNav.getState().go({ name: "album", id: track.album!.id! })}>

@@ -578,3 +578,19 @@ input[type="range"]::-webkit-slider-runnable-track { background: linear-gradient
 .setting-note { margin: 8px 0 0; font-size: 13px; color: rgb(var(--muted)); }
 .setting-note .link { font: inherit; text-decoration: underline; color: rgb(var(--text)); }
 .btn:disabled { opacity: 0.6; cursor: default; }
+/* Equaliser */
+.eq-box { display: flex; flex-direction: column; gap: 14px; margin-top: 12px; padding: 18px; border-radius: 22px; background: rgb(var(--card) / 0.7); transition: opacity 0.2s; }
+.eq-box.off { opacity: 0.5; }
+.eq-bands { display: flex; justify-content: space-between; gap: 6px; max-width: 640px; }
+.eq-band { display: flex; flex-direction: column; align-items: center; gap: 6px; flex: 1; }
+.eq-slot { position: relative; width: 28px; height: 150px; }
+/* Rotated, not writing-mode: every webview draws a rotated slider the same way. */
+.eq-slot input[type="range"] { position: absolute; left: 50%; top: 50%; width: 150px; margin: 0; transform: translate(-50%, -50%) rotate(-90deg); accent-color: rgb(var(--accent-fill)); cursor: pointer; }
+.eq-db { font-size: 12px; font-weight: 700; color: rgb(var(--text)); min-width: 34px; text-align: center; }
+.eq-hz { font-size: 12px; color: rgb(var(--muted)); }
+.eq-row { display: flex; align-items: center; gap: 14px; max-width: 640px; font-weight: 650; }
+.eq-row input { flex: 1; accent-color: rgb(var(--accent-fill)); }
+.chip:disabled { cursor: default; }
+.eq-box input[type="range"]::-webkit-slider-runnable-track { height: 6px; background: linear-gradient(90deg, rgb(var(--accent-fill)) var(--pct, 50%), rgb(var(--text) / 0.12) var(--pct, 50%)); }
+.eq-box input[type="range"]::-webkit-slider-thumb { width: 18px; height: 18px; margin-top: -6px; opacity: 1; background: rgb(var(--accent-fill)); border: 3px solid rgb(var(--card)); box-shadow: 0 1px 4px rgb(0 0 0 / 0.25); }
+.eq-box.off input[type="range"]::-webkit-slider-thumb { background: rgb(var(--muted)); }

@@ -21,7 +21,7 @@ import { create } from "zustand";
 import { useSettings } from "../theme/settings";
 import { isSaved, keepForOffline } from "../library/offline";
 
-const audio = new Audio();
+export const audio = new Audio();
 audio.preload = "auto";
 audio.crossOrigin = "anonymous"; // lets Web Audio read samples from stream.localhost
 
