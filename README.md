@@ -95,6 +95,12 @@ Pushes that keep the same version don't release anything. The installer is
 not code-signed yet, so Windows SmartScreen shows "Unknown publisher" on
 first install (More info → Run anyway).
 
+## No web deploy
+
+This is a desktop app, so nothing is deployed to the web. `vercel.json` turns
+off Vercel's automatic deployments for every branch, in case the repo is still
+linked to a Vercel project from the old web version.
+
 ## Project layout
 
 | Path | What it does |
