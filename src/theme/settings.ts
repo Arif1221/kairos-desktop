@@ -14,12 +14,12 @@ type Settings = {
 export const useSettings = create<Settings>()(
   persist(
     (set) => ({
-      theme: "dark",
+      theme: "light",
       followArt: true,
       blur: "soft",
       lyricsSize: "m",
       set: (patch) => set(patch),
     }),
-    { name: "kairos.settings" },
+    { name: "kairos.settings.v2" },
   ),
 );

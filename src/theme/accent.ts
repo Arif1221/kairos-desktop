@@ -11,6 +11,10 @@ import { httpFetch } from "../lib/http";
 export type RGB = [number, number, number];
 
 const cache = new Map<string, RGB>();
+const tones = new Map<string, RGB>();
+
+/** The cover's overall colour (average of every pixel), once accentFrom has read it. */
+export const toneOf = (url: string): RGB | null => tones.get(url) ?? null;
 
 function rgbToHsl([r, g, b]: RGB): [number, number, number] {
   r /= 255;
@@ -34,6 +38,12 @@ function hslToRgb(h: number, s: number, l: number): RGB {
     return Math.round(255 * (l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1))));
   };
   return [f(0), f(8), f(4)];
+}
+
+/** A softer, lighter version for washes behind the page. */
+export function pastel(rgb: RGB, theme: "dark" | "light" | "black"): RGB {
+  const [h, s, l] = rgbToHsl(rgb);
+  return theme === "light" ? hslToRgb(h, Math.min(Math.max(s, 0.35), 0.75), Math.min(Math.max(l, 0.68), 0.82)) : hslToRgb(h, Math.min(Math.max(s, 0.35), 0.7), Math.min(Math.max(l, 0.28), 0.4));
 }
 
 /** Keeps the accent readable: bright enough on dark themes, dark enough on light. */
@@ -75,6 +85,14 @@ export async function accentFrom(url: string): Promise<RGB | null> {
       const avg = top
         .reduce<RGB>((acc, p) => [acc[0] + p.rgb[0], acc[1] + p.rgb[1], acc[2] + p.rgb[2]], [0, 0, 0])
         .map((v) => Math.round(v / top.length)) as RGB;
+      const all: RGB = [0, 0, 0];
+      for (let i = 0; i < px.length; i += 4) {
+        all[0] += px[i];
+        all[1] += px[i + 1];
+        all[2] += px[i + 2];
+      }
+      const n = px.length / 4;
+      tones.set(url, all.map((v) => Math.round(v / n)) as RGB);
       cache.set(url, avg);
       return avg;
     } finally {

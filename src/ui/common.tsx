@@ -52,24 +52,60 @@ export function Artists({ list, className = "" }: { list: ArtistRef[]; className
   );
 }
 
+/** Grey placeholder shapes in the page's own layout while it loads, so nothing jumps when it arrives. */
 export function Spinner({ label = "Loading" }: { label?: string }) {
   return (
-    <div className="center-msg" role="status">
-      <div className="spinner" />
-      <span className="sr">{label}</span>
+    <div className="page skeleton-page" role="status" aria-label={label}>
+      <div className="skel skel-title" />
+      <div className="skel skel-line" />
+      <div className="skel-grid">
+        {Array.from({ length: 6 }, (_, i) => (
+          <div key={i} className="skel-tile">
+            <div className="skel skel-sq" />
+            <div className="skel-lines">
+              <div className="skel skel-line" />
+              <div className="skel skel-line short" />
+            </div>
+          </div>
+        ))}
+      </div>
+      <div className="skel-row">
+        {Array.from({ length: 5 }, (_, i) => (
+          <div key={i} className="skel skel-card" />
+        ))}
+      </div>
     </div>
   );
 }
 
+/** A friendly error card with Retry, and the technical message behind Details. */
 export function ErrorBox({ message, retry }: { message: string; retry?: () => void }) {
+  const [open, setOpen] = useState(false);
+  const offline = typeof navigator !== "undefined" && !navigator.onLine;
   return (
-    <div className="center-msg">
-      <p>Something went wrong: {message}</p>
-      {retry && (
-        <button className="btn" onClick={retry}>
-          Try again
-        </button>
-      )}
+    <div className="page">
+      <div className="error-card" role="alert">
+        <div className="error-head">
+          <span className="error-icon" aria-hidden="true">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 8v5M12 16.5v.5M12 3l10 18H2z" /></svg>
+          </span>
+          <div>
+            <h2>{offline ? "You're offline" : "Couldn't load this page"}</h2>
+            <p className="muted">{offline ? "Kairos will work again once you're back online." : "YouTube Music didn't answer. Check your internet and try again."}</p>
+          </div>
+        </div>
+        <div className="error-actions">
+          {retry && (
+            <button className="btn dark" onClick={retry}>
+              Retry
+            </button>
+          )}
+          <button className="btn" aria-expanded={open} onClick={() => setOpen(!open)}>
+            Details
+          </button>
+        </div>
+        {open && <pre className="error-detail">{message}</pre>}
+      </div>
     </div>
   );
 }

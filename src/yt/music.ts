@@ -314,3 +314,25 @@ export async function resolveAudio(yt: Innertube, id: string, client: AudioClien
     client,
   };
 }
+
+/**
+ * What YouTube Music suggests for a half-typed search (plain words only, up to 8).
+ * Reads the raw answer: youtubei.js 18's parser throws these away (it expects a
+ * different item type in this section).
+ */
+export async function suggestions(yt: Innertube, q: string): Promise<string[]> {
+  const res = await yt.actions.execute("/music/get_search_suggestions", { input: q, client: "YTMUSIC" });
+  const out: string[] = [];
+  const walk = (node: unknown) => {
+    if (!node || typeof node !== "object" || out.length >= 8) return;
+    const r = (node as { searchSuggestionRenderer?: { suggestion?: { runs?: { text: string }[] } } }).searchSuggestionRenderer;
+    if (r?.suggestion?.runs) {
+      const text = r.suggestion.runs.map((x) => x.text).join("").trim();
+      if (text && !out.includes(text)) out.push(text);
+      return;
+    }
+    for (const v of Object.values(node)) walk(v);
+  };
+  walk((res as { data?: unknown }).data);
+  return out;
+}

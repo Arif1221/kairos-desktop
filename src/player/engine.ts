@@ -17,6 +17,7 @@ import type { AudioSource, Track } from "../yt/types";
 import { inTauri } from "../lib/http";
 import { useLibrary } from "../library/store";
 import { toast } from "../ui/toast";
+import { create } from "zustand";
 
 const audio = new Audio();
 audio.preload = "auto";
@@ -85,6 +86,7 @@ async function load(track: Track, startAt = 0, autoplay = true, firstClient = pr
     }
     // A new query string makes <audio> drop its old buffer when we switch client.
     audio.src = `${convertFileSrc(track.id, "stream")}?c=${client}`;
+    audio.playbackRate = useSpeed.getState().rate;
     if (startAt > 0) audio.currentTime = startAt;
     if (autoplay) await audio.play();
     failures = 0;
@@ -134,15 +136,46 @@ export function next() {
 
 export const prev = () => store.getState().prev();
 
+// ---- sleep timer and playback speed --------------------------------------
+
+/** The sleep timer: a time to stop at (ms since 1970), or stop when this song ends. */
+export const useSleep = create<{ at: number | null; endOfSong: boolean }>(() => ({ at: null, endOfSong: false }));
+export const useSpeed = create<{ rate: number }>(() => ({ rate: 1 }));
+const FADE_MS = 12000; // the last 12 s fade out instead of a hard stop
+
+export function setSleep(choice: number | "end" | null) {
+  useSleep.setState(choice === "end" ? { at: null, endOfSong: true } : { at: choice ? Date.now() + choice * 60_000 : null, endOfSong: false });
+  applyVolume();
+  toast(choice === null ? "Sleep timer off" : choice === "end" ? "Stopping after this song" : `Stopping in ${choice} minutes`);
+}
+
+export function setSpeed(rate: number) {
+  audio.playbackRate = rate;
+  useSpeed.setState({ rate });
+}
+
+/** Called a few times a second: fades out, then pauses, when the sleep timer runs out. */
+function checkSleep() {
+  const { at } = useSleep.getState();
+  if (!at) return;
+  const left = at - Date.now();
+  if (left <= 0) {
+    audio.pause();
+    useSleep.setState({ at: null });
+    applyVolume();
+    toast("Sleep timer: paused");
+  } else if (left < FADE_MS) applyVolume(left / FADE_MS);
+}
+
 /** The element itself, for the visualiser (Web Audio). */
 export const audioElement = () => audio;
 
 // ---- reacting to the store -------------------------------------------------
 
-function applyVolume() {
+function applyVolume(fade = 1) {
   const { volume, muted } = store.getState();
   // Ears hear loudness on a curve, so squaring makes the slider feel even.
-  audio.volume = muted ? 0 : volume * volume;
+  audio.volume = muted ? 0 : volume * volume * Math.max(0, Math.min(1, fade));
 }
 
 let radioBusy = false;
@@ -188,9 +221,10 @@ audio.addEventListener("timeupdate", () => {
   if (Math.abs(t - lastPos) < 0.2) return; // ~5 updates a second is plenty for the UI
   lastPos = t;
   store.getState().patch({ position: t });
+  checkSleep();
   if (audio.duration && "setPositionState" in navigator.mediaSession) {
     try {
-      navigator.mediaSession.setPositionState({ duration: audio.duration, position: t, playbackRate: 1 });
+      navigator.mediaSession.setPositionState({ duration: audio.duration, position: t, playbackRate: audio.playbackRate });
     } catch {
       /* some positions are rejected briefly while loading */
     }
@@ -214,6 +248,12 @@ audio.addEventListener("playing", () => {
   }
 });
 audio.addEventListener("ended", () => {
+  if (useSleep.getState().endOfSong) {
+    useSleep.setState({ endOfSong: false });
+    store.getState().patch({ playing: false });
+    toast("Sleep timer: stopped after the song");
+    return;
+  }
   if (!store.getState().next(true)) store.getState().patch({ playing: false, position: 0 });
 });
 audio.addEventListener("error", () => {

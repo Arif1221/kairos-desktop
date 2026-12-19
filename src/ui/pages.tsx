@@ -35,12 +35,17 @@ export function Home() {
   if (res.loading && !res.data) return <Spinner />;
   if (res.error) return <ErrorBox message={res.error} retry={res.reload} />;
   const hour = new Date().getHours();
-  const greet = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
+  const part = hour < 12 ? "morning" : hour < 17 ? "afternoon" : "evening";
   return (
     <div className="page">
-      <h1 className="greeting">{greet}</h1>
+      <div className="greeting-box">
+        <h1 className="greeting">
+          Good <b>{part}</b>
+        </h1>
+        <p className="muted">Your music from YouTube Music</p>
+      </div>
       {history.length > 0 && (
-        <Carousel title="Recently played">
+        <Carousel title="Jump back in">
           {history.slice(0, 20).map((t) => (
             <CardTile key={t.id} card={{ kind: "song", id: t.id, title: t.title, subtitle: t.artists.map((a) => a.name).join(", "), thumb: t.thumb, track: t }} />
           ))}
@@ -341,7 +346,7 @@ export function Settings() {
   ];
   return (
     <div className="page settings">
-      <h1>Settings</h1>
+      <h1 className="greeting">Make it <b>yours</b></h1>
       <section className="setting">
         <h2>Theme</h2>
         <div className="tabs">
@@ -360,7 +365,7 @@ export function Settings() {
         </label>
       </section>
       <section className="setting">
-        <h2>Blurred cover behind the app</h2>
+        <h2>Album-colour background</h2>
         <div className="tabs">
           {(["soft", "strong", "off"] as const).map((b) => (
             <button key={b} className={`chip ${s.blur === b ? "on" : ""}`} onClick={() => s.set({ blur: b })}>

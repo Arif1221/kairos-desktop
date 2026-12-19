@@ -2,14 +2,14 @@ import { useEffect } from "react";
 import { usePlayer } from "./player/store";
 import { seekBy, toggle, next, prev } from "./player/engine";
 import { useSettings } from "./theme/settings";
-import { accentFrom, tune, type RGB } from "./theme/accent";
+import { accentFrom, pastel, toneOf, tune, type RGB } from "./theme/accent";
 import { useNav, type Route } from "./ui/nav";
 import { MenuLayer } from "./ui/common";
 import { ErrorBoundary } from "./ui/ErrorBoundary";
 import { Artist, Collection, History, Home, Liked, LocalPlaylist, Search, Settings } from "./ui/pages";
-import { Backdrop, NowPlaying, PlayerBar, Sidebar, Toasts, TopBar } from "./ui/shell";
+import { Backdrop, NowPlaying, PlayerBar, Sidebar, TitleBar, Toasts, TopBar } from "./ui/shell";
 
-const KAIROS_ROSE: RGB = [232, 106, 146];
+const KAIROS_GOLD: RGB = [242, 203, 60];
 
 function Page({ route }: { route: Route }) {
   switch (route.name) {
@@ -25,21 +25,31 @@ function Page({ route }: { route: Route }) {
   }
 }
 
-/** Sets --accent from the playing cover (or the Kairos rose) and the theme on <html>. */
+/**
+ * Sets the theme on <html> and the colours taken from the playing cover:
+ * --accent for text and icons (readable), --accent-fill for buttons, and
+ * --wash1/--wash2 for the soft background behind every page.
+ */
 function useTheme() {
   const theme = useSettings((s) => s.theme);
   const followArt = useSettings((s) => s.followArt);
   const thumb = usePlayer((s) => s.queue[s.index]?.thumb);
   useEffect(() => {
-    document.documentElement.dataset.theme = theme;
+    const root = document.documentElement;
+    root.dataset.theme = theme;
     let live = true;
-    const apply = (rgb: RGB) => {
+    const css = (name: string, [r, g, b]: RGB) => root.style.setProperty(name, `${r} ${g} ${b}`);
+    const apply = (rgb: RGB, tone: RGB | null) => {
       if (!live) return;
-      const [r, g, b] = tune(rgb, theme);
-      document.documentElement.style.setProperty("--accent", `${r} ${g} ${b}`);
+      css("--accent", tune(rgb, theme));
+      // Buttons use a bright, light version of the colour so black icons on them stay readable.
+      const light = pastel(rgb, "light");
+      css("--accent-fill", followArt && thumb ? (light.map((v, k) => Math.round(v * 0.6 + rgb[k] * 0.4)) as RGB) : KAIROS_GOLD);
+      css("--wash1", pastel(rgb, theme));
+      css("--wash2", pastel(tone ?? rgb, theme));
     };
-    if (followArt && thumb) accentFrom(thumb).then((c) => apply(c ?? KAIROS_ROSE));
-    else apply(KAIROS_ROSE);
+    if (followArt && thumb) accentFrom(thumb).then((c) => apply(c ?? KAIROS_GOLD, toneOf(thumb)));
+    else apply(KAIROS_GOLD, [150, 205, 170]);
     return () => {
       live = false;
     };
@@ -129,6 +139,7 @@ export default function App() {
   return (
     <div className="app" onContextMenu={(e) => e.preventDefault()}>
       <Backdrop />
+      <TitleBar />
       <Sidebar />
       <main className="main">
         <TopBar />
