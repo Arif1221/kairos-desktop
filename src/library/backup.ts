@@ -5,6 +5,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { useLibrary } from "./store";
 import { useSettings } from "../theme/settings";
+import { useLyricsPrefs } from "../lib/lyricsPrefs";
 
 const FORMAT = "kairos-desktop-backup";
 
@@ -14,7 +15,8 @@ export async function backUp(): Promise<string | null> {
   if (!path) return null;
   const { liked, playlists, history, saved, plays, known } = useLibrary.getState();
   const { theme, followArt, blur, lyricsSize } = useSettings.getState();
-  const data = { format: FORMAT, version: 1, created: new Date().toISOString(), library: { liked, playlists, history, saved, plays, known }, settings: { theme, followArt, blur, lyricsSize } };
+  const { songs, custom } = useLyricsPrefs.getState();
+  const data = { format: FORMAT, version: 1, created: new Date().toISOString(), library: { liked, playlists, history, saved, plays, known }, lyrics: { songs, custom }, settings: { theme, followArt, blur, lyricsSize } };
   await invoke("backup_write", { path, contents: JSON.stringify(data) });
   return path;
 }
@@ -25,7 +27,7 @@ export async function restore(withSettings: (has: boolean) => boolean): Promise<
   const path = await open({ multiple: false, directory: false, filters: [{ name: "Kairos backup", extensions: ["json"] }] });
   if (!path || Array.isArray(path)) return null;
   const text = await invoke<string>("backup_read", { path });
-  let data: { format?: string; library?: Record<string, unknown>; settings?: Record<string, unknown> };
+  let data: { format?: string; library?: Record<string, unknown>; lyrics?: { custom?: unknown }; settings?: Record<string, unknown> };
   try {
     data = JSON.parse(text);
   } catch {
@@ -33,6 +35,14 @@ export async function restore(withSettings: (has: boolean) => boolean): Promise<
   }
   if (data?.format !== FORMAT || typeof data.library !== "object") throw new Error("That file isn't a Kairos backup.");
   const added = useLibrary.getState().mergeBackup(data.library as never);
+  // Lyrics you wrote: add the ones you don't have here yet.
+  const theirs = data.lyrics?.custom;
+  if (theirs && typeof theirs === "object") {
+    const ly = useLyricsPrefs.getState();
+    for (const [id, text] of Object.entries(theirs as Record<string, unknown>)) {
+      if (typeof text === "string" && text.length < 50_000 && !ly.custom[id]) ly.setCustom(id, text);
+    }
+  }
   let settings = false;
   if (data.settings && withSettings(true)) {
     const s = data.settings;

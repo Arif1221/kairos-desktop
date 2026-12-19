@@ -1,6 +1,7 @@
 // The screens that appear in the main area.
 
 import { useState, type ReactNode } from "react";
+import { LANGUAGES, useLyricsPrefs } from "../lib/lyricsPrefs";
 import { yt } from "../yt/client";
 import * as music from "../yt/music";
 import type { Collection as CollectionData, Track } from "../yt/types";
@@ -556,6 +557,7 @@ export function Stats() {
 
 export function Settings() {
   const s = useSettings();
+  const ly = useLyricsPrefs();
   const themes: [Theme, string][] = [
     ["dark", "Dark"],
     ["light", "Light"],
@@ -602,8 +604,23 @@ export function Settings() {
         </div>
       </section>
       <section className="setting">
+        <h2>Word-by-word lyrics</h2>
+        <label className="switch">
+          <input type="checkbox" checked={ly.words} onChange={(e) => ly.set({ words: e.target.checked })} />
+          <span>Light up each word as it's sung, when the lyrics have word timing</span>
+        </label>
+      </section>
+      <section className="setting">
+        <h2>Translate lyrics into</h2>
+        <select className="select" value={ly.to} onChange={(e) => ly.set({ to: e.target.value })}>
+          {LANGUAGES.map(([code, name]) => (
+            <option key={code} value={code}>{name}</option>
+          ))}
+        </select>
+      </section>
+      <section className="setting">
         <h2>Backup</h2>
-        <p className="fine">One file with your liked songs, playlists, saved albums and artists, listening history and settings. Restoring only adds; it never removes anything.</p>
+        <p className="fine">One file with your liked songs, playlists, saved albums and artists, listening history, lyrics you edited and settings. Restoring only adds; it never removes anything.</p>
         <div className="tabs">
           <button
             className="btn"

@@ -19,7 +19,8 @@
         { "url": "https://*.ytimg.com/*" },
         { "url": "https://*.googleusercontent.com/*" },
         { "url": "https://*.ggpht.com/*" },
-        { "url": "https://lrclib.net/*" }
+        { "url": "https://lrclib.net/*" },
+        { "url": "https://music.163.com/*" }
       ]
     }
   ]

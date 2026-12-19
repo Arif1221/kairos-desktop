@@ -536,3 +536,27 @@ input[type="range"]::-webkit-slider-runnable-track { background: linear-gradient
 .week-bar { width: 100%; max-width: 64px; border-radius: 12px 12px 6px 6px; background: rgb(var(--accent-fill)); }
 .chips-wrap { display: flex; flex-wrap: wrap; gap: 8px; }
 @media (max-width: 1100px) { .stat-row { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* Lyrics tools: source, timing, translate, editor */
+.lyr-wrap { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+.lyr-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.pill.sm { height: 32px; padding: 0 12px; font-size: 13px; }
+.pill.on { background: rgb(var(--ink)); color: rgb(var(--ink-on)); }
+.lyr-timing { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 650; color: rgb(var(--muted)); }
+.lyr-timing span { min-width: 56px; text-align: center; }
+.lyr-note { margin: 0; font-size: 13px; color: rgb(var(--muted)); }
+.lyr-sub { display: block; margin: -4px 0 8px; font-size: 17px; font-weight: 600; color: rgb(var(--muted)); }
+.lyr-sub.now { color: rgb(var(--text)); }
+.nowplaying.focus .lyr-sub { text-align: center; font-size: 22px; }
+.lyrics.plain .lyr-sub { margin: 2px 0 0; font-size: 15px; }
+/* Word by word: each word fills on its own. */
+.lyric.now.words { background: none; -webkit-text-fill-color: currentColor; color: rgb(var(--text) / 0.4); }
+.lyric.words .w {
+  background: linear-gradient(90deg, rgb(var(--text)) calc(var(--wp) * 100%), rgb(var(--text) / 0.4) calc(var(--wp) * 100%));
+  -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; white-space: pre-wrap;
+}
+.lyr-edit textarea {
+  flex: 1; min-height: 200px; resize: none; padding: 14px; border-radius: 18px; border: 1px solid rgb(var(--line));
+  background: rgb(var(--card) / 0.8); color: rgb(var(--text)); font: 15px/1.6 ui-monospace, Consolas, monospace;
+}
+.select { align-self: flex-start; min-width: 220px; height: 40px; padding: 0 14px; border-radius: 999px; border: 1px solid rgb(var(--line)); background: rgb(var(--card)); color: rgb(var(--text)); font: inherit; font-weight: 650; }
