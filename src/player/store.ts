@@ -1,0 +1,191 @@
+// What's playing: the queue, the position in it, and the player's settings.
+// engine.ts watches this store and does the actual audio work.
+
+import { create } from "zustand";
+import { persist } from "zustand/middleware";
+import type { Track } from "../yt/types";
+
+export type Repeat = "off" | "all" | "one";
+
+type Player = {
+  queue: Track[];
+  original: Track[] | null; // queue order before shuffle, to restore it
+  index: number;
+  seq: number; // goes up each time a track should (re)start; engine.ts reacts to it
+  radio: boolean; // keep adding YouTube Music's "Up next" songs at the end
+  playing: boolean;
+  buffering: boolean;
+  position: number;
+  duration: number;
+  error: string | null;
+  volume: number; // 0..1
+  muted: boolean;
+  shuffle: boolean;
+  repeat: Repeat;
+  nowOpen: boolean; // full-screen Now Playing view
+  panel: "lyrics" | "queue";
+
+  current: () => Track | undefined;
+  playList: (tracks: Track[], start?: number, opts?: { radio?: boolean; shuffle?: boolean }) => void;
+  playTrack: (t: Track) => void;
+  playAt: (i: number) => void;
+  next: (auto?: boolean) => boolean;
+  prev: () => void;
+  playNext: (t: Track) => void;
+  addToQueue: (t: Track) => void;
+  removeAt: (i: number) => void;
+  extend: (tracks: Track[]) => void;
+  toggleShuffle: () => void;
+  cycleRepeat: () => void;
+  setVolume: (v: number) => void;
+  toggleMute: () => void;
+  patch: (p: Partial<Player>) => void;
+};
+
+function shuffled<T>(list: T[]): T[] {
+  // Fisher–Yates: every order is equally likely.
+  const a = [...list];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+export const usePlayer = create<Player>()(
+  persist(
+    (set, get) => ({
+      queue: [],
+      original: null,
+      index: 0,
+      seq: 0,
+      radio: false,
+      playing: false,
+      buffering: false,
+      position: 0,
+      duration: 0,
+      error: null,
+      volume: 0.8,
+      muted: false,
+      shuffle: false,
+      repeat: "off",
+      nowOpen: false,
+      panel: "lyrics",
+
+      current: () => get().queue[get().index],
+
+      playList: (tracks, start = 0, opts = {}) => {
+        if (!tracks.length) return;
+        const shuffle = opts.shuffle ?? false;
+        let queue = tracks;
+        let index = Math.min(Math.max(start, 0), tracks.length - 1);
+        if (shuffle) {
+          const first = tracks[index];
+          queue = [first, ...shuffled(tracks.filter((_, i) => i !== index))];
+          index = 0;
+        }
+        set((s) => ({
+          queue,
+          original: shuffle ? tracks : null,
+          index,
+          shuffle,
+          radio: opts.radio ?? false,
+          seq: s.seq + 1,
+          position: 0,
+          error: null,
+        }));
+      },
+
+      playTrack: (t) => get().playList([t], 0, { radio: true }),
+
+      playAt: (i) => {
+        if (i < 0 || i >= get().queue.length) return;
+        set((s) => ({ index: i, seq: s.seq + 1, position: 0, error: null }));
+      },
+
+      next: (auto = false) => {
+        const { index, queue, repeat } = get();
+        if (auto && repeat === "one") {
+          set((s) => ({ seq: s.seq + 1, position: 0 }));
+          return true;
+        }
+        if (index < queue.length - 1) {
+          get().playAt(index + 1);
+          return true;
+        }
+        if (repeat === "all" && queue.length) {
+          get().playAt(0);
+          return true;
+        }
+        return false; // end of the queue
+      },
+
+      prev: () => {
+        const { index, position } = get();
+        // Like most players: past 3 seconds, "previous" restarts the song.
+        if (position > 3 || index === 0) set((s) => ({ seq: s.seq + 1, position: 0 }));
+        else get().playAt(index - 1);
+      },
+
+      playNext: (t) =>
+        set((s) => {
+          if (!s.queue.length) return { queue: [t], index: 0, seq: s.seq + 1 };
+          const queue = [...s.queue];
+          queue.splice(s.index + 1, 0, t);
+          return { queue };
+        }),
+
+      addToQueue: (t) =>
+        set((s) => (s.queue.length ? { queue: [...s.queue, t] } : { queue: [t], index: 0, seq: s.seq + 1 })),
+
+      removeAt: (i) =>
+        set((s) => {
+          if (i === s.index || i < 0 || i >= s.queue.length) return s;
+          const queue = s.queue.filter((_, j) => j !== i);
+          return { queue, index: i < s.index ? s.index - 1 : s.index };
+        }),
+
+      extend: (tracks) =>
+        set((s) => {
+          const have = new Set(s.queue.map((t) => t.id));
+          const fresh = tracks.filter((t) => !have.has(t.id));
+          return fresh.length ? { queue: [...s.queue, ...fresh] } : s;
+        }),
+
+      toggleShuffle: () =>
+        set((s) => {
+          const cur = s.queue[s.index];
+          if (!cur) return { shuffle: !s.shuffle };
+          if (!s.shuffle) {
+            const rest = s.queue.filter((_, i) => i !== s.index);
+            return { shuffle: true, original: s.queue, queue: [cur, ...shuffled(rest)], index: 0 };
+          }
+          const back = s.original ?? s.queue;
+          const at = back.findIndex((t) => t.id === cur.id);
+          return { shuffle: false, original: null, queue: back, index: Math.max(at, 0) };
+        }),
+
+      cycleRepeat: () =>
+        set((s) => ({ repeat: s.repeat === "off" ? "all" : s.repeat === "all" ? "one" : "off" })),
+
+      setVolume: (v) => set({ volume: Math.min(1, Math.max(0, v)), muted: false }),
+      toggleMute: () => set((s) => ({ muted: !s.muted })),
+      patch: (p) => set(p),
+    }),
+    {
+      name: "kairos.player",
+      // The queue survives a restart (paused); live state like "playing" does not.
+      partialize: (s) => ({
+        queue: s.queue.slice(0, 500),
+        index: s.index,
+        position: s.position,
+        radio: s.radio,
+        volume: s.volume,
+        muted: s.muted,
+        shuffle: s.shuffle,
+        repeat: s.repeat,
+        panel: s.panel,
+      }),
+    },
+  ),
+);

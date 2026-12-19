@@ -1,0 +1,298 @@
+// YouTube Music engine: turns youtubei.js results into the plain types in types.ts.
+//
+// Two YouTube "clients" are used on purpose:
+// - YTMUSIC (the music.youtube.com website) for search, home, albums, artists.
+//   These need no special token.
+// - ANDROID_VR for the audio link. As of Dec 2026 it is one of the few clients
+//   that YouTube still answers without a proof-of-origin token, and its links
+//   come ready to use (no signature to decode). If YouTube changes that, this
+//   is the one function to update: resolveAudio().
+
+import { Constants, type Innertube } from "youtubei.js/web";
+import type {
+  ArtistPage,
+  ArtistRef,
+  AudioSource,
+  Card,
+  CardKind,
+  Collection,
+  SearchResults,
+  Shelf,
+  Track,
+} from "./types";
+
+// The parsed nodes are a huge union of classes; reading them loosely keeps this
+// file short. Every value is checked before it reaches the UI.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Node = any;
+
+// The audio link only works with the same User-Agent as the client that asked.
+const ANDROID_VR_UA: string = Constants.CLIENTS.ANDROID_VR.USER_AGENT;
+
+const text = (v: Node): string => (v == null ? "" : String(v.toString?.() ?? v)).trim();
+
+/** Bigger artwork: YouTube image links carry their size, e.g. "=w120-h120". */
+export function upscale(url: string | undefined, size = 544): string | undefined {
+  if (!url) return undefined;
+  if (url.startsWith("//")) url = "https:" + url;
+  return url
+    .replace(/=w\d+-h\d+/, `=w${size}-h${size}`)
+    .replace(/=s\d+/, `=s${size}`)
+    .replace(/\/(?:mq|sd|hq)?default\.jpg/, "/hqdefault.jpg");
+}
+
+function pickThumb(t: Node, size?: number): string | undefined {
+  const list: Node[] = Array.isArray(t) ? t : (t?.contents ?? []);
+  if (!list.length) return undefined;
+  const best = [...list].sort((a, b) => (b.width ?? 0) - (a.width ?? 0))[0];
+  return upscale(best?.url, size);
+}
+
+function artistsOf(list: Node): ArtistRef[] {
+  if (!Array.isArray(list)) return [];
+  return list
+    .filter((a) => a?.name)
+    .map((a) => ({ name: String(a.name), id: a.channel_id || undefined }));
+}
+
+const PLAYABLE = new Set(["song", "video", "non_music_track"]);
+
+/** One row in a list (search result, album track, playlist entry). */
+function trackFromRow(i: Node, fallback: Partial<Track> = {}): Track | null {
+  if (!i?.id || (i.item_type && !PLAYABLE.has(i.item_type))) return null;
+  const artists = artistsOf(i.artists).length
+    ? artistsOf(i.artists)
+    : artistsOf(i.authors).length
+      ? artistsOf(i.authors)
+      : (fallback.artists ?? []);
+  return {
+    id: String(i.id),
+    title: text(i.title) || "Untitled",
+    artists,
+    album: i.album?.name ? { id: i.album.id, name: i.album.name } : fallback.album,
+    duration: i.duration?.seconds || undefined,
+    thumb: pickThumb(i.thumbnail) ?? fallback.thumb,
+  };
+}
+
+/** One tile in a carousel (album, playlist, artist, or a song/video). */
+function cardFromTile(i: Node): Card | null {
+  if (!i?.id) return null;
+  const kind = (i.item_type as CardKind) ?? "playlist";
+  if (!["album", "playlist", "artist", "song", "video"].includes(kind)) return null;
+  const card: Card = {
+    kind,
+    id: String(i.id),
+    title: text(i.title),
+    subtitle: text(i.subtitle),
+    thumb: pickThumb(i.thumbnail),
+  };
+  if (kind === "song" || kind === "video") {
+    const artists = artistsOf(i.artists).length
+      ? artistsOf(i.artists)
+      : i.author?.name
+        ? [{ name: i.author.name, id: i.author.channel_id }]
+        : [];
+    card.track = { id: card.id, title: card.title, artists, thumb: card.thumb };
+  }
+  return card;
+}
+
+function shelfFrom(section: Node): Shelf | null {
+  const title = text(section?.header?.title ?? section?.title);
+  const items: Node[] = section?.contents ?? [];
+  const cards: Card[] = [];
+  const tracks: Track[] = [];
+  for (const i of items) {
+    if (i?.type === "MusicResponsiveListItem") {
+      const t = trackFromRow(i);
+      if (t) tracks.push(t);
+      else {
+        const c = cardFromTile({ ...i, title: i.title ?? i.name });
+        if (c) cards.push(c);
+      }
+    } else {
+      const c = cardFromTile(i);
+      if (c) cards.push(c);
+    }
+  }
+  if (!cards.length && !tracks.length) return null;
+  return { title, cards, tracks };
+}
+
+export async function home(yt: Innertube): Promise<Shelf[]> {
+  let feed: Node = await yt.music.getHomeFeed();
+  const shelves: Shelf[] = [];
+  // The first page has only a few shelves; two more pages fill the screen.
+  for (let page = 0; page < 3 && feed; page++) {
+    for (const s of feed.sections ?? []) {
+      const shelf = shelfFrom(s);
+      if (shelf) shelves.push(shelf);
+    }
+    if (!feed.has_continuation) break;
+    feed = await feed.getContinuation().catch(() => null);
+  }
+  return shelves;
+}
+
+async function searchOne(yt: Innertube, q: string, type: "song" | "video" | "album" | "artist" | "playlist") {
+  const res: Node = await yt.music.search(q, { type });
+  const items: Node[] = (res.contents ?? []).flatMap((s: Node) => s?.contents ?? []);
+  return items;
+}
+
+export async function search(yt: Innertube, q: string): Promise<SearchResults> {
+  // YouTube's mixed "all" results no longer parse cleanly, so ask for each kind.
+  const [songs, videos, albums, artists, playlists] = await Promise.all(
+    (["song", "video", "album", "artist", "playlist"] as const).map((t) =>
+      searchOne(yt, q, t).catch(() => [] as Node[]),
+    ),
+  );
+  const tiles = (list: Node[], kind: CardKind) =>
+    list
+      .map((i) =>
+        cardFromTile({
+          ...i,
+          item_type: kind,
+          title: i.title ?? i.name,
+          subtitle:
+            i.subtitle ??
+            [i.author?.name ?? artistsOf(i.artists ?? i.authors).map((a) => a.name).join(", "), i.year, i.item_count]
+              .filter(Boolean)
+              .join(" • "),
+          thumbnail: i.thumbnail,
+        }),
+      )
+      .filter((c): c is Card => !!c);
+  return {
+    songs: songs.map((i) => trackFromRow(i)).filter((t): t is Track => !!t),
+    videos: videos.map((i) => trackFromRow(i)).filter((t): t is Track => !!t),
+    albums: tiles(albums, "album"),
+    artists: tiles(artists, "artist"),
+    playlists: tiles(playlists, "playlist"),
+  };
+}
+
+function headerArtists(h: Node): ArtistRef[] {
+  const runs: Node[] = h?.strapline_text_one?.runs ?? [];
+  const found = runs
+    .filter((r) => r?.text && r.text.trim() && r.text.trim() !== "&" && r.text.trim() !== ",")
+    .map((r) => ({ name: r.text.trim(), id: r.endpoint?.payload?.browseId }));
+  return found.length ? found : text(h?.strapline_text_one) ? [{ name: text(h.strapline_text_one) }] : [];
+}
+
+export async function album(yt: Innertube, id: string): Promise<Collection> {
+  const a: Node = await yt.music.getAlbum(id);
+  const h = a.header;
+  const thumb = pickThumb(h?.thumbnail) ?? pickThumb(a.background);
+  const artists = headerArtists(h);
+  const title = text(h?.title);
+  const tracks = (a.contents ?? [])
+    .map((i: Node) => trackFromRow(i, { artists, album: { id, name: title }, thumb }))
+    .filter((t: Track | null): t is Track => !!t);
+  return {
+    kind: "album",
+    id,
+    title,
+    subtitle: text(h?.subtitle),
+    artists,
+    thumb,
+    description: text(h?.description?.description) || undefined,
+    tracks,
+  };
+}
+
+export async function playlist(yt: Innertube, id: string): Promise<Collection> {
+  let p: Node = await yt.music.getPlaylist(id);
+  const h = p.header;
+  const rows: Node[] = [...(p.items ?? [])];
+  // Long playlists come in pages of about 100; load up to 300 songs.
+  while (p?.has_continuation && rows.length < 300) {
+    p = await p.getContinuation().catch(() => null);
+    rows.push(...(p?.items ?? []));
+  }
+  return {
+    kind: "playlist",
+    id,
+    title: text(h?.title),
+    subtitle: [text(h?.subtitle), text(h?.second_subtitle)].filter(Boolean).join(" • "),
+    artists: headerArtists(h),
+    thumb: pickThumb(h?.thumbnail),
+    description: text(h?.description?.description) || undefined,
+    tracks: rows.map((i) => trackFromRow(i)).filter((t): t is Track => !!t),
+  };
+}
+
+export async function artist(yt: Innertube, id: string): Promise<ArtistPage> {
+  const a: Node = await yt.music.getArtist(id);
+  const h = a.header;
+  let topSongs: Track[] = [];
+  const shelves: Shelf[] = [];
+  for (const s of a.sections ?? []) {
+    if (s?.type === "MusicShelf" && !topSongs.length) {
+      topSongs = (s.contents ?? []).map((i: Node) => trackFromRow(i)).filter((t: Track | null): t is Track => !!t);
+      continue;
+    }
+    const shelf = shelfFrom(s);
+    if (shelf) shelves.push(shelf);
+  }
+  return {
+    id,
+    name: text(h?.title),
+    thumb: pickThumb(h?.thumbnail, 1200),
+    description: text(h?.description) || undefined,
+    topSongs,
+    shelves,
+  };
+}
+
+/** The "radio" after a song: YouTube Music's own Up Next list. */
+export async function upNext(yt: Innertube, id: string): Promise<Track[]> {
+  const panel: Node = await yt.music.getUpNext(id, true);
+  return (panel.contents ?? [])
+    .filter((v: Node) => v?.video_id)
+    .map(
+      (v: Node): Track => ({
+        id: String(v.video_id),
+        title: text(v.title),
+        artists: artistsOf(v.artists).length ? artistsOf(v.artists) : v.author ? [{ name: String(v.author) }] : [],
+        album: v.album?.name ? { id: v.album.id, name: v.album.name } : undefined,
+        duration: v.duration?.seconds || undefined,
+        thumb: pickThumb(v.thumbnail),
+      }),
+    );
+}
+
+/** Plain (not timed) lyrics from YouTube Music, used when LRCLIB has none. */
+export async function plainLyrics(yt: Innertube, id: string): Promise<string | null> {
+  try {
+    const l: Node = await yt.music.getLyrics(id);
+    return text(l?.description) || null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Finds the best audio-only stream for a song.
+ * Prefers Opus (itag 251, ~160 kbps), then AAC (itag 140, ~128 kbps).
+ */
+export async function resolveAudio(yt: Innertube, id: string): Promise<AudioSource> {
+  const info: Node = await yt.getBasicInfo(id, { client: "ANDROID_VR" });
+  const status = info.playability_status;
+  if (status?.status !== "OK") {
+    throw new Error(status?.reason || "YouTube won't play this song.");
+  }
+  const formats: Node[] = (info.streaming_data?.adaptive_formats ?? []).filter(
+    (f: Node) => f.has_audio && !f.has_video && f.url && f.content_length,
+  );
+  if (!formats.length) throw new Error("No audio stream was offered for this song.");
+  const rank = (f: Node) => (f.itag === 251 ? 3 : f.itag === 140 ? 2 : 1) * 1e7 + (f.bitrate ?? 0);
+  const best = formats.sort((a, b) => rank(b) - rank(a))[0];
+  return {
+    url: best.url,
+    mime: String(best.mime_type).split(";")[0],
+    length: Number(best.content_length),
+    userAgent: ANDROID_VR_UA,
+  };
+}

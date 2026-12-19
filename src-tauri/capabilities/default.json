@@ -1,0 +1,20 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "What the Kairos window may do",
+  "windows": ["main"],
+  "permissions": [
+    "core:default",
+    {
+      "identifier": "http:default",
+      "allow": [
+        { "url": "https://*.youtube.com/*" },
+        { "url": "https://*.googleapis.com/*" },
+        { "url": "https://*.ytimg.com/*" },
+        { "url": "https://*.googleusercontent.com/*" },
+        { "url": "https://*.ggpht.com/*" },
+        { "url": "https://lrclib.net/*" }
+      ]
+    }
+  ]
+}

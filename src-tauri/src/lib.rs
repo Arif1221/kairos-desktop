@@ -1,0 +1,17 @@
+mod stream;
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        // fetch() for the webview that runs in Rust, so YouTube's API isn't blocked by CORS.
+        .plugin(tauri_plugin_http::init())
+        .manage(stream::Streams::default())
+        .invoke_handler(tauri::generate_handler![
+            stream::stream_register,
+            stream::stream_forget
+        ])
+        // The <audio> element plays from stream://<videoId>; Rust fetches the bytes.
+        .register_asynchronous_uri_scheme_protocol("stream", stream::protocol)
+        .run(tauri::generate_context!())
+        .expect("error while running Kairos Music");
+}

@@ -1,1 +1,28 @@
-{"dependencies":{"@fontsource-variable/inter":"^5.3.0","@fontsource-variable/manrope":"^5.3.0","@fontsource-variable/outfit":"^5.3.0","@fontsource-variable/plus-jakarta-sans":"^5.3.0","@fontsource-variable/rubik":"^5.3.0","@fontsource-variable/urbanist":"^5.3.0","@tanstack/react-query":"5.100.10","react":"19.2.5","react-dom":"19.2.5","tailwindcss":"4.1.13","tailwindcss-safe-area":"1.3.0"},"devDependencies":{"@tailwindcss/vite":"4.1.13","@types/node":"^22.0.0","@types/react":"19.2.14","@types/react-dom":"19.2.3","@vercel/node":"^5.0.0","@vitejs/plugin-react":"^4.3.4","typescript":"5.6.3","vite":"^6.0.0"},"name":"kairos-desktop","private":true,"scripts":{"build":"tsc -b && vite build","dev":"vite","preview":"vite preview","typecheck":"tsc -b"},"type":"module","version":"1.0.0"}
+{
+  "name": "kairos-desktop",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "typecheck": "tsc -b",
+    "tauri": "tauri"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "^2.10.0",
+    "@tauri-apps/plugin-http": "^2.5.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "youtubei.js": "^18.3.0",
+    "zustand": "^5.0.0"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.10.0",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@vitejs/plugin-react": "^5.0.0",
+    "typescript": "^5.9.0",
+    "vite": "^7.0.0"
+  }
+}

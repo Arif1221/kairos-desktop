@@ -1,1 +1,0 @@
-{"compilerOptions":{"esModuleInterop":true,"lib":["ES2022"],"module":"ESNext","moduleResolution":"bundler","skipLibCheck":true,"strict":true,"target":"ES2022","types":["node"]},"include":["api"]}

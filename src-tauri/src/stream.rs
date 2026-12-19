@@ -1,0 +1,218 @@
+//! Audio stream for the <audio> element.
+//!
+//! Why this exists: YouTube's audio links (googlevideo.com) only work with the
+//! same User-Agent as the client that asked for them, and the webview's <audio>
+//! element can't set headers. So the front end registers a resolved link here,
+//! points <audio> at `stream://localhost/<videoId>`, and this handler fetches
+//! the requested byte range from YouTube and hands it back.
+//!
+//! Seeking works because <audio> asks for byte ranges ("Range: bytes=N-"). We
+//! answer each one with at most CHUNK bytes and status 206 (Partial Content);
+//! the element simply asks for the next range when it needs more.
+
+use std::{
+    collections::HashMap,
+    sync::{Mutex, OnceLock},
+    time::Duration,
+};
+
+use tauri::{
+    http::{header, Request, Response, StatusCode},
+    Manager, UriSchemeContext, UriSchemeResponder,
+};
+
+const CHUNK: u64 = 1024 * 1024; // 1 MiB per answer keeps memory flat.
+
+#[derive(Clone)]
+pub struct Entry {
+    url: String,
+    mime: String,
+    length: u64,
+    user_agent: String,
+}
+
+#[derive(Default)]
+pub struct Streams(Mutex<HashMap<String, Entry>>);
+
+fn http() -> &'static reqwest::Client {
+    static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
+    CLIENT.get_or_init(|| {
+        reqwest::Client::builder()
+            .connect_timeout(Duration::from_secs(10))
+            .timeout(Duration::from_secs(30))
+            .build()
+            .expect("http client")
+    })
+}
+
+/// A YouTube video id is 11 characters of letters, digits, '-' and '_'.
+fn valid_id(id: &str) -> bool {
+    id.len() == 11 && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+}
+
+/// Only googlevideo.com links over https are accepted, so the webview can't use
+/// this command to make the app fetch any other address.
+fn valid_url(url: &str) -> bool {
+    match reqwest::Url::parse(url) {
+        Ok(u) => {
+            u.scheme() == "https"
+                && u.host_str().is_some_and(|h| h.ends_with(".googlevideo.com"))
+        }
+        Err(_) => false,
+    }
+}
+
+#[tauri::command]
+pub fn stream_register(
+    state: tauri::State<'_, Streams>,
+    id: String,
+    url: String,
+    mime: String,
+    length: u64,
+    user_agent: String,
+) -> Result<(), String> {
+    if !valid_id(&id) {
+        return Err("bad video id".into());
+    }
+    if !valid_url(&url) {
+        return Err("only googlevideo.com links can be streamed".into());
+    }
+    if length == 0 {
+        return Err("unknown stream length".into());
+    }
+    let mut map = state.0.lock().map_err(|_| "stream table poisoned")?;
+    // Keep the table small: old songs are re-resolved if they're played again.
+    if map.len() > 64 {
+        map.clear();
+    }
+    map.insert(id, Entry { url, mime, length, user_agent });
+    Ok(())
+}
+
+#[tauri::command]
+pub fn stream_forget(state: tauri::State<'_, Streams>, id: String) {
+    if let Ok(mut map) = state.0.lock() {
+        map.remove(&id);
+    }
+}
+
+pub fn protocol<R: tauri::Runtime>(
+    ctx: UriSchemeContext<'_, R>,
+    request: Request<Vec<u8>>,
+    responder: UriSchemeResponder,
+) {
+    let app = ctx.app_handle().clone();
+    tauri::async_runtime::spawn(async move {
+        let entry = {
+            let id = request.uri().path().trim_start_matches('/').to_string();
+            let state = app.state::<Streams>();
+            let map = state.0.lock().ok();
+            map.and_then(|m| m.get(&id).cloned())
+        };
+        let response = match entry {
+            Some(e) => serve(&e, &request).await,
+            None => plain(StatusCode::NOT_FOUND, "not registered"),
+        };
+        responder.respond(response);
+    });
+}
+
+/// Reads "bytes=START-END" (END optional). Anything else means "from the start".
+fn parse_range(value: Option<&str>) -> (u64, Option<u64>) {
+    let Some(spec) = value.and_then(|v| v.strip_prefix("bytes=")) else {
+        return (0, None);
+    };
+    let mut parts = spec.splitn(2, '-');
+    let start = parts.next().and_then(|s| s.trim().parse().ok()).unwrap_or(0);
+    let end = parts.next().and_then(|s| s.trim().parse().ok());
+    (start, end)
+}
+
+async fn serve(e: &Entry, request: &Request<Vec<u8>>) -> Response<Vec<u8>> {
+    let range = request
+        .headers()
+        .get(header::RANGE)
+        .and_then(|v| v.to_str().ok());
+    let (start, wanted_end) = parse_range(range);
+    if start >= e.length {
+        return Response::builder()
+            .status(StatusCode::RANGE_NOT_SATISFIABLE)
+            .header(header::CONTENT_RANGE, format!("bytes */{}", e.length))
+            .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
+            .body(Vec::new())
+            .unwrap();
+    }
+    let last = e.length - 1;
+    let end = wanted_end.unwrap_or(last).min(start + CHUNK - 1).min(last);
+
+    let upstream = http()
+        .get(&e.url)
+        .header(header::USER_AGENT, &e.user_agent)
+        .header(header::RANGE, format!("bytes={start}-{end}"))
+        .send()
+        .await;
+    let upstream = match upstream {
+        Ok(r) => r,
+        Err(_) => return plain(StatusCode::BAD_GATEWAY, "network error"),
+    };
+    if upstream.status() == reqwest::StatusCode::FORBIDDEN
+        || upstream.status() == reqwest::StatusCode::GONE
+    {
+        // The link expired (they last about 6 hours). 410 tells the front end
+        // to resolve a fresh one and carry on from the same position.
+        return plain(StatusCode::GONE, "link expired");
+    }
+    if !upstream.status().is_success() {
+        return plain(StatusCode::BAD_GATEWAY, "youtube refused");
+    }
+    let bytes = match upstream.bytes().await {
+        Ok(b) => b.to_vec(),
+        Err(_) => return plain(StatusCode::BAD_GATEWAY, "read error"),
+    };
+    let end = start + bytes.len() as u64 - 1;
+    Response::builder()
+        .status(StatusCode::PARTIAL_CONTENT)
+        .header(header::CONTENT_TYPE, &e.mime)
+        .header(header::ACCEPT_RANGES, "bytes")
+        .header(header::CONTENT_RANGE, format!("bytes {start}-{end}/{}", e.length))
+        .header(header::CONTENT_LENGTH, bytes.len().to_string())
+        .header(header::CACHE_CONTROL, "no-store")
+        // The page (tauri.localhost) and stream.localhost are different origins;
+        // this lets the Web Audio visualiser read the samples.
+        .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
+        .header(header::ACCESS_CONTROL_EXPOSE_HEADERS, "Content-Range, Content-Length")
+        .body(bytes)
+        .unwrap()
+}
+
+fn plain(status: StatusCode, msg: &str) -> Response<Vec<u8>> {
+    Response::builder()
+        .status(status)
+        .header(header::CONTENT_TYPE, "text/plain")
+        .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
+        .body(msg.as_bytes().to_vec())
+        .unwrap()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ranges() {
+        assert_eq!(parse_range(Some("bytes=0-")), (0, None));
+        assert_eq!(parse_range(Some("bytes=100-199")), (100, Some(199)));
+        assert_eq!(parse_range(None), (0, None));
+        assert_eq!(parse_range(Some("items=1-2")), (0, None));
+    }
+
+    #[test]
+    fn ids_and_urls() {
+        assert!(valid_id("NJAv_7lHUIU"));
+        assert!(!valid_id("../etc/pass"));
+        assert!(valid_url("https://rr1---sn-abc.googlevideo.com/videoplayback?x=1"));
+        assert!(!valid_url("http://rr1.googlevideo.com/videoplayback"));
+        assert!(!valid_url("https://googlevideo.com.evil.example/x"));
+        assert!(!valid_url("https://example.com/x"));
+    }
+}

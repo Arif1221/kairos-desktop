@@ -1,0 +1,27 @@
+[package]
+name = "kairos-music"
+version = "0.1.0"
+description = "Kairos Music for Windows"
+authors = ["SK Arif Hossain"]
+edition = "2021"
+license = "GPL-3.0"
+
+[lib]
+name = "kairos_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+# "unsafe-headers" lets the webview set Origin/User-Agent, which YouTube's API checks.
+tauri-plugin-http = { version = "2", features = ["unsafe-headers"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
+serde = { version = "1", features = ["derive"] }
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+strip = true

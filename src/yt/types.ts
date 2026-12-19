@@ -1,0 +1,64 @@
+// Plain shapes the screens use. The YouTube library's own classes are big and
+// change between versions, so music.ts converts them into these once, in one place.
+
+export type ArtistRef = { name: string; id?: string };
+
+export type Track = {
+  id: string; // YouTube video id (11 characters)
+  title: string;
+  artists: ArtistRef[];
+  album?: { id?: string; name: string };
+  duration?: number; // seconds
+  thumb?: string;
+};
+
+export type CardKind = "album" | "playlist" | "artist" | "song" | "video";
+
+export type Card = {
+  kind: CardKind;
+  id: string;
+  title: string;
+  subtitle: string;
+  thumb?: string;
+  track?: Track; // set for song and video cards, so they can play directly
+};
+
+export type Shelf = { title: string; cards: Card[]; tracks: Track[] };
+
+export type Collection = {
+  kind: "album" | "playlist";
+  id: string;
+  title: string;
+  subtitle: string;
+  artists: ArtistRef[];
+  thumb?: string;
+  description?: string;
+  tracks: Track[];
+};
+
+export type ArtistPage = {
+  id: string;
+  name: string;
+  thumb?: string;
+  description?: string;
+  topSongs: Track[];
+  shelves: Shelf[];
+};
+
+export type SearchResults = {
+  songs: Track[];
+  videos: Track[];
+  albums: Card[];
+  artists: Card[];
+  playlists: Card[];
+};
+
+export type AudioSource = {
+  url: string;
+  mime: string;
+  length: number;
+  userAgent: string;
+};
+
+export const artistNames = (t: { artists: ArtistRef[] }) =>
+  t.artists.map((a) => a.name).join(", ");
