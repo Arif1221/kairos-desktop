@@ -25,12 +25,15 @@ youtubei.js ── fetch() ────────────────▶ H
 - **Catalogue:** [youtubei.js](https://github.com/LuanRT/YouTube.js) talks to
   YouTube Music's own API. A webview isn't allowed to call youtube.com
   directly (CORS), so its requests are sent by Rust through Tauri's HTTP plugin.
-- **Audio:** the link comes from YouTube's `ANDROID_VR` client, which (as of
-  Dec 2026) needs no proof-of-origin token and gives ready-to-use links. Those
-  links only work with the same User-Agent, which `<audio>` can't set, so
-  `src-tauri/src/stream.rs` fetches the bytes and hands them to `<audio>`.
-  Seeking works through HTTP Range requests. Links expire after about 6 hours;
-  the app fetches a fresh one and carries on from the same second.
+- **Audio:** the link comes from one of YouTube's app clients (`AUDIO_CLIENTS`
+  in `src/yt/music.ts`: visionOS, then iOS, then Android VR), which give
+  ready-to-use links. Those links only work with the same User-Agent, which
+  `<audio>` can't set, so `src-tauri/src/stream.rs` fetches the bytes and hands
+  them to `<audio>`. Before playing, Rust checks YouTube will serve the whole
+  file; if a client is refused, before or during playback, the app moves to the
+  next client and carries on from the same second. Seeking works through HTTP
+  Range requests. While `npm run tauri dev` runs, the terminal shows each
+  request as `[stream] <id>: …`.
 - **Lyrics:** time-synced from [LRCLIB](https://lrclib.net), plain lyrics from
   YouTube Music when LRCLIB has none.
 - **Your library:** liked songs, playlists, history and the queue are kept in
@@ -91,9 +94,10 @@ the installer on GitHub and attaches it to the run.
 
 ## Known risks
 
-- **YouTube changes things.** If audio stops working for every song, YouTube
-  has probably started asking `ANDROID_VR` for a token too. The fix lives in
-  one function: `resolveAudio()` in `src/yt/music.ts`. Keep `youtubei.js`
+- **YouTube changes things.** In Aug 2026 YouTube started cutting off
+  `ANDROID_VR` links after the first few MB, which is why the app now tries
+  several clients. If audio stops for every song, update `AUDIO_CLIENTS` in
+  `src/yt/music.ts`. Keep `youtubei.js`
   up to date (`npm update youtubei.js`).
 - **"Confirm you're not a bot".** YouTube sometimes asks this of an internet
   connection (mostly servers and VPNs). Home connections rarely see it; the

@@ -1,12 +1,13 @@
 // YouTube Music engine: turns youtubei.js results into the plain types in types.ts.
 //
-// Two YouTube "clients" are used on purpose:
+// Two kinds of YouTube "client" are used on purpose:
 // - YTMUSIC (the music.youtube.com website) for search, home, albums, artists.
 //   These need no special token.
-// - ANDROID_VR for the audio link. As of Dec 2026 it is one of the few clients
-//   that YouTube still answers without a proof-of-origin token, and its links
-//   come ready to use (no signature to decode). If YouTube changes that, this
-//   is the one function to update: resolveAudio().
+// - A list of app clients for the audio link (AUDIO_CLIENTS below). Each gives
+//   ready-to-use links (no signature to decode), but YouTube keeps changing
+//   which ones it lets download a whole song. So the player tries them in order
+//   and moves to the next one when YouTube refuses. If YouTube changes again,
+//   this list is the place to update.
 
 import { Constants, type Innertube } from "youtubei.js/web";
 import type {
@@ -26,8 +27,22 @@ import type {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Node = any;
 
-// The audio link only works with the same User-Agent as the client that asked.
-const ANDROID_VR_UA: string = Constants.CLIENTS.ANDROID_VR.USER_AGENT;
+/**
+ * App clients to ask for audio, best first (checked Dec 2026):
+ * - VISIONOS: newest; yt-dlp made it a default in Aug 2026.
+ * - IOS: plain links, but YouTube may ask it for a token.
+ * - ANDROID_VR: since about Aug 2026 its links often stop after the first few MB
+ *   (yt-dlp issue #17456), so it's the last resort.
+ */
+export const AUDIO_CLIENTS = ["VISIONOS", "IOS", "ANDROID_VR"] as const;
+export type AudioClient = (typeof AUDIO_CLIENTS)[number];
+
+// A link only works with the same User-Agent as the client that asked for it.
+const USER_AGENT: Record<AudioClient, string> = {
+  VISIONOS: Constants.CLIENTS.VISIONOS.USER_AGENT,
+  IOS: Constants.CLIENTS.IOS.USER_AGENT,
+  ANDROID_VR: Constants.CLIENTS.ANDROID_VR.USER_AGENT,
+};
 
 const text = (v: Node): string => (v == null ? "" : String(v.toString?.() ?? v)).trim();
 
@@ -276,11 +291,11 @@ export async function plainLyrics(yt: Innertube, id: string): Promise<string | n
 }
 
 /**
- * Finds the best audio-only stream for a song.
+ * Finds the best audio-only stream for a song from one app client.
  * Prefers Opus (itag 251, ~160 kbps), then AAC (itag 140, ~128 kbps).
  */
-export async function resolveAudio(yt: Innertube, id: string): Promise<AudioSource> {
-  const info: Node = await yt.getBasicInfo(id, { client: "ANDROID_VR" });
+export async function resolveAudio(yt: Innertube, id: string, client: AudioClient): Promise<AudioSource> {
+  const info: Node = await yt.getBasicInfo(id, { client });
   const status = info.playability_status;
   if (status?.status !== "OK") {
     throw new Error(status?.reason || "YouTube won't play this song.");
@@ -288,13 +303,14 @@ export async function resolveAudio(yt: Innertube, id: string): Promise<AudioSour
   const formats: Node[] = (info.streaming_data?.adaptive_formats ?? []).filter(
     (f: Node) => f.has_audio && !f.has_video && f.url && f.content_length,
   );
-  if (!formats.length) throw new Error("No audio stream was offered for this song.");
+  if (!formats.length) throw new Error(`No audio link from the ${client} client.`);
   const rank = (f: Node) => (f.itag === 251 ? 3 : f.itag === 140 ? 2 : 1) * 1e7 + (f.bitrate ?? 0);
   const best = formats.sort((a, b) => rank(b) - rank(a))[0];
   return {
     url: best.url,
     mime: String(best.mime_type).split(";")[0],
     length: Number(best.content_length),
-    userAgent: ANDROID_VR_UA,
+    userAgent: USER_AGENT[client],
+    client,
   };
 }

@@ -6,6 +6,9 @@ import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
 export const inTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
 const YOUTUBE = /(^|\.)(youtube\.com|googleapis\.com)$/;
+// X-Youtube-Client-Name values of YouTube's websites (WEB, MWEB, embedded,
+// creator, music.youtube.com). Any other value is an app client.
+const WEB_CLIENT_IDS = new Set(["1", "2", "56", "62", "67"]);
 
 // youtubei.js leaves User-Agent unset in its browser build; without one the
 // plugin would send "tauri-plugin-http/…", which looks like a bot.
@@ -25,8 +28,10 @@ export function prepareHeaders(url: string, given?: HeadersInit): Headers {
   const h = new Headers(given);
   const host = new URL(url).hostname;
   const ua = h.get("User-Agent");
-  if (YOUTUBE.test(host) && ua && !ua.startsWith("Mozilla/")) {
-    // A phone-app client (like ANDROID_VR) sends no Origin, so neither do we.
+  const clientId = h.get("X-Youtube-Client-Name");
+  const appClient = (clientId && !WEB_CLIENT_IDS.has(clientId)) || (ua && !ua.startsWith("Mozilla/"));
+  if (YOUTUBE.test(host) && appClient) {
+    // An app client (ANDROID_VR, iOS, visionOS) sends no Origin, so neither do we.
     h.set("Origin", "");
   } else if (YOUTUBE.test(host)) {
     const site = host.endsWith("googleapis.com") ? "https://www.youtube.com" : `https://${host}`;

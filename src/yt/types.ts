@@ -58,6 +58,7 @@ export type AudioSource = {
   mime: string;
   length: number;
   userAgent: string;
+  client: string; // which YouTube app client gave the link
 };
 
 export const artistNames = (t: { artists: ArtistRef[] }) =>

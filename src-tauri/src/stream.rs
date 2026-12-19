@@ -62,8 +62,12 @@ fn valid_url(url: &str) -> bool {
     }
 }
 
+/// Saves a link for the <audio> element, after checking YouTube will really
+/// serve the whole song: some clients' links play the first few MB and then
+/// get refused (403). We ask for one byte at 3/4 of the file; if that's refused
+/// the front end tries the next client before playback even starts.
 #[tauri::command]
-pub fn stream_register(
+pub async fn stream_register(
     state: tauri::State<'_, Streams>,
     id: String,
     url: String,
@@ -80,6 +84,18 @@ pub fn stream_register(
     if length == 0 {
         return Err("unknown stream length".into());
     }
+    let at = length / 4 * 3;
+    let probe = http()
+        .get(&url)
+        .header(header::USER_AGENT, &user_agent)
+        .header(header::RANGE, format!("bytes={at}-{at}"))
+        .send()
+        .await
+        .map_err(|e| format!("network error: {e}"))?;
+    log(&id, &format!("probe byte {at} -> {}", probe.status()));
+    if !probe.status().is_success() {
+        return Err(format!("youtube refused the link ({})", probe.status().as_u16()));
+    }
     let mut map = state.0.lock().map_err(|_| "stream table poisoned")?;
     // Keep the table small: old songs are re-resolved if they're played again.
     if map.len() > 64 {
@@ -87,6 +103,13 @@ pub fn stream_register(
     }
     map.insert(id, Entry { url, mime, length, user_agent });
     Ok(())
+}
+
+/// Prints what the stream is doing to the terminal running `npm run tauri dev`.
+fn log(id: &str, msg: &str) {
+    if cfg!(debug_assertions) {
+        eprintln!("[stream] {id}: {msg}");
+    }
 }
 
 #[tauri::command]
@@ -104,17 +127,21 @@ pub fn protocol<R: tauri::Runtime>(
     let app = ctx.app_handle().clone();
     tauri::async_runtime::spawn(async move {
         let entry = {
-            let id = request.uri().path().trim_start_matches('/').to_string();
+            let id = id_of(&request);
             let state = app.state::<Streams>();
             let map = state.0.lock().ok();
             map.and_then(|m| m.get(&id).cloned())
         };
         let response = match entry {
-            Some(e) => serve(&e, &request).await,
+            Some(e) => serve(&id_of(&request), &e, &request).await,
             None => plain(StatusCode::NOT_FOUND, "not registered"),
         };
         responder.respond(response);
     });
+}
+
+fn id_of(request: &Request<Vec<u8>>) -> String {
+    request.uri().path().trim_start_matches('/').to_string()
 }
 
 /// Reads "bytes=START-END" (END optional). Anything else means "from the start".
@@ -128,7 +155,7 @@ fn parse_range(value: Option<&str>) -> (u64, Option<u64>) {
     (start, end)
 }
 
-async fn serve(e: &Entry, request: &Request<Vec<u8>>) -> Response<Vec<u8>> {
+async fn serve(id: &str, e: &Entry, request: &Request<Vec<u8>>) -> Response<Vec<u8>> {
     let range = request
         .headers()
         .get(header::RANGE)
@@ -153,13 +180,18 @@ async fn serve(e: &Entry, request: &Request<Vec<u8>>) -> Response<Vec<u8>> {
         .await;
     let upstream = match upstream {
         Ok(r) => r,
-        Err(_) => return plain(StatusCode::BAD_GATEWAY, "network error"),
+        Err(err) => {
+            log(id, &format!("bytes {start}-{end}: network error {err}"));
+            return plain(StatusCode::BAD_GATEWAY, "network error");
+        }
     };
+    log(id, &format!("bytes {start}-{end} -> {}", upstream.status()));
     if upstream.status() == reqwest::StatusCode::FORBIDDEN
         || upstream.status() == reqwest::StatusCode::GONE
     {
-        // The link expired (they last about 6 hours). 410 tells the front end
-        // to resolve a fresh one and carry on from the same position.
+        // YouTube refused the link: it expired (after about 6 hours) or this
+        // client is blocked partway. 410 tells the front end to get a link
+        // from the next client and carry on from the same second.
         return plain(StatusCode::GONE, "link expired");
     }
     if !upstream.status().is_success() {

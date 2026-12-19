@@ -1,16 +1,18 @@
 // The audio engine: one <audio> element, driven by the player store.
 //
 // Flow for each song:
-//   1. resolveAudio() asks YouTube (as the ANDROID_VR client) for an audio link.
-//   2. stream_register hands that link to Rust (src-tauri/src/stream.rs).
+//   1. resolveAudio() asks YouTube for an audio link, as one of AUDIO_CLIENTS.
+//   2. stream_register hands that link to Rust (src-tauri/src/stream.rs), which
+//      first checks YouTube will serve the whole file.
 //   3. <audio> plays stream://localhost/<id>; Rust fetches the bytes in 1 MB ranges.
-// Links expire after about 6 hours; on a playback error we fetch a fresh link
-// once and continue from the same second.
+// If a client is refused (before or during playback), we move to the next
+// client and continue from the same second. The client that last worked is
+// remembered and tried first next time.
 
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { usePlayer } from "./store";
 import { yt } from "../yt/client";
-import { resolveAudio, upNext } from "../yt/music";
+import { AUDIO_CLIENTS, resolveAudio, upNext } from "../yt/music";
 import type { AudioSource, Track } from "../yt/types";
 import { inTauri } from "../lib/http";
 import { useLibrary } from "../library/store";
@@ -21,39 +23,68 @@ audio.preload = "auto";
 audio.crossOrigin = "anonymous"; // lets Web Audio read samples from stream.localhost
 
 const LINK_TTL = 5 * 3600 * 1000; // reuse a link for 5 h (YouTube's last ~6 h)
-const links = new Map<string, { src: AudioSource; at: number }>();
+const links = new Map<string, { src: AudioSource; at: number }>(); // key: client:id
 let loadedId: string | null = null;
+let loadedClient = 0; // index into AUDIO_CLIENTS of the link now playing
 let loadToken = 0;
-let retried = false;
 let failures = 0;
 let countedSeq = -1;
+let switches = 0; // client changes for the current song
 
 const store = usePlayer;
 
-async function link(id: string, fresh = false): Promise<AudioSource> {
-  const hit = links.get(id);
-  if (!fresh && hit && Date.now() - hit.at < LINK_TTL) return hit.src;
-  const src = await resolveAudio(await yt(), id);
-  links.set(id, { src, at: Date.now() });
+const PREF_KEY = "kairos.audioClient";
+let preferred = Math.max(0, AUDIO_CLIENTS.indexOf(localStorage.getItem(PREF_KEY) as never));
+
+async function link(id: string, client: number): Promise<AudioSource> {
+  const key = `${AUDIO_CLIENTS[client]}:${id}`;
+  const hit = links.get(key);
+  if (hit && Date.now() - hit.at < LINK_TTL) return hit.src;
+  const src = await resolveAudio(await yt(), id, AUDIO_CLIENTS[client]);
+  links.set(key, { src, at: Date.now() });
   return src;
 }
 
-async function load(track: Track, startAt = 0, autoplay = true, fresh = false) {
+/** Tries each client, starting at `first`, until YouTube serves the song. */
+async function registerWorking(track: Track, first: number, token: number): Promise<number | null> {
+  const errors: string[] = [];
+  for (let k = 0; k < AUDIO_CLIENTS.length; k++) {
+    const client = (first + k) % AUDIO_CLIENTS.length;
+    try {
+      const src = await link(track.id, client);
+      if (token !== loadToken) return null;
+      await invoke("stream_register", {
+        id: track.id,
+        url: src.url,
+        mime: src.mime,
+        length: src.length,
+        userAgent: src.userAgent,
+      });
+      return client;
+    } catch (e) {
+      links.delete(`${AUDIO_CLIENTS[client]}:${track.id}`);
+      errors.push(`${AUDIO_CLIENTS[client]}: ${e instanceof Error ? e.message : String(e)}`);
+      console.warn("[kairos] audio client failed", errors[errors.length - 1]);
+    }
+  }
+  throw new Error(errors[0]?.split(": ").slice(1).join(": ") || "No audio link worked.");
+}
+
+async function load(track: Track, startAt = 0, autoplay = true, firstClient = preferred) {
   const token = ++loadToken;
   store.getState().patch({ buffering: true, error: null, duration: track.duration ?? 0 });
   try {
     if (!inTauri) throw new Error("Playback needs the Kairos app (run it with `npm run tauri dev`).");
-    const src = await link(track.id, fresh);
-    if (token !== loadToken) return; // the user already picked another song
-    await invoke("stream_register", {
-      id: track.id,
-      url: src.url,
-      mime: src.mime,
-      length: src.length,
-      userAgent: src.userAgent,
-    });
+    const client = await registerWorking(track, firstClient, token);
+    if (client === null || token !== loadToken) return; // the user already picked another song
     loadedId = track.id;
-    audio.src = convertFileSrc(track.id, "stream");
+    loadedClient = client;
+    if (client !== preferred) {
+      preferred = client;
+      localStorage.setItem(PREF_KEY, AUDIO_CLIENTS[client]);
+    }
+    // A new query string makes <audio> drop its old buffer when we switch client.
+    audio.src = `${convertFileSrc(track.id, "stream")}?c=${client}`;
     if (startAt > 0) audio.currentTime = startAt;
     if (autoplay) await audio.play();
     failures = 0;
@@ -77,7 +108,9 @@ export function toggle() {
   const s = store.getState();
   const cur = s.current();
   if (!cur) return;
-  if (loadedId !== cur.id) {
+  // Reload if nothing is loaded yet, or the last attempt ended in an error
+  // (an <audio> element in an error state ignores play()).
+  if (loadedId !== cur.id || audio.error) {
     void load(cur, s.position);
     return;
   }
@@ -131,13 +164,13 @@ async function topUpRadio() {
 function prefetchNext() {
   const s = store.getState();
   const nxt = s.queue[s.index + 1];
-  if (nxt) void link(nxt.id).catch(() => undefined);
+  if (nxt) void link(nxt.id, preferred).catch(() => undefined);
 }
 
 store.subscribe((s, prev) => {
   if (s.seq !== prev.seq) {
     const cur = s.current();
-    retried = false;
+    switches = 0;
     if (cur) void load(cur, 0);
     else audio.pause();
   }
@@ -186,13 +219,17 @@ audio.addEventListener("ended", () => {
 audio.addEventListener("error", () => {
   const cur = store.getState().current();
   if (!cur || !loadedId) return;
-  if (!retried) {
-    // Most often the link expired: get a fresh one and carry on.
-    retried = true;
-    void load(cur, audio.currentTime || store.getState().position, true, true);
+  console.warn("[kairos] playback error", audio.error?.code, audio.error?.message, "client", AUDIO_CLIENTS[loadedClient]);
+  // YouTube refused the link partway (Rust answers 410). Move to the next
+  // client and continue from the same second, once per client.
+  if (switches < AUDIO_CLIENTS.length - 1) {
+    switches++;
+    links.delete(`${AUDIO_CLIENTS[loadedClient]}:${cur.id}`);
+    const at = audio.currentTime || store.getState().position;
+    void load(cur, at, true, (loadedClient + 1) % AUDIO_CLIENTS.length);
     return;
   }
-  store.getState().patch({ error: "Playback stopped.", playing: false, buffering: false });
+  store.getState().patch({ error: "YouTube stopped sending this song. Try another, or try again later.", playing: false, buffering: false });
   toast(`"${cur.title}" stopped playing.`);
 });
 
