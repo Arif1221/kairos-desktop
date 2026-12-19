@@ -6,7 +6,7 @@ import { accentFrom, pastel, toneOf, tune, type RGB } from "./theme/accent";
 import { useNav, type Route } from "./ui/nav";
 import { MenuLayer } from "./ui/common";
 import { ErrorBoundary } from "./ui/ErrorBoundary";
-import { Artist, Collection, History, Home, Liked, LocalPlaylist, Search, Settings } from "./ui/pages";
+import { Artist, AutoList, Collection, History, Home, Library, Liked, LocalPlaylist, Search, Settings, Stats } from "./ui/pages";
 import { Backdrop, NowPlaying, PlayerBar, Sidebar, TitleBar, Toasts, TopBar } from "./ui/shell";
 
 const KAIROS_GOLD: RGB = [242, 203, 60];
@@ -22,6 +22,9 @@ function Page({ route }: { route: Route }) {
     case "history": return <History />;
     case "local": return <LocalPlaylist id={route.id} />;
     case "settings": return <Settings />;
+    case "library": return <Library />;
+    case "auto": return <AutoList key={route.id} id={route.id} />;
+    case "stats": return <Stats />;
   }
 }
 

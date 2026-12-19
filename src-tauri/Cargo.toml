@@ -19,6 +19,7 @@ tauri = { version = "2", features = [] }
 tauri-plugin-http = { version = "2", features = ["unsafe-headers"] }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
 serde = { version = "1", features = ["derive"] }
+tauri-plugin-dialog = "2"
 
 [profile.release]
 codegen-units = 1

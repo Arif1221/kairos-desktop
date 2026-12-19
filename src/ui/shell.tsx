@@ -65,6 +65,12 @@ export function Sidebar() {
       <button className={`nav-item ${on("search") ? "on" : ""}`} onClick={() => document.getElementById("search")?.focus()}>
         <ISearch /> <span className="lbl">Search</span>
       </button>
+      <button className={`nav-item ${on("library") ? "on" : ""}`} onClick={() => go({ name: "library" })}>
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M5 4v16M9 4v16M14 4l5 16" /></svg> <span className="lbl">Library</span>
+      </button>
+      <button className={`nav-item ${on("stats") ? "on" : ""}`} onClick={() => go({ name: "stats" })}>
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M6 20V10M12 20V4M18 20v-7" /></svg> <span className="lbl">Stats</span>
+      </button>
       <div className="nav-label lbl">Your library</div>
       <button className={`nav-item ${on("liked") ? "on" : ""}`} onClick={() => go({ name: "liked" })}>
         <IHeartFill /> <span className="lbl">Liked songs</span>

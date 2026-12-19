@@ -11,7 +11,10 @@ export type Route =
   | { name: "liked" }
   | { name: "history" }
   | { name: "local"; id: string }
-  | { name: "settings" };
+  | { name: "settings" }
+  | { name: "library" }
+  | { name: "auto"; id: "most-played" | "on-repeat" | "forgotten" | "recent-likes" }
+  | { name: "stats" };
 
 type Nav = {
   stack: Route[];

@@ -7,12 +7,14 @@ import type { Collection as CollectionData, Track } from "../yt/types";
 import { useAsync } from "../lib/useAsync";
 import { totalTime } from "../lib/format";
 import { usePlayer } from "../player/store";
-import { useLibrary } from "../library/store";
+import { useLibrary, type SavedItem, type SortBy } from "../library/store";
+import { backUp, restore } from "../library/backup";
+import { AUTO_LISTS, autoPlaylist, stats, type AutoId } from "../library/insights";
 import { useSettings, type Theme } from "../theme/settings";
 import { useNav } from "./nav";
 import { toast } from "./toast";
-import { Art, Artists, CardTile, Carousel, ErrorBox, QuickPicks, Spinner, TrackList } from "./common";
-import { IEdit, IPlay, IRadio, IShuffle, ITrash } from "./icons";
+import { Art, Artists, CardTile, Carousel, ErrorBox, QuickPicks, Spinner, TrackList, useMenu } from "./common";
+import { IEdit, IPlus, IHeart, IHeartFill, IMore, IPlay, IRadio, IShuffle, ITrash } from "./icons";
 
 /** Long album and artist texts start folded to four lines. */
 function Description({ text }: { text: string }) {
@@ -158,6 +160,18 @@ function Hero({ thumb, kind, title, meta, children, round }: { thumb?: string; k
   );
 }
 
+/** Saves an album, online playlist or artist to your Library (the heart on its page). */
+function SaveButton({ item }: { item: Omit<SavedItem, "at"> }) {
+  const saved = useLibrary((s) => s.saved.some((x) => x.kind === item.kind && x.id === item.id));
+  const toggle = useLibrary((s) => s.toggleSaved);
+  const label = item.kind === "artist" ? (saved ? "Following" : "Follow") : saved ? "Saved" : "Save";
+  return (
+    <button className={`btn ${saved ? "on" : ""}`} aria-pressed={saved} onClick={() => toast(toggle(item) ? `Saved to your Library` : `Removed from your Library`)}>
+      {saved ? <IHeartFill size={18} /> : <IHeart size={18} />} {label}
+    </button>
+  );
+}
+
 function PlayButtons({ tracks }: { tracks: Track[] }) {
   const playList = usePlayer((s) => s.playList);
   if (!tracks.length) return null;
@@ -195,6 +209,19 @@ export function Collection({ kind, id }: { kind: "album" | "playlist"; id: strin
         }
       >
         <PlayButtons tracks={c.tracks} />
+        <SaveButton item={{ kind, id, title: c.title, subtitle: c.artists.map((a) => a.name).join(", ") || c.subtitle, thumb: c.thumb }} />
+        <button
+          className="icon-btn"
+          title="Copy to your playlists"
+          aria-label="Copy to your playlists"
+          onClick={() => {
+            const newId = useLibrary.getState().saveAsPlaylist(c.title, c.tracks);
+            toast(`Copied to your playlists`);
+            useNav.getState().go({ name: "local", id: newId });
+          }}
+        >
+          <IPlus size={18} />
+        </button>
       </Hero>
       {c.description && <Description text={c.description} />}
       <TrackList tracks={c.tracks} showAlbum={kind === "playlist"} showArt={kind === "playlist"} />
@@ -227,6 +254,7 @@ export function Artist({ id }: { id: string }) {
                 </button>
               </>
             )}
+            <SaveButton item={{ kind: "artist", id, title: a.name, thumb: a.thumb }} />
           </div>
         </div>
       </header>
@@ -289,8 +317,10 @@ export function History() {
 
 export function LocalPlaylist({ id }: { id: string }) {
   const pl = useLibrary((s) => s.playlists.find((p) => p.id === id));
-  const { renamePlaylist, deletePlaylist, removeFromPlaylist } = useLibrary.getState();
+  const { renamePlaylist, deletePlaylist, removeFromPlaylist, sortPlaylist, removeDuplicates, duplicatePlaylist, setTracks } = useLibrary.getState();
   const go = useNav((s) => s.go);
+  const showMenu = useMenu((s) => s.show);
+  const [undo, setUndo] = useState<{ label: string; tracks: Track[] } | null>(null);
   if (!pl) return <div className="page center-msg">This playlist was deleted.</div>;
   return (
     <div className="page">
@@ -324,6 +354,61 @@ export function LocalPlaylist({ id }: { id: string }) {
         >
           <ITrash size={18} />
         </button>
+        <button
+          className="icon-btn"
+          title="More"
+          aria-label="Playlist tools"
+          onClick={(e) => {
+            const sortBy = (by: SortBy, label: string) => () => {
+              const old = sortPlaylist(pl.id, by);
+              if (old) setUndo({ label, tracks: old });
+            };
+            showMenu(e, [
+              {
+                label: "Sort by",
+                sub: [
+                  { label: "Title", onClick: sortBy("title", "Sorted by title") },
+                  { label: "Artist", onClick: sortBy("artist", "Sorted by artist") },
+                  { label: "Album", onClick: sortBy("album", "Sorted by album") },
+                  { label: "Reverse order", onClick: sortBy("reverse", "Order reversed") },
+                  { label: "Shuffle order", onClick: sortBy("shuffle", "Order shuffled") },
+                ],
+              },
+              {
+                label: "Remove duplicate songs",
+                onClick: () => {
+                  const old = pl.tracks;
+                  const n = removeDuplicates(pl.id);
+                  if (n) setUndo({ label: `Removed ${n} duplicate${n > 1 ? "s" : ""}`, tracks: old });
+                  else toast("No duplicates in this playlist");
+                },
+              },
+              {
+                label: "Duplicate playlist",
+                onClick: () => {
+                  const id2 = duplicatePlaylist(pl.id);
+                  if (id2) go({ name: "local", id: id2 });
+                },
+              },
+            ]);
+          }}
+        >
+          <IMore size={18} />
+        </button>
+        {undo && (
+          <span className="undo">
+            {undo.label}
+            <button
+              className="link strong"
+              onClick={() => {
+                setTracks(pl.id, undo.tracks);
+                setUndo(null);
+              }}
+            >
+              Undo
+            </button>
+          </span>
+        )}
       </Hero>
       {pl.tracks.length ? (
         <TrackList
@@ -333,6 +418,138 @@ export function LocalPlaylist({ id }: { id: string }) {
       ) : (
         <p className="center-msg">Right-click any song and choose “Add to playlist”.</p>
       )}
+    </div>
+  );
+}
+
+/** Your Library: liked songs, auto playlists, what you saved and your own playlists. */
+export function Library() {
+  const { liked, history, saved, playlists, plays, known } = useLibrary();
+  const go = useNav((s) => s.go);
+  const tile = (title: string, sub: string, onClick: () => void, thumb?: string) => (
+    <button className="lib-tile" onClick={onClick} key={title + sub}>
+      <Art src={thumb} />
+      <span className="t-text">
+        <span className="t-title">{title}</span>
+        <span className="t-artists">{sub}</span>
+      </span>
+    </button>
+  );
+  const kinds: [SavedItem["kind"], string][] = [
+    ["album", "Saved albums"],
+    ["playlist", "Saved playlists"],
+    ["artist", "Artists you follow"],
+  ];
+  return (
+    <div className="page">
+      <h1 className="greeting">
+        Your <b>library</b>
+      </h1>
+      <div className="lib-grid">
+        {tile("Liked songs", `${liked.length} songs`, () => go({ name: "liked" }), liked[0]?.thumb)}
+        {tile("Recently played", `${history.length} songs`, () => go({ name: "history" }), history[0]?.thumb)}
+        {AUTO_LISTS.map((a) => {
+          const list = autoPlaylist(a.id, plays, known, liked);
+          return tile(a.title, list.length ? `${list.length} songs` : "Fills up as you listen", () => go({ name: "auto", id: a.id }), list[0]?.thumb);
+        })}
+      </div>
+      {playlists.length > 0 && (
+        <Carousel title="Your playlists">
+          {playlists.map((p) => (
+            <div key={p.id} className="card" role="button" tabIndex={0} onClick={() => go({ name: "local", id: p.id })} onKeyDown={(e) => e.key === "Enter" && go({ name: "local", id: p.id })}>
+              <div className="card-art">
+                <Art src={p.tracks[0]?.thumb} />
+              </div>
+              <div className="card-title">{p.name}</div>
+              <div className="card-sub">{p.tracks.length} songs</div>
+            </div>
+          ))}
+        </Carousel>
+      )}
+      {kinds.map(([k, title]) => {
+        const items = saved.filter((x) => x.kind === k);
+        if (!items.length) return null;
+        return (
+          <Carousel key={k} title={title}>
+            {items.map((x) => (
+              <CardTile key={x.id} card={{ kind: x.kind, id: x.id, title: x.title, subtitle: x.subtitle ?? "", thumb: x.thumb }} />
+            ))}
+          </Carousel>
+        );
+      })}
+      {!saved.length && <p className="muted">Albums, playlists and artists you save with the heart on their page show up here.</p>}
+    </div>
+  );
+}
+
+/** An auto playlist (Most played, On repeat, Forgotten gems, Recently liked). */
+export function AutoList({ id }: { id: AutoId }) {
+  const { plays, known, liked } = useLibrary();
+  const meta = AUTO_LISTS.find((a) => a.id === id)!;
+  const tracks = autoPlaylist(id, plays, known, liked);
+  return (
+    <div className="page">
+      <Hero thumb={tracks[0]?.thumb} kind="Made from your listening" title={meta.title} meta={<span>{meta.about} · {tracks.length} songs</span>}>
+        <PlayButtons tracks={tracks} />
+        {tracks.length > 0 && (
+          <button className="btn" onClick={() => (useLibrary.getState().saveAsPlaylist(meta.title, tracks), toast("Saved as one of your playlists"))}>
+            Save as playlist
+          </button>
+        )}
+      </Hero>
+      {tracks.length ? <TrackList tracks={tracks} showArt /> : <p className="center-msg">Keep listening: this fills up as Kairos learns what you play.</p>}
+    </div>
+  );
+}
+
+/** Listening stats from the plays on this PC. */
+export function Stats() {
+  const { plays, known } = useLibrary();
+  const go = useNav((s) => s.go);
+  const st = stats(plays, known);
+  const max = Math.max(1, ...st.week.map((d) => d.minutes));
+  const hours = Math.floor(st.minutes / 60);
+  return (
+    <div className="page">
+      <h1 className="greeting">
+        Your <b>stats</b>
+      </h1>
+      <div className="stat-row">
+        <div className="stat"><b>{hours ? `${hours} h ${st.minutes % 60} min` : `${st.minutes} min`}</b><span>listened</span></div>
+        <div className="stat"><b>{st.plays}</b><span>plays</span></div>
+        <div className="stat"><b>{st.songs}</b><span>different songs</span></div>
+        <div className="stat"><b>{st.streak} {st.streak === 1 ? "day" : "days"}</b><span>listening streak</span></div>
+      </div>
+      <section className="shelf">
+        <h2>The last 7 days</h2>
+        <div className="week" role="img" aria-label={st.week.map((d) => `${d.label} ${d.minutes} minutes`).join(", ")}>
+          {st.week.map((d, i) => (
+            <div key={i} className="week-day">
+              <div className="week-bar" style={{ height: `${Math.max(3, (d.minutes / max) * 100)}%` }} title={`${d.minutes} min`} />
+              <span>{d.label}</span>
+            </div>
+          ))}
+        </div>
+      </section>
+      {st.topSongs.length > 0 && (
+        <section className="shelf">
+          <h2>Top songs</h2>
+          <TrackList tracks={st.topSongs.map((x) => x.track)} showArt />
+        </section>
+      )}
+      {st.topArtists.length > 0 && (
+        <section className="shelf">
+          <h2>Top artists</h2>
+          <div className="chips-wrap">
+            {st.topArtists.map((a) => (
+              <button key={a.name} className="chip" disabled={!a.id} onClick={() => a.id && go({ name: "artist", id: a.id })}>
+                {a.name} · {a.plays}
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+      {!st.plays && <p className="muted">Play some music and your stats start here. Everything stays on this PC.</p>}
     </div>
   );
 }
@@ -382,6 +599,32 @@ export function Settings() {
               {z === "s" ? "Small" : z === "m" ? "Medium" : "Large"}
             </button>
           ))}
+        </div>
+      </section>
+      <section className="setting">
+        <h2>Backup</h2>
+        <p className="fine">One file with your liked songs, playlists, saved albums and artists, listening history and settings. Restoring only adds; it never removes anything.</p>
+        <div className="tabs">
+          <button
+            className="btn"
+            onClick={() =>
+              backUp()
+                .then((p) => p && toast("Backup saved"))
+                .catch((e) => toast(`Couldn't save the backup: ${e}`))
+            }
+          >
+            Back up to a file
+          </button>
+          <button
+            className="btn"
+            onClick={() =>
+              restore(() => window.confirm("Also restore the settings from this backup (theme, colours, lyrics size)?"))
+                .then((r) => r && toast(`Restored ${r.liked} liked songs, ${r.playlists} playlists, ${r.saved} saved items and ${r.plays} plays`))
+                .catch((e) => toast(e instanceof Error ? e.message : `Couldn't restore: ${e}`))
+            }
+          >
+            Restore from a file
+          </button>
         </div>
       </section>
       <section className="setting">
