@@ -16,7 +16,8 @@ import { usePlayer } from "../player/store";
 import { useLibrary, type SavedItem, type SortBy } from "../library/store";
 import { backUp, restore } from "../library/backup";
 import { AUTO_LISTS, autoPlaylist, stats, type AutoId } from "../library/insights";
-import { useSettings, type Theme } from "../theme/settings";
+import { useSettings, type Template, type Theme } from "../theme/settings";
+import { SEEK_SCENES, SceneArt } from "./shell";
 import { useNav } from "./nav";
 import { toast } from "./toast";
 import { Art, Artists, CardTile, Carousel, ErrorBox, QuickPicks, Spinner, TrackList, useMenu } from "./common";
@@ -795,6 +796,13 @@ function Equalizer() {
   );
 }
 
+const TEMPLATES: [Template, string, string][] = [
+  ["kairos", "Kairos", "Warm cream and gold, like the Android app"],
+  ["meadow", "Meadow", "Soft greens and rounder corners"],
+  ["midnight", "Midnight", "Deep blue night with a violet glow"],
+  ["mono", "Mono", "Black and white, sharp corners, no colour"],
+];
+
 export function Settings() {
   const s = useSettings();
   const ly = useLyricsPrefs();
@@ -817,6 +825,39 @@ export function Settings() {
           {themes.map(([id, label]) => (
             <button key={id} className={`chip ${s.theme === id ? "on" : ""}`} onClick={() => s.set({ theme: id })}>
               {label}
+            </button>
+          ))}
+        </div>
+      </section>
+      <section className="setting">
+        <h2>Template</h2>
+        <div className="template-swatches">
+          {TEMPLATES.map(([id, label, about]) => (
+            <button key={id} className={`template-swatch ${s.template === id ? "on" : ""}`} aria-pressed={s.template === id} onClick={() => s.set({ template: id })} title={about}>
+              <span className={`sw sw-${id}`} />
+              {label}
+            </button>
+          ))}
+        </div>
+        {s.template === "midnight" && <p className="setting-note">Midnight is always dark.</p>}
+      </section>
+      <section className="setting">
+        <h2>Seek bar scene</h2>
+        <div className="scene-pick">
+          {SEEK_SCENES.map(([id, label]) => (
+            <button key={id} className={s.seekScene === id ? "on" : ""} aria-pressed={s.seekScene === id} onClick={() => s.set({ seekScene: id })}>
+              <span className={`starry scene-${id}`}>
+                <span className="starry-fill" />
+                <SceneArt scene={id} />
+              </span>
+              {label}
+            </button>
+          ))}
+        </div>
+        <div className="tabs" style={{ marginTop: 10 }}>
+          {(["off", "slow", "normal", "fast"] as const).map((m) => (
+            <button key={m} className={`chip ${s.motion === m ? "on" : ""}`} onClick={() => s.set({ motion: m })}>
+              {m === "off" ? "No motion" : m === "slow" ? "Slow" : m === "normal" ? "Normal" : "Fast"}
             </button>
           ))}
         </div>

@@ -8,7 +8,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { usePlayer } from "../player/store";
 import { next, prev, seek, setSleep, setSpeed, toggle, useSleep, useSpeed } from "../player/engine";
 import { useLibrary } from "../library/store";
-import { useSettings } from "../theme/settings";
+import { useSettings, type SeekScene } from "../theme/settings";
 import { useAsync } from "../lib/useAsync";
 import { activeLine, lrclib, netease, parseLrc, toLrc, translateLines, type LyricLine, type Lyrics, type SourceId, type Word } from "../lib/lyrics";
 import { hash, useLyricsPrefs } from "../lib/lyricsPrefs";
@@ -231,9 +231,78 @@ function SeekBar({ big = false }: { big?: boolean }) {
 // Stars and shooting stars for the Starry Horizon seek bar (Kairos's default scene).
 const STARS = [6, 13, 21, 29, 37, 46, 53, 61, 69, 77, 84, 92].map((x, i) => ({ x, y: [22, 60, 34, 70, 18, 52, 28, 66, 40, 20, 58, 32][i], d: i * 0.37 }));
 const STREAKS = [ [38, 18, 54], [58, 42, 40], [72, 12, 62], [86, 34, 38] ];
+export const SEEK_SCENES: [SeekScene, string][] = [
+  ["starry", "Starry Horizon"],
+  ["waves", "Ocean Waves"],
+  ["sunset", "Sunset Hills"],
+  ["aurora", "Aurora"],
+  ["rain", "Rainy Night"],
+  ["pulse", "Neon Pulse"],
+  ["classic", "Classic"],
+];
 
-/** The Starry Horizon seek bar: drag, click or use the arrow keys to move through the song. */
+/** The decorations of each seek bar scene; the colours and motion are in styles.css. */
+export function SceneArt({ scene }: { scene: SeekScene }) {
+  switch (scene) {
+    case "starry":
+      return (
+        <>
+          {STREAKS.map(([x, y, w], i) => (
+            <i key={`s${i}`} className="streak" style={{ left: `${x}%`, top: `${y}%`, width: w, animationDelay: `${i * 0.6}s` }} />
+          ))}
+          {STARS.map((st, i) => (
+            <i key={i} className="star" style={{ left: `${st.x}%`, top: `${st.y}%`, animationDelay: `${st.d}s` }} />
+          ))}
+          <i className="cloud left" />
+          <i className="cloud right" />
+        </>
+      );
+    case "waves":
+      return (
+        <>
+          <i className="wave w1" />
+          <i className="wave w2" />
+        </>
+      );
+    case "sunset":
+      return (
+        <>
+          <i className="sun" />
+          <i className="hill h1" />
+          <i className="hill h2" />
+        </>
+      );
+    case "pulse":
+      return (
+        <span className="bars">
+          {Array.from({ length: 28 }, (_, i) => (
+            <i key={i} style={{ animationDelay: `${(i * 0.13) % 1.1}s` }} />
+          ))}
+        </span>
+      );
+    case "rain":
+      return (
+        <>
+          {STARS.map((st, i) => (
+            <i key={i} className="drop" style={{ left: `${(st.x + 3) % 100}%`, animationDelay: `${st.d * 1.7}s` }} />
+          ))}
+        </>
+      );
+    case "aurora":
+      return (
+        <>
+          <i className="band b1" />
+          <i className="band b2" />
+        </>
+      );
+    default:
+      return null; // classic: just the fill
+  }
+}
+
+/** The scene seek bar: drag, click or use the arrow keys to move through the song. */
 function StarrySeek() {
+  const scene = useSettings((s) => s.seekScene);
   const position = usePlayer((s) => s.position);
   const duration = usePlayer((s) => s.duration);
   const [drag, setDrag] = useState<number | null>(null);
@@ -255,7 +324,7 @@ function StarrySeek() {
     <div className="starry-wrap">
       <div
         ref={bar}
-        className="starry"
+        className={`starry scene-${scene}`}
         role="slider"
         tabIndex={0}
         aria-label="Seek"
@@ -276,14 +345,7 @@ function StarrySeek() {
         style={{ ["--pct" as string]: `${pct}%` }}
       >
         <div className="starry-fill" />
-        {STREAKS.map(([x, y, w], i) => (
-          <i key={`s${i}`} className="streak" style={{ left: `${x}%`, top: `${y}%`, width: w, animationDelay: `${i * 0.6}s` }} />
-        ))}
-        {STARS.map((st, i) => (
-          <i key={i} className="star" style={{ left: `${st.x}%`, top: `${st.y}%`, animationDelay: `${st.d}s` }} />
-        ))}
-        <i className="cloud left" />
-        <i className="cloud right" />
+        <SceneArt scene={scene} />
         <i className="knob" />
       </div>
       <div className="starry-times">

@@ -11,7 +11,6 @@ import { Import } from "./ui/importer";
 import { Artist, AutoList, Collection, Downloads, LocalFiles, History, Home, Library, Liked, LocalPlaylist, Search, Settings, Stats } from "./ui/pages";
 import { Backdrop, NowPlaying, PlayerBar, Sidebar, TitleBar, Toasts, TopBar } from "./ui/shell";
 
-const KAIROS_GOLD: RGB = [242, 203, 60];
 
 function Page({ route }: { route: Route }) {
   switch (route.name) {
@@ -38,13 +37,23 @@ function Page({ route }: { route: Route }) {
  * --accent for text and icons (readable), --accent-fill for buttons, and
  * --wash1/--wash2 for the soft background behind every page.
  */
+// Each template's own colour when the cover's colour isn't used.
+const TEMPLATE_COLOUR: Record<string, RGB> = { kairos: [242, 203, 60], meadow: [124, 196, 122], midnight: [124, 140, 255], mono: [90, 90, 90] };
+const TEMPLATE_TONE: Record<string, RGB> = { kairos: [150, 205, 170], meadow: [200, 230, 150], midnight: [190, 120, 255], mono: [150, 150, 150] };
+const MONO_FILL: RGB = [226, 226, 226];
+
 function useTheme() {
-  const theme = useSettings((s) => s.theme);
+  const template = useSettings((s) => s.template);
+  const motion = useSettings((s) => s.motion);
+  // Midnight is a dark look whatever the theme says.
+  const theme = useSettings((s) => (s.template === "midnight" ? "dark" : s.theme));
   const followArt = useSettings((s) => s.followArt);
   const thumb = usePlayer((s) => s.queue[s.index]?.thumb);
   useEffect(() => {
     const root = document.documentElement;
     root.dataset.theme = theme;
+    root.dataset.template = template;
+    root.dataset.motion = motion;
     let live = true;
     const css = (name: string, [r, g, b]: RGB) => root.style.setProperty(name, `${r} ${g} ${b}`);
     const apply = (rgb: RGB, tone: RGB | null) => {
@@ -52,16 +61,18 @@ function useTheme() {
       css("--accent", tune(rgb, theme));
       // Buttons use a bright, light version of the colour so black icons on them stay readable.
       const light = pastel(rgb, "light");
-      css("--accent-fill", followArt && thumb ? (light.map((v, k) => Math.round(v * 0.6 + rgb[k] * 0.4)) as RGB) : KAIROS_GOLD);
+      css("--accent-fill", template === "mono" ? MONO_FILL : followArt && thumb ? (light.map((v, k) => Math.round(v * 0.6 + rgb[k] * 0.4)) as RGB) : base);
       css("--wash1", pastel(rgb, theme));
       css("--wash2", pastel(tone ?? rgb, theme));
     };
-    if (followArt && thumb) accentFrom(thumb).then((c) => apply(c ?? KAIROS_GOLD, toneOf(thumb)));
-    else apply(KAIROS_GOLD, [150, 205, 170]);
+    const base = TEMPLATE_COLOUR[template];
+    if (template === "mono") apply([90, 90, 90], [150, 150, 150]);
+    else if (followArt && thumb) accentFrom(thumb).then((c) => apply(c ?? base, toneOf(thumb)));
+    else apply(base, TEMPLATE_TONE[template]);
     return () => {
       live = false;
     };
-  }, [theme, followArt, thumb]);
+  }, [theme, followArt, thumb, template, motion]);
 }
 
 /** Desktop keyboard shortcuts. They're ignored while you type in a text box. */

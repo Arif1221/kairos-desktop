@@ -3,6 +3,9 @@ import { persist } from "zustand/middleware";
 
 export type Theme = "dark" | "light" | "black";
 export type Quality = "high" | "normal" | "low";
+export type Template = "kairos" | "meadow" | "midnight" | "mono";
+export type SeekScene = "starry" | "waves" | "sunset" | "aurora" | "rain" | "pulse" | "classic";
+export type Motion = "off" | "slow" | "normal" | "fast";
 
 type Settings = {
   theme: Theme;
@@ -11,6 +14,9 @@ type Settings = {
   lyricsSize: "s" | "m" | "l";
   quality: Quality; // which audio stream to pick
   cacheMb: number; // keep songs you play, up to this size (0 = off)
+  template: Template; // overall look: colours, corners, mood
+  seekScene: SeekScene; // the picture inside the big seek bar
+  motion: Motion; // how fast scene animations run
   smartShuffle: boolean; // spread artists and albums out when shuffling
   gapless: boolean; // get the next song ready before this one ends
   set: (patch: Partial<Omit<Settings, "set">>) => void;
@@ -25,6 +31,9 @@ export const useSettings = create<Settings>()(
       lyricsSize: "m",
       quality: "high",
       cacheMb: 1024,
+      template: "kairos",
+      seekScene: "starry",
+      motion: "normal",
       smartShuffle: true,
       gapless: true,
       set: (patch) => set(patch),
