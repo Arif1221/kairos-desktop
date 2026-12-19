@@ -17,7 +17,7 @@ import { useNav } from "./nav";
 import { toast, useToasts } from "./toast";
 import { Art, Artists, LikeButton, trackMenu, useMenu } from "./common";
 import {
-  IBack, IClock, IDown, IExpand, IForward, IHeartFill, IHome, ILyrics, IMute, INext, IPause, IPlay,
+  IBack, IClock, IDownload, IDown, IExpand, IForward, IHeartFill, IHome, ILyrics, IMute, INext, IPause, IPlay,
   IPlus, IPrev, IQueue, IRadio, IRepeat, IRepeatOne, ISearch, ISettings, IShuffle, IVolume,
 } from "./icons";
 
@@ -78,6 +78,9 @@ export function Sidebar() {
       </button>
       <button className={`nav-item ${on("history") ? "on" : ""}`} onClick={() => go({ name: "history" })}>
         <IClock /> <span className="lbl">Recently played</span>
+      </button>
+      <button className={`nav-item ${on("downloads") ? "on" : ""}`} onClick={() => go({ name: "downloads" })}>
+        <IDownload size={22} /> <span className="lbl">Downloads</span>
       </button>
       <div className="nav-label with-action lbl">
         Playlists

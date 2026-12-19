@@ -1,6 +1,7 @@
 // Shared pieces: artwork, artist links, the right-click menu, track lists and carousels.
 
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { download, isDownloaded, removeSaved, useOffline } from "../library/offline";
 import { create } from "zustand";
 import type { ArtistRef, Card, Track } from "../yt/types";
 import { usePlayer } from "../player/store";
@@ -9,7 +10,7 @@ import { useLibrary } from "../library/store";
 import { useNav } from "./nav";
 import { toast } from "./toast";
 import { time } from "../lib/format";
-import { IHeart, IHeartFill, IMore, IMusic, IPause, IPlay } from "./icons";
+import { IHeart, IHeartFill, IMore, IMusic, IPause, IPlay, IDownload } from "./icons";
 
 export function Art({ src, alt = "", className = "", round = false }: { src?: string; alt?: string; className?: string; round?: boolean }) {
   const [broken, setBroken] = useState(false);
@@ -212,6 +213,9 @@ export function trackMenu(t: Track, extra: MenuItem[] = []): MenuItem[] {
         })),
       ],
     },
+    isDownloaded(t.id)
+      ? { label: "Remove download", onClick: () => void removeSaved([t.id]).then(() => toast("Download removed")) }
+      : { label: "Download", onClick: () => download([t]) },
     "sep",
     ...(t.album?.id ? [{ label: "Go to album", onClick: () => nav.go({ name: "album", id: t.album!.id! }) }] : []),
     ...t.artists.filter((a) => a.id).map((a) => ({ label: `Go to ${a.name}`, onClick: () => nav.go({ name: "artist", id: a.id! }) })),
@@ -220,6 +224,19 @@ export function trackMenu(t: Track, extra: MenuItem[] = []): MenuItem[] {
 }
 
 // ---- track list -------------------------------------------------------------
+
+/** A small arrow before a downloaded song's title, or its progress while it downloads. */
+function SavedMark({ id }: { id: string }) {
+  const kind = useOffline((s) => s.saved[id]?.kind);
+  const p = useOffline((s) => s.progress[id]);
+  if (p !== undefined) return <span className="dl-mark busy" title="Downloading" style={{ ["--p" as string]: p }} />;
+  if (kind !== "download") return null;
+  return (
+    <span className="dl-mark" title="Downloaded">
+      <IDownload size={11} />
+    </span>
+  );
+}
 
 export function LikeButton({ track, size = 18 }: { track: Track; size?: number }) {
   const liked = useLibrary((s) => s.liked.some((x) => x.id === track.id));
@@ -282,6 +299,7 @@ export function TrackList({ tracks, showAlbum = true, showArt = true, numbered =
               {showArt && <Art src={t.thumb} className="t-art" />}
               <div className="t-text">
                 <div className="t-title" title={t.title}>
+                  <SavedMark id={t.id} />
                   {t.title}
                 </div>
                 <Artists list={t.artists} className="t-artists" />

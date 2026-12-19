@@ -26,13 +26,38 @@ const CHUNK: u64 = 1024 * 1024; // 1 MiB per answer keeps memory flat.
 #[derive(Clone)]
 pub struct Entry {
     url: String,
-    mime: String,
-    length: u64,
+    pub mime: String,
+    pub length: u64,
     user_agent: String,
 }
 
 #[derive(Default)]
 pub struct Streams(Mutex<HashMap<String, Entry>>);
+
+impl Streams {
+    pub fn get(&self, id: &str) -> Option<Entry> {
+        self.0.lock().ok().and_then(|m| m.get(id).cloned())
+    }
+}
+
+/// Bytes [start, end] of a registered song from YouTube. "expired" means the
+/// link was refused (403/410) and a new one is needed.
+pub async fn fetch_range(e: &Entry, start: u64, end: u64) -> Result<Vec<u8>, String> {
+    let r = http()
+        .get(&e.url)
+        .header(header::USER_AGENT, &e.user_agent)
+        .header(header::RANGE, format!("bytes={start}-{end}"))
+        .send()
+        .await
+        .map_err(|err| format!("network error: {}", err.without_url()))?;
+    if r.status() == reqwest::StatusCode::FORBIDDEN || r.status() == reqwest::StatusCode::GONE {
+        return Err("expired".into());
+    }
+    if !r.status().is_success() {
+        return Err(format!("youtube refused ({})", r.status().as_u16()));
+    }
+    r.bytes().await.map(|b| b.to_vec()).map_err(|_| "read error".into())
+}
 
 fn http() -> &'static reqwest::Client {
     static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
@@ -46,7 +71,7 @@ fn http() -> &'static reqwest::Client {
 }
 
 /// A YouTube video id is 11 characters of letters, digits, '-' and '_'.
-fn valid_id(id: &str) -> bool {
+pub fn valid_id(id: &str) -> bool {
     id.len() == 11 && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }
 
@@ -127,14 +152,16 @@ pub fn protocol<R: tauri::Runtime>(
 ) {
     let app = ctx.app_handle().clone();
     tauri::async_runtime::spawn(async move {
-        let entry = {
-            let id = id_of(&request);
-            let state = app.state::<Streams>();
-            let map = state.0.lock().ok();
-            map.and_then(|m| m.get(&id).cloned())
-        };
+        let id = id_of(&request);
+        // A song saved on this PC plays from the file, with no network at all.
+        if let Some((path, mime)) = crate::offline::local_file(&app, &id) {
+            log(&id, &format!("from saved file, {:?}", request.headers().get(header::RANGE)));
+            responder.respond(serve_file(&path, &mime, &request));
+            return;
+        }
+        let entry = app.state::<Streams>().get(&id);
         let response = match entry {
-            Some(e) => serve(&id_of(&request), &e, &request).await,
+            Some(e) => serve(&id, &e, &request).await,
             None => plain(StatusCode::NOT_FOUND, "not registered"),
         };
         responder.respond(response);
@@ -173,34 +200,20 @@ async fn serve(id: &str, e: &Entry, request: &Request<Vec<u8>>) -> Response<Vec<
     let last = e.length - 1;
     let end = wanted_end.unwrap_or(last).min(start + CHUNK - 1).min(last);
 
-    let upstream = http()
-        .get(&e.url)
-        .header(header::USER_AGENT, &e.user_agent)
-        .header(header::RANGE, format!("bytes={start}-{end}"))
-        .send()
-        .await;
-    let upstream = match upstream {
-        Ok(r) => r,
-        Err(err) => {
-            log(id, &format!("bytes {start}-{end}: network error {}", err.without_url()));
-            return plain(StatusCode::BAD_GATEWAY, "network error");
+    let bytes = match fetch_range(e, start, end).await {
+        Ok(b) if !b.is_empty() => b,
+        Ok(_) => return plain(StatusCode::BAD_GATEWAY, "empty answer"),
+        Err(msg) => {
+            log(id, &format!("bytes {start}-{end}: {msg}"));
+            // YouTube refused the link: it expired (after about 6 hours) or this
+            // client is blocked partway. 410 tells the front end to get a link
+            // from the next client and carry on from the same second.
+            return if msg == "expired" {
+                plain(StatusCode::GONE, "link expired")
+            } else {
+                plain(StatusCode::BAD_GATEWAY, "youtube refused")
+            };
         }
-    };
-    log(id, &format!("bytes {start}-{end} -> {}", upstream.status()));
-    if upstream.status() == reqwest::StatusCode::FORBIDDEN
-        || upstream.status() == reqwest::StatusCode::GONE
-    {
-        // YouTube refused the link: it expired (after about 6 hours) or this
-        // client is blocked partway. 410 tells the front end to get a link
-        // from the next client and carry on from the same second.
-        return plain(StatusCode::GONE, "link expired");
-    }
-    if !upstream.status().is_success() {
-        return plain(StatusCode::BAD_GATEWAY, "youtube refused");
-    }
-    let bytes = match upstream.bytes().await {
-        Ok(b) => b.to_vec(),
-        Err(_) => return plain(StatusCode::BAD_GATEWAY, "read error"),
     };
     let end = start + bytes.len() as u64 - 1;
     Response::builder()
@@ -212,6 +225,37 @@ async fn serve(id: &str, e: &Entry, request: &Request<Vec<u8>>) -> Response<Vec<
         .header(header::CACHE_CONTROL, "no-store")
         // The page (tauri.localhost) and stream.localhost are different origins;
         // this lets the Web Audio visualiser read the samples.
+        .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
+        .header(header::ACCESS_CONTROL_EXPOSE_HEADERS, "Content-Range, Content-Length")
+        .body(bytes)
+        .unwrap()
+}
+
+fn serve_file(path: &std::path::Path, mime: &str, request: &Request<Vec<u8>>) -> Response<Vec<u8>> {
+    let Ok(length) = std::fs::metadata(path).map(|m| m.len()) else {
+        return plain(StatusCode::NOT_FOUND, "missing file");
+    };
+    let range = request.headers().get(header::RANGE).and_then(|v| v.to_str().ok());
+    let (start, wanted_end) = parse_range(range);
+    if length == 0 || start >= length {
+        return Response::builder()
+            .status(StatusCode::RANGE_NOT_SATISFIABLE)
+            .header(header::CONTENT_RANGE, format!("bytes */{length}"))
+            .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
+            .body(Vec::new())
+            .unwrap();
+    }
+    let end = wanted_end.unwrap_or(length - 1).min(length - 1);
+    let Ok(bytes) = crate::offline::read_range(path, start, end, CHUNK) else {
+        return plain(StatusCode::INTERNAL_SERVER_ERROR, "read error");
+    };
+    let end = start + bytes.len() as u64 - 1;
+    Response::builder()
+        .status(StatusCode::PARTIAL_CONTENT)
+        .header(header::CONTENT_TYPE, mime)
+        .header(header::ACCEPT_RANGES, "bytes")
+        .header(header::CONTENT_RANGE, format!("bytes {start}-{end}/{length}"))
+        .header(header::CONTENT_LENGTH, bytes.len().to_string())
         .header(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")
         .header(header::ACCESS_CONTROL_EXPOSE_HEADERS, "Content-Range, Content-Length")
         .body(bytes)
@@ -237,6 +281,20 @@ mod tests {
         assert_eq!(parse_range(Some("bytes=100-199")), (100, Some(199)));
         assert_eq!(parse_range(None), (0, None));
         assert_eq!(parse_range(Some("items=1-2")), (0, None));
+    }
+
+    #[test]
+    fn serves_saved_file_ranges() {
+        let p = std::env::temp_dir().join("kairos-serve-test.audio");
+        std::fs::write(&p, vec![7u8; 5000]).unwrap();
+        let req = Request::builder().uri("stream://localhost/abcdefghijk").header(header::RANGE, "bytes=100-").body(Vec::new()).unwrap();
+        let r = serve_file(&p, "audio/webm", &req);
+        assert_eq!(r.status(), StatusCode::PARTIAL_CONTENT);
+        assert_eq!(r.headers()[header::CONTENT_RANGE], "bytes 100-4999/5000");
+        assert_eq!(r.body().len(), 4900);
+        let req = Request::builder().uri("stream://localhost/abcdefghijk").header(header::RANGE, "bytes=9000-").body(Vec::new()).unwrap();
+        assert_eq!(serve_file(&p, "audio/webm", &req).status(), StatusCode::RANGE_NOT_SATISFIABLE);
+        let _ = std::fs::remove_file(p);
     }
 
     #[test]

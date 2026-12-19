@@ -313,10 +313,11 @@ export async function plainLyrics(yt: Innertube, id: string): Promise<string | n
 }
 
 /**
- * Finds the best audio-only stream for a song from one app client.
- * Prefers Opus (itag 251, ~160 kbps), then AAC (itag 140, ~128 kbps).
+ * Finds an audio-only stream for a song from one app client.
+ * high: Opus (itag 251, ~160 kbps), then AAC (itag 140, ~128 kbps).
+ * normal: AAC 128 kbps first. low: the smallest stream (~50 kbps), to save data.
  */
-export async function resolveAudio(yt: Innertube, id: string, client: AudioClient): Promise<AudioSource> {
+export async function resolveAudio(yt: Innertube, id: string, client: AudioClient, quality: "high" | "normal" | "low" = "high"): Promise<AudioSource> {
   const info: Node = await yt.getBasicInfo(id, { client });
   const status = info.playability_status;
   if (status?.status !== "OK") {
@@ -326,7 +327,11 @@ export async function resolveAudio(yt: Innertube, id: string, client: AudioClien
     (f: Node) => f.has_audio && !f.has_video && f.url && f.content_length,
   );
   if (!formats.length) throw new Error(`No audio link from the ${client} client.`);
-  const rank = (f: Node) => (f.itag === 251 ? 3 : f.itag === 140 ? 2 : 1) * 1e7 + (f.bitrate ?? 0);
+  const prefer = quality === "normal" ? [140, 251] : [251, 140];
+  const rank = (f: Node) =>
+    quality === "low"
+      ? -(f.bitrate ?? 1e9)
+      : (prefer.indexOf(f.itag) >= 0 ? 3 - prefer.indexOf(f.itag) : 1) * 1e7 + (f.bitrate ?? 0);
   const best = formats.sort((a, b) => rank(b) - rank(a))[0];
   return {
     url: best.url,

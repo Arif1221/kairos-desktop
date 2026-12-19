@@ -572,3 +572,9 @@ input[type="range"]::-webkit-slider-runnable-track { background: linear-gradient
 @keyframes k-in { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .k-line, .kw { animation: none; transition: none; transform: none; } }
 .nowplaying.focus .lyr-bar { justify-content: center; }
+/* Downloads */
+.dl-mark { display: inline-grid; place-items: center; width: 16px; height: 16px; margin-right: 6px; vertical-align: -2px; border-radius: 50%; background: rgb(var(--accent-fill)); color: #141414; }
+.dl-mark.busy { background: conic-gradient(rgb(var(--accent-fill)) calc(var(--p) * 360deg), rgb(var(--text) / 0.12) 0); }
+.setting-note { margin: 8px 0 0; font-size: 13px; color: rgb(var(--muted)); }
+.setting-note .link { font: inherit; text-decoration: underline; color: rgb(var(--text)); }
+.btn:disabled { opacity: 0.6; cursor: default; }

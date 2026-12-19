@@ -14,7 +14,8 @@ export type Route =
   | { name: "settings" }
   | { name: "library" }
   | { name: "auto"; id: "most-played" | "on-repeat" | "forgotten" | "recent-likes" }
-  | { name: "stats" };
+  | { name: "stats" }
+  | { name: "downloads" };
 
 type Nav = {
   stack: Route[];

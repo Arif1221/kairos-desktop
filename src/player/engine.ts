@@ -18,19 +18,23 @@ import { inTauri } from "../lib/http";
 import { useLibrary } from "../library/store";
 import { toast } from "../ui/toast";
 import { create } from "zustand";
+import { useSettings } from "../theme/settings";
+import { isSaved, keepForOffline } from "../library/offline";
 
 const audio = new Audio();
 audio.preload = "auto";
 audio.crossOrigin = "anonymous"; // lets Web Audio read samples from stream.localhost
 
 const LINK_TTL = 5 * 3600 * 1000; // reuse a link for 5 h (YouTube's last ~6 h)
-const links = new Map<string, { src: AudioSource; at: number }>(); // key: client:id
+const links = new Map<string, { src: AudioSource; at: number; quality: string }>(); // key: client:id
 let loadedId: string | null = null;
 let loadedClient = 0; // index into AUDIO_CLIENTS of the link now playing
 let loadToken = 0;
 let failures = 0;
 let countedSeq = -1;
 let switches = 0; // client changes for the current song
+let playingLocal = false; // playing a file saved on this PC
+const skipLocal = new Set<string>(); // saved files that failed to play this session
 
 const store = usePlayer;
 
@@ -38,22 +42,28 @@ const PREF_KEY = "kairos.audioClient";
 let preferred = Math.max(0, AUDIO_CLIENTS.indexOf(localStorage.getItem(PREF_KEY) as never));
 
 async function link(id: string, client: number): Promise<AudioSource> {
+  const quality = useSettings.getState().quality;
   const key = `${AUDIO_CLIENTS[client]}:${id}`;
   const hit = links.get(key);
-  if (hit && Date.now() - hit.at < LINK_TTL) return hit.src;
-  const src = await resolveAudio(await yt(), id, AUDIO_CLIENTS[client]);
-  links.set(key, { src, at: Date.now() });
+  if (hit && Date.now() - hit.at < LINK_TTL && hit.quality === quality) return hit.src;
+  const src = await resolveAudio(await yt(), id, AUDIO_CLIENTS[client], quality);
+  links.set(key, { src, at: Date.now(), quality });
   return src;
 }
 
+/** Gets a working link for a song into Rust, for a download. Returns false if none works. */
+export async function ensureRegistered(track: Track): Promise<void> {
+  await registerWorking(track, preferred, null);
+}
+
 /** Tries each client, starting at `first`, until YouTube serves the song. */
-async function registerWorking(track: Track, first: number, token: number): Promise<number | null> {
+async function registerWorking(track: Track, first: number, token: number | null): Promise<number | null> {
   const errors: string[] = [];
   for (let k = 0; k < AUDIO_CLIENTS.length; k++) {
     const client = (first + k) % AUDIO_CLIENTS.length;
     try {
       const src = await link(track.id, client);
-      if (token !== loadToken) return null;
+      if (token !== null && token !== loadToken) return null;
       await invoke("stream_register", {
         id: track.id,
         url: src.url,
@@ -76,6 +86,18 @@ async function load(track: Track, startAt = 0, autoplay = true, firstClient = pr
   store.getState().patch({ buffering: true, error: null, duration: track.duration ?? 0 });
   try {
     if (!inTauri) throw new Error("Playback needs the Kairos app (run it with `npm run tauri dev`).");
+    if (isSaved(track.id) && !skipLocal.has(track.id)) {
+      // Saved on this PC: Rust plays the file, no link needed.
+      loadedId = track.id;
+      playingLocal = true;
+      audio.src = `${convertFileSrc(track.id, "stream")}?local=1`;
+      audio.playbackRate = useSpeed.getState().rate;
+      if (startAt > 0) audio.currentTime = startAt;
+      if (autoplay) await audio.play();
+      failures = 0;
+      return;
+    }
+    playingLocal = false;
     const client = await registerWorking(track, firstClient, token);
     if (client === null || token !== loadToken) return; // the user already picked another song
     loadedId = track.id;
@@ -244,6 +266,7 @@ audio.addEventListener("playing", () => {
     countedSeq = s.seq;
     const cur = s.current();
     if (cur) useLibrary.getState().pushHistory(cur);
+    if (cur && !playingLocal) keepForOffline(cur);
     prefetchNext();
   }
 });
@@ -259,6 +282,15 @@ audio.addEventListener("ended", () => {
 audio.addEventListener("error", () => {
   const cur = store.getState().current();
   if (!cur || !loadedId) return;
+  if (playingLocal) {
+    // The saved file didn't play: use the online stream for now. The file
+    // stays; the list is checked against the disk on the next start.
+    console.warn("[kairos] saved file failed", audio.error?.code, audio.error?.message);
+    playingLocal = false;
+    skipLocal.add(cur.id);
+    void load(cur, audio.currentTime || 0, true, preferred);
+    return;
+  }
   console.warn("[kairos] playback error", audio.error?.code, audio.error?.message, "client", AUDIO_CLIENTS[loadedClient]);
   // YouTube refused the link partway (Rust answers 410). Move to the next
   // client and continue from the same second, once per client.

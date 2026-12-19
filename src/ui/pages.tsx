@@ -1,6 +1,7 @@
 // The screens that appear in the main area.
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { clearCache, download, removeSaved, sizeText, useOffline } from "../library/offline";
 import { LANGUAGES, useLyricsPrefs } from "../lib/lyricsPrefs";
 import { yt } from "../yt/client";
 import * as music from "../yt/music";
@@ -15,7 +16,7 @@ import { useSettings, type Theme } from "../theme/settings";
 import { useNav } from "./nav";
 import { toast } from "./toast";
 import { Art, Artists, CardTile, Carousel, ErrorBox, QuickPicks, Spinner, TrackList, useMenu } from "./common";
-import { IEdit, IPlus, IHeart, IHeartFill, IMore, IPlay, IRadio, IShuffle, ITrash } from "./icons";
+import { IDownload, IEdit, IPlus, IHeart, IHeartFill, IMore, IPlay, IRadio, IShuffle, ITrash } from "./icons";
 
 /** Long album and artist texts start folded to four lines. */
 function Description({ text }: { text: string }) {
@@ -222,6 +223,69 @@ function Hero({ thumb, kind, title, meta, children, round }: { thumb?: string; k
   );
 }
 
+/** Downloads every song of a list, or shows how far it got. */
+function DownloadButton({ tracks }: { tracks: Track[] }) {
+  const saved = useOffline((s) => s.saved);
+  const queue = useOffline((s) => s.queue);
+  if (!tracks.length) return null;
+  const done = tracks.filter((t) => saved[t.id]?.kind === "download").length;
+  const busy = tracks.some((t) => queue.includes(t.id));
+  const all = done === tracks.length;
+  const label = busy ? `Downloading ${done}/${tracks.length}` : all ? "Downloaded" : "Download";
+  return (
+    <button
+      className={`btn ${all ? "on" : ""}`}
+      disabled={busy}
+      title={all ? "Remove these downloads" : "Keep these songs on this PC"}
+      onClick={() => {
+        if (!all) return download(tracks);
+        if (window.confirm(`Remove ${tracks.length} downloaded songs from this PC?`)) {
+          void removeSaved(tracks.map((t) => t.id)).then(() => toast("Downloads removed"));
+        }
+      }}
+    >
+      <IDownload size={16} /> {label}
+    </button>
+  );
+}
+
+export function Downloads() {
+  const saved = useOffline((s) => s.saved);
+  const [showCache, setShowCache] = useState(false);
+  const all = Object.values(saved).sort((a, b) => b.at - a.at);
+  const downloads = all.filter((x) => x.kind === "download");
+  const cached = all.filter((x) => x.kind === "cache");
+  const list = (showCache ? cached : downloads).map((x) => x.track);
+  const size = (xs: typeof all) => sizeText(xs.reduce((n, x) => n + x.size, 0));
+  return (
+    <div className="page">
+      <Hero
+        thumb={downloads[0]?.track.thumb}
+        kind="On this PC"
+        title="Downloads"
+        meta={<span>{downloads.length === 1 ? "1 song" : `${downloads.length} songs`} · {size(downloads)}{cached.length ? ` · ${cached.length} more in the cache (${size(cached)})` : ""}</span>}
+      >
+        <PlayButtons tracks={list} />
+        {cached.length > 0 && (
+          <button className={`btn ${showCache ? "on" : ""}`} onClick={() => setShowCache(!showCache)}>
+            {showCache ? "Show downloads" : "Show cached songs"}
+          </button>
+        )}
+      </Hero>
+      {list.length ? (
+        <TrackList
+          tracks={list}
+          extraMenu={(t) => ["sep", { label: "Remove from this PC", danger: true, onClick: () => void removeSaved([t.id]) }]}
+        />
+      ) : (
+        <p className="center-msg">
+          {showCache ? "Songs you play are kept here for offline listening." : "Songs you download play without the internet. Right-click a song, or use Download on an album or playlist."}
+        </p>
+      )}
+    </div>
+  );
+}
+
 /** Saves an album, online playlist or artist to your Library (the heart on its page). */
 function SaveButton({ item }: { item: Omit<SavedItem, "at"> }) {
   const saved = useLibrary((s) => s.saved.some((x) => x.kind === item.kind && x.id === item.id));
@@ -271,6 +335,7 @@ export function Collection({ kind, id }: { kind: "album" | "playlist"; id: strin
         }
       >
         <PlayButtons tracks={c.tracks} />
+        <DownloadButton tracks={c.tracks} />
         <SaveButton item={{ kind, id, title: c.title, subtitle: c.artists.map((a) => a.name).join(", ") || c.subtitle, thumb: c.thumb }} />
         <button
           className="icon-btn"
@@ -353,6 +418,7 @@ export function Liked() {
     <div className="page">
       <Hero kind="Your library" title="Liked songs" meta={<span>{liked.length} songs · {totalTime(liked.map((t) => t.duration))}</span>}>
         <PlayButtons tracks={liked} />
+        <DownloadButton tracks={liked} />
       </Hero>
       {liked.length ? <TrackList tracks={liked} /> : <p className="center-msg">Songs you like (♥) show up here.</p>}
     </div>
@@ -393,6 +459,7 @@ export function LocalPlaylist({ id }: { id: string }) {
         meta={<span>{pl.tracks.length} songs · {totalTime(pl.tracks.map((t) => t.duration))}</span>}
       >
         <PlayButtons tracks={pl.tracks} />
+        <DownloadButton tracks={pl.tracks} />
         <button
           className="icon-btn"
           title="Rename"
@@ -487,6 +554,7 @@ export function LocalPlaylist({ id }: { id: string }) {
 /** Your Library: liked songs, auto playlists, what you saved and your own playlists. */
 export function Library() {
   const { liked, history, saved, playlists, plays, known } = useLibrary();
+  const downloadCount = useOffline((s) => Object.values(s.saved).filter((x) => x.kind === "download").length);
   const go = useNav((s) => s.go);
   const tile = (title: string, sub: string, onClick: () => void, thumb?: string) => (
     <button className="lib-tile" onClick={onClick} key={title + sub}>
@@ -510,6 +578,7 @@ export function Library() {
       <div className="lib-grid">
         {tile("Liked songs", `${liked.length} songs`, () => go({ name: "liked" }), liked[0]?.thumb)}
         {tile("Recently played", `${history.length} songs`, () => go({ name: "history" }), history[0]?.thumb)}
+        {tile("Downloads", `${downloadCount} songs on this PC`, () => go({ name: "downloads" }))}
         {AUTO_LISTS.map((a) => {
           const list = autoPlaylist(a.id, plays, known, liked);
           return tile(a.title, list.length ? `${list.length} songs` : "Fills up as you listen", () => go({ name: "auto", id: a.id }), list[0]?.thumb);
@@ -619,6 +688,7 @@ export function Stats() {
 export function Settings() {
   const s = useSettings();
   const ly = useLyricsPrefs();
+  const cacheBytes = useOffline((x) => Object.values(x.saved).filter((v) => v.kind === "cache").reduce((n, v) => n + v.size, 0));
   const themes: [Theme, string][] = [
     ["dark", "Dark"],
     ["light", "Light"],
@@ -663,6 +733,31 @@ export function Settings() {
             </button>
           ))}
         </div>
+      </section>
+      <section className="setting">
+        <h2>Audio quality</h2>
+        <div className="tabs">
+          {(["high", "normal", "low"] as const).map((q) => (
+            <button key={q} className={`chip ${s.quality === q ? "on" : ""}`} onClick={() => s.set({ quality: q })}>
+              {q === "high" ? "High (160 kbps)" : q === "normal" ? "Normal (128 kbps)" : "Data saver (~50 kbps)"}
+            </button>
+          ))}
+        </div>
+        <p className="setting-note">Applies from the next song. Downloads use this quality too.</p>
+      </section>
+      <section className="setting">
+        <h2>Keep songs you play</h2>
+        <div className="tabs">
+          {[0, 512, 1024, 2048, 5120].map((mb) => (
+            <button key={mb} className={`chip ${s.cacheMb === mb ? "on" : ""}`} onClick={() => s.set({ cacheMb: mb })}>
+              {mb === 0 ? "Off" : mb < 1024 ? `${mb} MB` : `${mb / 1024} GB`}
+            </button>
+          ))}
+        </div>
+        <p className="setting-note">
+          Songs you play are saved on this PC up to this size, so they start instantly and play offline. Now using {sizeText(cacheBytes)}.{" "}
+          <button className="link" onClick={() => void clearCache().then(() => toast("Cache cleared"))}>Clear it</button>
+        </p>
       </section>
       <section className="setting">
         <h2>Word-by-word lyrics</h2>

@@ -1,4 +1,5 @@
 mod backup;
+mod offline;
 mod stream;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -13,7 +14,11 @@ pub fn run() {
             stream::stream_register,
             stream::stream_forget,
             backup::backup_write,
-            backup::backup_read
+            backup::backup_read,
+            offline::offline_save,
+            offline::offline_list,
+            offline::offline_remove,
+            offline::offline_clear_cache
         ])
         // The <audio> element plays from stream://<videoId>; Rust fetches the bytes.
         .register_asynchronous_uri_scheme_protocol("stream", stream::protocol)
