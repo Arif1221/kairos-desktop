@@ -4,6 +4,8 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type { Track } from "../yt/types";
+import { shuffleTracks } from "./shuffle";
+import { useSettings } from "../theme/settings";
 
 export type Repeat = "off" | "all" | "one";
 
@@ -42,15 +44,8 @@ type Player = {
   patch: (p: Partial<Player>) => void;
 };
 
-function shuffled<T>(list: T[]): T[] {
-  // Fisher–Yates: every order is equally likely.
-  const a = [...list];
-  for (let i = a.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [a[i], a[j]] = [a[j], a[i]];
-  }
-  return a;
-}
+// Smart shuffle (Settings) spreads artists and albums out; plain shuffle is fully random.
+const shuffled = (list: Track[]) => shuffleTracks(list, useSettings.getState().smartShuffle);
 
 export const usePlayer = create<Player>()(
   persist(

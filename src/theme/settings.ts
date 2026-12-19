@@ -11,6 +11,8 @@ type Settings = {
   lyricsSize: "s" | "m" | "l";
   quality: Quality; // which audio stream to pick
   cacheMb: number; // keep songs you play, up to this size (0 = off)
+  smartShuffle: boolean; // spread artists and albums out when shuffling
+  gapless: boolean; // get the next song ready before this one ends
   set: (patch: Partial<Omit<Settings, "set">>) => void;
 };
 
@@ -23,6 +25,8 @@ export const useSettings = create<Settings>()(
       lyricsSize: "m",
       quality: "high",
       cacheMb: 1024,
+      smartShuffle: true,
+      gapless: true,
       set: (patch) => set(patch),
     }),
     { name: "kairos.settings.v2" },

@@ -850,6 +850,17 @@ export function Settings() {
       </section>
       <Equalizer />
       <section className="setting">
+        <h2>Playback</h2>
+        <label className="switch">
+          <input type="checkbox" checked={s.smartShuffle} onChange={(e) => s.set({ smartShuffle: e.target.checked })} />
+          <span>Smart shuffle: spread out songs by the same artist and album</span>
+        </label>
+        <label className="switch">
+          <input type="checkbox" checked={s.gapless} onChange={(e) => s.set({ gapless: e.target.checked })} />
+          <span>Gapless: get the next song ready so it starts the moment this one ends</span>
+        </label>
+      </section>
+      <section className="setting">
         <h2>Audio quality</h2>
         <div className="tabs">
           {(["high", "normal", "low"] as const).map((q) => (

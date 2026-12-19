@@ -1,4 +1,4 @@
-// The audio engine: one <audio> element, driven by the player store.
+// The audio engine: two <audio> elements taking turns, driven by the player store.
 //
 // Flow for each song:
 //   1. resolveAudio() asks YouTube for an audio link, as one of AUDIO_CLIENTS.
@@ -22,9 +22,23 @@ import { useSettings } from "../theme/settings";
 import { isSaved, keepForOffline } from "../library/offline";
 import { isLocalId, localUrl } from "../library/localFiles";
 
-export const audio = new Audio();
-audio.preload = "auto";
-audio.crossOrigin = "anonymous"; // lets Web Audio read samples from stream.localhost
+// Two elements take turns: while one plays, the other loads the next song,
+// so it can start the moment this one ends (gapless). `audio` is the one playing.
+function makeAudio() {
+  const a = new Audio();
+  a.preload = "auto";
+  a.crossOrigin = "anonymous"; // lets Web Audio read samples from stream.localhost
+  return a;
+}
+export const players = [makeAudio(), makeAudio()] as const;
+let audio: HTMLAudioElement = players[0];
+
+/** Listens on both elements, but only acts for the one that is playing. */
+function on<K extends keyof HTMLMediaElementEventMap>(type: K, fn: (e: HTMLMediaElementEventMap[K]) => void) {
+  for (const el of players) el.addEventListener(type, (e) => {
+    if (el === audio) fn(e);
+  });
+}
 
 const LINK_TTL = 5 * 3600 * 1000; // reuse a link for 5 h (YouTube's last ~6 h)
 const links = new Map<string, { src: AudioSource; at: number; quality: string }>(); // key: client:id
@@ -83,11 +97,97 @@ async function registerWorking(track: Track, first: number, token: number | null
   throw new Error(errors[0]?.split(": ").slice(1).join(": ") || "No audio link worked.");
 }
 
+// ---- gapless: the next song waits ready in the other element -----------------
+
+type Prepared = { id: string; el: HTMLAudioElement; client: number; kind: "file" | "saved" | "stream" };
+let prepared: Prepared | null = null;
+let preparing = false;
+
+/** The song that plays after this one ends on its own, if any. */
+function upcoming(): Track | undefined {
+  const s = store.getState();
+  if (s.repeat === "one") return undefined; // same song again: a seek, not a new load
+  return s.queue[s.index + 1] ?? (s.repeat === "all" ? s.queue[0] : undefined);
+}
+
+async function prepareNext() {
+  if (preparing || !inTauri || !useSettings.getState().gapless) return;
+  const nxt = upcoming();
+  const cur = store.getState().current();
+  if (!nxt || !cur || nxt.id === cur.id || prepared?.id === nxt.id) return;
+  preparing = true;
+  try {
+    const el = players[0] === audio ? players[1] : players[0];
+    let src: string;
+    let kind: Prepared["kind"];
+    let client = loadedClient;
+    if (isLocalId(nxt.id)) {
+      src = localUrl("local", nxt.id);
+      kind = "file";
+    } else if (isSaved(nxt.id) && !skipLocal.has(nxt.id)) {
+      src = `${convertFileSrc(nxt.id, "stream")}?local=1`;
+      kind = "saved";
+    } else {
+      const c = await registerWorking(nxt, preferred, null);
+      if (c === null) return;
+      client = c;
+      src = `${convertFileSrc(nxt.id, "stream")}?c=${client}&next=1`;
+      kind = "stream";
+    }
+    if (upcoming()?.id !== nxt.id || el === audio) return; // the queue moved on meanwhile
+    el.src = src;
+    el.playbackRate = useSpeed.getState().rate;
+    el.load(); // starts buffering the first bytes
+    prepared = { id: nxt.id, el, client, kind };
+  } catch {
+    // Not ready in time just means a normal load, with its short pause.
+  } finally {
+    preparing = false;
+  }
+}
+
+function dropPrepared() {
+  if (!prepared) return;
+  prepared.el.removeAttribute("src");
+  prepared.el.load(); // stops its download
+  prepared = null;
+}
+
+/** Starts the prepared element if it holds this song; true when it did. */
+async function swapToPrepared(track: Track, startAt: number, autoplay: boolean, token: number): Promise<boolean> {
+  const p = prepared;
+  if (!p || p.id !== track.id || p.el.error || startAt > 0) return false;
+  prepared = null;
+  const old = audio;
+  audio = p.el;
+  old.pause();
+  old.removeAttribute("src");
+  old.load();
+  loadedId = track.id;
+  loadedClient = p.client;
+  playingFile = p.kind === "file";
+  playingLocal = p.kind !== "stream";
+  applyVolume();
+  if (autoplay) {
+    try {
+      await audio.play();
+    } catch {
+      if (token !== loadToken) return true;
+      return false; // fall back to a normal load
+    }
+  }
+  failures = 0;
+  store.getState().patch({ buffering: false, ...(isFinite(audio.duration) ? { duration: audio.duration } : {}) });
+  return true;
+}
+
 async function load(track: Track, startAt = 0, autoplay = true, firstClient = preferred) {
   const token = ++loadToken;
   store.getState().patch({ buffering: true, error: null, duration: track.duration ?? 0 });
   try {
     if (!inTauri) throw new Error("Playback needs the Kairos app (run it with `npm run tauri dev`).");
+    if (await swapToPrepared(track, startAt, autoplay, token)) return;
+    dropPrepared();
     if (isLocalId(track.id)) {
       // A music file from the user's own folders.
       loadedId = track.id;
@@ -187,7 +287,7 @@ export function setSleep(choice: number | "end" | null) {
 }
 
 export function setSpeed(rate: number) {
-  audio.playbackRate = rate;
+  for (const el of players) el.playbackRate = rate;
   useSpeed.setState({ rate });
 }
 
@@ -204,7 +304,7 @@ function checkSleep() {
   } else if (left < FADE_MS) applyVolume(left / FADE_MS);
 }
 
-/** The element itself, for the visualiser (Web Audio). */
+/** The element playing now, for the visualiser (Web Audio). */
 export const audioElement = () => audio;
 
 // ---- reacting to the store -------------------------------------------------
@@ -212,7 +312,8 @@ export const audioElement = () => audio;
 function applyVolume(fade = 1) {
   const { volume, muted } = store.getState();
   // Ears hear loudness on a curve, so squaring makes the slider feel even.
-  audio.volume = muted ? 0 : volume * volume * Math.max(0, Math.min(1, fade));
+  const v = muted ? 0 : volume * volume * Math.max(0, Math.min(1, fade));
+  for (const el of players) el.volume = v;
 }
 
 let radioBusy = false;
@@ -254,8 +355,10 @@ store.subscribe((s, prev) => {
 // ---- audio element events --------------------------------------------------
 
 let lastPos = 0;
-audio.addEventListener("timeupdate", () => {
+on("timeupdate", () => {
   const t = audio.currentTime;
+  // 20 s before the end, get the next song ready in the other element.
+  if (audio.duration - t < 20 && audio.duration > 25 && prepared?.id !== upcoming()?.id) void prepareNext();
   if (Math.abs(t - lastPos) < 0.2) return; // ~5 updates a second is plenty for the UI
   lastPos = t;
   store.getState().patch({ position: t });
@@ -268,13 +371,13 @@ audio.addEventListener("timeupdate", () => {
     }
   }
 });
-audio.addEventListener("durationchange", () => {
+on("durationchange", () => {
   if (isFinite(audio.duration)) store.getState().patch({ duration: audio.duration });
 });
-audio.addEventListener("play", () => store.getState().patch({ playing: true }));
-audio.addEventListener("pause", () => store.getState().patch({ playing: false }));
-audio.addEventListener("waiting", () => store.getState().patch({ buffering: true }));
-audio.addEventListener("playing", () => {
+on("play", () => store.getState().patch({ playing: true }));
+on("pause", () => store.getState().patch({ playing: false }));
+on("waiting", () => store.getState().patch({ buffering: true }));
+on("playing", () => {
   const s = store.getState();
   s.patch({ buffering: false, playing: true });
   // Count a song in history once per start, and warm up the next link.
@@ -286,7 +389,7 @@ audio.addEventListener("playing", () => {
     prefetchNext();
   }
 });
-audio.addEventListener("ended", () => {
+on("ended", () => {
   if (useSleep.getState().endOfSong) {
     useSleep.setState({ endOfSong: false });
     store.getState().patch({ playing: false });
@@ -295,7 +398,7 @@ audio.addEventListener("ended", () => {
   }
   if (!store.getState().next(true)) store.getState().patch({ playing: false, position: 0 });
 });
-audio.addEventListener("error", () => {
+on("error", () => {
   const cur = store.getState().current();
   if (!cur || !loadedId) return;
   if (playingFile) {

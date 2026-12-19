@@ -6,7 +6,7 @@
 
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import { audio } from "./engine";
+import { players } from "./engine";
 
 export const BANDS = [31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
 
@@ -45,7 +45,10 @@ let graph: Graph | null = null;
 
 function build(): Graph {
   const ctx = new AudioContext();
-  const src = ctx.createMediaElementSource(audio);
+  // Both elements (see engine.ts: they take turns for gapless) feed the same chain.
+  const input = ctx.createGain();
+  for (const el of players) ctx.createMediaElementSource(el).connect(input);
+  const src = input;
   const filters = BANDS.map((f, i) => {
     const b = ctx.createBiquadFilter();
     b.type = i === 0 ? "lowshelf" : i === BANDS.length - 1 ? "highshelf" : "peaking";
@@ -93,7 +96,8 @@ function apply() {
 
 useSound.subscribe(apply);
 // An AudioContext may start suspended until the user presses play.
-audio.addEventListener("play", () => {
-  if (useSound.getState().on) apply();
-  else if (graph?.ctx.state === "suspended") void graph.ctx.resume();
-});
+for (const el of players)
+  el.addEventListener("play", () => {
+    if (useSound.getState().on) apply();
+    else if (graph?.ctx.state === "suspended") void graph.ctx.resume();
+  });
