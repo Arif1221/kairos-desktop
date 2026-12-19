@@ -69,6 +69,9 @@ npm run tauri dev      # opens the app with live reload
 npm run tauri build    # makes the installer in src-tauri/target/release/bundle/nsis/
 ```
 
+If the first run says ``linker `link.exe` not found``, the C++ Build Tools
+(step 3) are missing; install them, then open a new terminal.
+
 No PC setup? The **Windows build** workflow (Actions tab → Run workflow) builds
 the installer on GitHub and attaches it to the run.
 
