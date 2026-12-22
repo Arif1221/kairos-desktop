@@ -253,8 +253,6 @@ export function SceneArt({ scene }: { scene: SeekScene }) {
           {STARS.map((st, i) => (
             <i key={i} className="star" style={{ left: `${st.x}%`, top: `${st.y}%`, animationDelay: `${st.d}s` }} />
           ))}
-          <i className="cloud left" />
-          <i className="cloud right" />
         </>
       );
     case "waves":
@@ -793,7 +791,10 @@ function QueueView() {
   const { playAt, removeAt } = usePlayer.getState();
   const showMenu = useMenu((s) => s.show);
   const curRef = useRef<HTMLDivElement>(null);
-  useEffect(() => curRef.current?.scrollIntoView({ block: "start" }), []);
+  // Braces matter: newer Chromium returns a Promise here, and React would call it as the cleanup.
+  useEffect(() => {
+    curRef.current?.scrollIntoView({ block: "start" });
+  }, []);
   return (
     <div className="queue">
       {queue.map((t, i) => (
@@ -1024,16 +1025,6 @@ export function NowPlaying() {
               <button className="pill" onClick={() => setFocus(!focus)}>
                 {lyricsFocus ? "Show cover" : "Focus lyrics"}
               </button>
-              {lyricsFocus && (
-                <div className="mini-np">
-                  <Art src={track.thumb} className="mini-art" />
-                  <div className="t-text">
-                    <div className="t-title">{track.title}</div>
-                    <div className="t-artists">{track.artists.map((a) => a.name).join(", ")}</div>
-                  </div>
-                  <Transport />
-                </div>
-              )}
             </div>
           )}
         </section>

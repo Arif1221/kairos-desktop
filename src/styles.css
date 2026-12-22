@@ -411,9 +411,15 @@ input[type="range"]::-webkit-slider-runnable-track { background: linear-gradient
 
 /* Now Playing: cover and controls on the left, lyrics or the queue on the right */
 .nowplaying {
-  grid-column: 1 / -1; grid-row: 2; z-index: 15; position: relative; overflow: hidden; min-height: 0;
+  /* clip, not hidden: a hidden box can still be scrolled, and following the lyrics pushed the header under the title bar. */
+  grid-column: 1 / -1; grid-row: 2; z-index: 15; position: relative; overflow: clip; min-height: 0;
   display: flex; flex-direction: column; padding: 8px 40px 20px; background: rgb(var(--bg));
   animation: rise 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+/* Now Playing has its own controls. The bar stays for focused lyrics (controls hidden) and small windows (controls scroll away). */
+@media (min-width: 1101px) {
+  .nowplaying:not(.focus) { grid-row: 2 / -1; }
+  .app:has(.nowplaying:not(.focus)) .playerbar { display: none; }
 }
 @keyframes rise { from { opacity: 0; transform: translateY(24px); } }
 .nowplaying > .wash { z-index: 0; }
@@ -451,8 +457,6 @@ input[type="range"]::-webkit-slider-runnable-track { background: linear-gradient
 .nowplaying.focus .lyric { text-align: center; font-size: 40px; transform-origin: center; }
 .nowplaying.focus .lyric.now { font-size: 54px; }
 .nowplaying.focus .np-right-foot { justify-content: center; }
-.mini-np { display: flex; align-items: center; gap: 12px; flex: 0 1 520px; }
-.mini-art { width: 44px; border-radius: 12px; }
 
 /* Starry Horizon seek bar */
 .starry-wrap { display: flex; flex-direction: column; gap: 6px; }
@@ -464,9 +468,6 @@ input[type="range"]::-webkit-slider-runnable-track { background: linear-gradient
 .starry-fill { position: absolute; left: 0; top: 0; bottom: 0; width: var(--pct); background: linear-gradient(90deg, rgb(var(--accent) / 0.55), rgb(var(--accent) / 0.12)); }
 .starry .star { position: absolute; width: 3px; height: 3px; border-radius: 50%; background: #fff; animation: twinkle 2.6s ease-in-out infinite; }
 .starry .streak { position: absolute; height: 2px; border-radius: 1px; background: linear-gradient(90deg, transparent, #fff); transform: rotate(-24deg); animation: twinkle 3.4s ease-in-out infinite; }
-.starry .cloud { position: absolute; bottom: -10px; width: 70px; height: 30px; border-radius: 999px; background: rgb(255 255 255 / 0.85); }
-.starry .cloud.left { left: -12px; }
-.starry .cloud.right { right: -12px; }
 .starry .knob { position: absolute; top: 50%; left: var(--pct); width: 20px; height: 20px; margin: -10px 0 0 -10px; border-radius: 50%; border: 3px solid #fff; box-shadow: 0 0 0 3px rgb(var(--accent) / 0.45); }
 .starry-times { display: flex; justify-content: space-between; font-size: 13px; color: rgb(var(--muted)); font-variant-numeric: tabular-nums; }
 @keyframes twinkle { 50% { opacity: 0.25; } }
