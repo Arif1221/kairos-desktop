@@ -1,15 +1,76 @@
-⚠️ Work in progress: a fresh start (Dec 2026), not released yet.
+<div align="center">
+
+<img src="src-tauri/icons/128x128@2x.png" width="112" alt="Kairos Music logo" />
 
 # Kairos Music for Windows
 
-Kairos Music as a desktop app: search YouTube Music, play albums, artists and
-playlists, follow time-synced lyrics, and keep your own liked songs and
-playlists. No Google account, no ads, no server.
+YouTube Music, your playlists and synced lyrics in one desktop player.
+No Google account, no ads, no tracking.
 
-It works like the Android app: everything is fetched **from your own PC**, so
-there's no web server for YouTube to block and no bandwidth bill.
+[![Latest release](https://img.shields.io/github/v/release/Arif1221/kairos-desktop?label=release&color=8B6CFF)](https://github.com/Arif1221/kairos-desktop/releases/latest)
+
+[**Download for Windows**](https://github.com/Arif1221/kairos-desktop/releases/latest) · [Report a bug](https://github.com/Arif1221/kairos-desktop/issues)
+
+![Home in the Studio look, with Kai the pet singing along](docs/screenshots/home.webp)
+
+</div>
+
+Get the `-setup.exe` from the [latest release](https://github.com/Arif1221/kairos-desktop/releases/latest)
+and run it (Windows 10 or 11). The app isn't code-signed yet, so Windows may show
+"Unknown publisher": choose **More info**, then **Run anyway**. After that it updates
+itself from Settings, About.
+
+## Screenshots
+
+| Player with synced lyrics | Stack, one of 11 lyric styles |
+|---|---|
+| ![Full player with the cover, lyrics and a cat on the cover](docs/screenshots/player.webp) | ![Lyrics in large stacked words](docs/screenshots/kinetic.webp) |
+| **Sleeve look** | **Gallery look, light** |
+| ![Sleeve look with the player at the side](docs/screenshots/sleeve.webp) | ![Gallery look with large covers](docs/screenshots/gallery.webp) |
+| **Nine pets** | **Lyrics settings with a live preview** |
+| ![Pet settings with nine pets](docs/screenshots/pets.webp) | ![Lyrics settings](docs/screenshots/lyrics.webp) |
+
+The songs, artists and covers in these pictures are made up.
+
+## Features
+
+**Listening**
+- Home built from what you play, search, and pages for albums, artists and playlists
+- Radio that keeps adding similar songs, smart shuffle, gapless playback, fades and a sleep timer
+- Song / Video switch with quality up to 4K, when the video has it
+- Equaliser, playback speed, and Windows media keys
+
+**Lyrics**
+- Synced lyrics from LRCLIB and NetEase, word by word where available, and plain ones from YouTube Music
+- 11 styles, from a scrolling list to karaoke, with a live preview in Settings
+- Translation, your own edits, and a timing offset for each song
+
+**Your music**
+- Liked songs, playlists, history and listening stats, all kept on your PC
+- Import playlists from Spotify, Apple Music, Deezer and YouTube: press **+** next to Playlists
+- Downloads, an offline mode, music files from your PC, and backup to a file
+
+A Spotify link brings at most 100 songs, because that is all its public page lists. For a longer
+playlist, select the songs in Spotify's desktop app (Ctrl+A), copy them (Ctrl+C) and paste them into the importer.
+
+**Your look**
+- Three looks (Studio, Sleeve and Gallery) in light, dark or black, coloured by the album art
+- Seek bars, cover shapes, beat effects and a visualiser
+- Nine pets that stand on the cover or player bar, sing along and can be stroked
+
+### Keyboard shortcuts
+
+| Key | Action | Key | Action |
+|---|---|---|---|
+| Space | Play or pause | L | Lyrics |
+| ← / → | Back or forward 5 seconds | Q | Up next |
+| Shift + ← / → | Previous or next song | F | Full screen, in the player |
+| ↑ / ↓ | Volume | Ctrl + K | Search |
+| M | Mute | Esc | Close the player |
 
 ## How it works
+
+Everything is fetched **from your own PC**, as in the Android app, so there is no server in between.
 
 ```
 React screens (src/)                     Rust (src-tauri/)
@@ -34,26 +95,14 @@ youtubei.js ── fetch() ────────────────▶ H
   next client and carries on from the same second. Seeking works through HTTP
   Range requests. While `npm run tauri dev` runs, the terminal shows each
   request as `[stream] <id>: …`.
-- **Lyrics:** time-synced from [LRCLIB](https://lrclib.net), plain lyrics from
-  YouTube Music when LRCLIB has none.
+- **When YouTube cuts a song short:** the app looks for another full upload of the
+  same song and plays that (`src/lib/uploads.ts` picks it).
+- **Lyrics:** [LRCLIB](https://lrclib.net) and NetEase for synced lyrics, YouTube
+  Music for plain ones. Each can be switched off in Settings.
 - **Your library:** liked songs, playlists, history and the queue are kept in
   the app's local storage on your PC.
 
-## Features
-
-- Home, search (songs, videos, albums, artists, playlists), album, artist and
-  playlist pages
-- Player bar, full-screen Now Playing with synced lyrics (click a line to jump)
-  and the Up next queue
-- Radio: playing one song keeps adding similar songs
-- Shuffle, repeat (all / one), queue editing, play next, add to queue
-- Liked songs, your own playlists, recently played
-- Accent colour taken from the album art, blurred cover background,
-  Dark / Light / Pure black themes
-- Keyboard shortcuts (Space, ←/→, Shift+←/→, ↑/↓, M, L, Ctrl+K, Esc),
-  mouse back/forward buttons, and Windows media keys / volume flyout
-
-## Run it on Windows
+## Build it yourself
 
 One-time setup (about 15 minutes):
 
@@ -86,8 +135,8 @@ it builds the Windows installer and publishes release `v<version>` with notes
 made from the commits. To cut a release:
 
 ```sh
-npm version 0.2.0 --no-git-tag-version   # the app version comes from package.json
-git commit -am "Kairos Music 0.2.0"
+npm version 0.5.0 --no-git-tag-version   # the app version comes from package.json
+git commit -am "Version 0.5.0"
 git push                                  # to main
 ```
 
@@ -95,9 +144,8 @@ The app finds the new release by itself and offers **Update now**: it downloads 
 installer, checks it against the SHA-256 GitHub publishes for the file, and runs it.
 Keep the installer's name ending in `-setup.exe`, or the app won't find it.
 
-Pushes that keep the same version don't release anything. The installer is
-not code-signed yet, so Windows SmartScreen shows "Unknown publisher" on
-first install (More info → Run anyway).
+Pushes that keep the same version don't release anything. Keep the version in
+`src-tauri/Cargo.toml` the same as in `package.json`.
 
 ## No web deploy
 
@@ -116,6 +164,8 @@ linked to a Vercel project from the old web version.
 | `src/player/engine.ts` | The `<audio>` element, link refresh, radio, media keys |
 | `src/lib/lyrics.ts` | LRCLIB lookup and the LRC parser |
 | `src/theme/accent.ts` | Accent colour from album art |
+| `src/library/` | Liked songs, playlists, downloads, imports, backup |
+| `src/theme/settings.ts` | Every setting and its default |
 | `src/ui/` | Screens and components |
 | `src-tauri/src/stream.rs` | The `stream://` audio protocol |
 
@@ -126,10 +176,11 @@ linked to a Vercel project from the old web version.
   several clients. If audio stops for every song, update `AUDIO_CLIENTS` in
   `src/yt/music.ts`. Keep `youtubei.js`
   up to date (`npm update youtubei.js`).
-- **"Confirm you're not a bot".** YouTube sometimes asks this of an internet
-  connection (mostly servers and VPNs). Home connections rarely see it; the
-  app shows a clear message and doesn't skip through your queue.
-- This app uses YouTube's unofficial API. Keep it for personal use.
+- **YouTube can turn a connection away for a while** when it sees too many
+  requests. The app says so and stops asking. Downloads and files on your PC
+  still play. Automated tests against YouTube can cause this too.
+- This app uses YouTube's unofficial API and isn't affiliated with YouTube or
+  Google. Keep it for personal use.
 
 ## Stack
 
