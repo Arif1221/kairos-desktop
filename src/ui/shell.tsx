@@ -1,6 +1,6 @@
 // The frame around the pages: sidebar, top bar, player bar and the Now Playing view.
 
-import { Fragment, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { isLocalId } from "../library/localFiles";
 import { openUpdate, skipUpdate, useUpdate } from "../lib/updates";
 import { useSound } from "../player/sound";
@@ -16,12 +16,12 @@ import { time } from "../lib/format";
 import { yt } from "../yt/client";
 import { plainLyrics, suggestions } from "../yt/music";
 import type { Track } from "../yt/types";
-import { useNav } from "./nav";
+import { useNav, type Route } from "./nav";
 import { toast, useToasts } from "./toast";
 import { Art, Artists, LikeButton, trackMenu, useMenu } from "./common";
 import {
   IBack, IClock, IDownload, IDown, IExpand, IForward, IHeartFill, IHome, ILyrics, IMute, INext, IPause, IPlay,
-  IPlus, IPrev, IQueue, IRadio, IRepeat, IRepeatOne, ISearch, ISettings, IShuffle, IVolume,
+  IPlus, IPrev, IQueue, IMore, IRepeat, IRepeatOne, ISearch, ISettings, IShuffle, IVolume,
 } from "./icons";
 
 /** Our own window title bar (the window has no Windows frame), so it matches the app. */
@@ -53,7 +53,11 @@ export function TitleBar() {
 
 export function Sidebar() {
   const route = useNav((s) => s.stack[s.index]);
-  const go = useNav((s) => s.go);
+  const nav = useNav((s) => s.go);
+  const go = (r: Route) => {
+    usePlayer.getState().patch({ nowOpen: false }); // also when you're already on that page
+    nav(r);
+  };
   const playlists = useLibrary((s) => s.playlists);
   const create = useLibrary((s) => s.createPlaylist);
   const on = (name: string, id?: string) => route.name === name && (!id || ("id" in route && route.id === id));
@@ -63,32 +67,32 @@ export function Sidebar() {
         <img src="/icon.webp" alt="" />
         <span className="lbl">Kairos</span>
       </div>
-      <button className={`nav-item ${on("home") ? "on" : ""}`} onClick={() => go({ name: "home" })}>
+      <button title="Home" className={`nav-item ${on("home") ? "on" : ""}`} onClick={() => go({ name: "home" })}>
         <IHome /> <span className="lbl">Home</span>
       </button>
-      <button className={`nav-item ${on("search") ? "on" : ""}`} onClick={() => document.getElementById("search")?.focus()}>
+      <button title="Search" className={`nav-item nav-search ${on("search") ? "on" : ""}`} onClick={() => document.getElementById("search")?.focus()}>
         <ISearch /> <span className="lbl">Search</span>
       </button>
-      <button className={`nav-item ${on("library") ? "on" : ""}`} onClick={() => go({ name: "library" })}>
+      <button title="Library" className={`nav-item ${on("library") ? "on" : ""}`} onClick={() => go({ name: "library" })}>
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M5 4v16M9 4v16M14 4l5 16" /></svg> <span className="lbl">Library</span>
       </button>
-      <button className={`nav-item ${on("stats") ? "on" : ""}`} onClick={() => go({ name: "stats" })}>
+      <button title="Stats" className={`nav-item ${on("stats") ? "on" : ""}`} onClick={() => go({ name: "stats" })}>
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M6 20V10M12 20V4M18 20v-7" /></svg> <span className="lbl">Stats</span>
       </button>
-      <div className="nav-label lbl">Your library</div>
-      <button className={`nav-item ${on("liked") ? "on" : ""}`} onClick={() => go({ name: "liked" })}>
+      <div className="nav-label">Your library</div>
+      <button title="Liked songs" className={`nav-item ${on("liked") ? "on" : ""}`} onClick={() => go({ name: "liked" })}>
         <IHeartFill /> <span className="lbl">Liked songs</span>
       </button>
-      <button className={`nav-item ${on("history") ? "on" : ""}`} onClick={() => go({ name: "history" })}>
+      <button title="Recently played" className={`nav-item ${on("history") ? "on" : ""}`} onClick={() => go({ name: "history" })}>
         <IClock /> <span className="lbl">Recently played</span>
       </button>
-      <button className={`nav-item ${on("downloads") ? "on" : ""}`} onClick={() => go({ name: "downloads" })}>
+      <button title="Downloads" className={`nav-item ${on("downloads") ? "on" : ""}`} onClick={() => go({ name: "downloads" })}>
         <IDownload size={22} /> <span className="lbl">Downloads</span>
       </button>
-      <button className={`nav-item ${on("localfiles") ? "on" : ""}`} onClick={() => go({ name: "localfiles" })}>
+      <button title="Music on this PC" className={`nav-item ${on("localfiles") ? "on" : ""}`} onClick={() => go({ name: "localfiles" })}>
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M3 6a2 2 0 012-2h4l2 2h8a2 2 0 012 2v10a2 2 0 01-2 2H5a2 2 0 01-2-2z" /><circle cx="11" cy="15" r="2" /><path d="M13 15V9l3 1" /></svg> <span className="lbl">Music on this PC</span>
       </button>
-      <div className="nav-label with-action lbl">
+      <div className="nav-label with-action">
         Playlists
         <button
           className="icon-btn"
@@ -101,7 +105,7 @@ export function Sidebar() {
           <IPlus size={16} />
         </button>
       </div>
-      <div className="nav-playlists lbl">
+      <div className="nav-playlists">
         {playlists.length === 0 && <p className="nav-empty">No playlists yet.</p>}
         {playlists.map((p) => (
           <button key={p.id} className={`nav-item small ${on("local", p.id) ? "on" : ""}`} onClick={() => go({ name: "local", id: p.id })}>
@@ -110,7 +114,7 @@ export function Sidebar() {
         ))}
       </div>
       <UpdateNote />
-      <button className={`nav-item bottom ${on("settings") ? "on" : ""}`} onClick={() => go({ name: "settings" })}>
+      <button title="Settings" className={`nav-item bottom ${on("settings") ? "on" : ""}`} onClick={() => go({ name: "settings" })}>
         <ISettings /> <span className="lbl">Settings</span>
       </button>
     </nav>
@@ -248,10 +252,10 @@ export function SceneArt({ scene }: { scene: SeekScene }) {
       return (
         <>
           {STREAKS.map(([x, y, w], i) => (
-            <i key={`s${i}`} className="streak" style={{ left: `${x}%`, top: `${y}%`, width: w, animationDelay: `${i * 0.6}s` }} />
+            <i key={`s${i}`} className="streak" style={{ left: `${x}%`, top: `${y}%`, width: w }} />
           ))}
           {STARS.map((st, i) => (
-            <i key={i} className="star" style={{ left: `${st.x}%`, top: `${st.y}%`, animationDelay: `${st.d}s` }} />
+            <i key={i} className="star" style={{ left: `${st.x}%`, top: `${st.y}%` }} />
           ))}
         </>
       );
@@ -461,7 +465,7 @@ function UpdateNote() {
   const update = useUpdate((s) => s.update);
   if (!update) return null;
   return (
-    <div className="update-note lbl" role="status">
+    <div className="update-note" role="status">
       <b>Kairos {update.version} is out</b>
       <div className="update-actions">
         <button className="btn primary sm" onClick={openUpdate}>Get it</button>
@@ -511,7 +515,7 @@ function useExtraLines(key: string, texts: string[] | null) {
   return useAsync(extra !== "off" && texts?.length ? `tr:${key}:${to}` : null, () => translateLines(texts ?? [], to));
 }
 
-function LyricsView({ track }: { track: Track }) {
+function LyricsView({ track, focus, tools }: { track: Track; focus: boolean; tools: boolean }) {
   const prefs = useLyricsPrefs();
   const pref = prefs.songs[track.id] ?? {};
   const source = pref.source ?? "auto";
@@ -519,25 +523,28 @@ function LyricsView({ track }: { track: Track }) {
   const custom = prefs.custom[track.id];
   const key = `${track.id}:${source}:${custom ? hash(custom) : ""}:${prefs.words ? "w" : ""}`;
   const res = useAsync(`lyrics:${key}`, () => loadLyrics(track, source, custom, prefs.words));
-  const position = usePlayer((s) => s.position);
   const size = useSettings((s) => s.lyricsSize);
   const showMenu = useMenu((s) => s.show);
   const [editing, setEditing] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const userScrolled = useRef(0);
+  const placed = useRef(false);
   const lines = res.data?.synced ?? null;
   const plainLines = !lines && res.data?.plain ? res.data.plain.split("\n") : null;
   const texts = lines ? lines.map((l) => l.text) : plainLines;
   const extra = useExtraLines(key, texts);
-  const at = position + 0.15 - offset; // lyric time being sung now
-  const cur = lines ? activeLine(lines, at) : -1;
+  // The line being sung. Selecting the line, not the clock, redraws the list only when the line changes.
+  const cur = usePlayer((s) => (lines ? activeLine(lines, s.position + 0.15 - offset) : -1));
 
   useEffect(() => {
     // Keep the sung line in the middle, unless the user scrolled in the last 4 s.
     if (cur < 0 || Date.now() - userScrolled.current < 4000) return;
     const el = box.current?.querySelector<HTMLElement>(`[data-i="${cur}"]`);
-    el?.scrollIntoView({ block: "center", behavior: "smooth" });
-  }, [cur]);
+    if (!el) return;
+    // Start on the line; only glide between lines. Gliding from the top while the player opens dropped frames.
+    el.scrollIntoView({ block: "center", behavior: placed.current ? "smooth" : "instant" });
+    placed.current = true;
+  }, [cur, focus]);
 
   const sub = (i: number): string | undefined => {
     if (prefs.extra === "translate") return lines?.[i]?.tr ?? extra.data?.tr[i];
@@ -598,7 +605,7 @@ function LyricsView({ track }: { track: Track }) {
       />
     );
   }
-  if (res.loading && !res.data) return <div className="lyr-wrap">{bar}<div className="lyrics-msg">Looking for lyrics…</div></div>;
+  if (res.loading && !res.data) return <div className="lyr-wrap">{tools && bar}<div className="lyrics-msg">Looking for lyrics…</div></div>;
   if (!res.data) {
     return (
       <div className="lyr-wrap">
@@ -612,7 +619,7 @@ function LyricsView({ track }: { track: Track }) {
   if (!lines) {
     return (
       <div className="lyr-wrap">
-        {bar}
+        {tools && bar}
         {extraNote && <div className="lyr-note">{extraNote}</div>}
         <div className={`lyrics plain size-${size}`} ref={box}>
           {plainLines?.map((l, i) => (
@@ -629,39 +636,30 @@ function LyricsView({ track }: { track: Track }) {
   if (prefs.style === "kinetic") {
     return (
       <div className="lyr-wrap">
-        {bar}
+        {tools && bar}
         {extraNote && <div className="lyr-note">{extraNote}</div>}
-        <Kinetic lines={lines} cur={cur} at={at} sub={cur >= 0 && lines[cur].text ? sub(cur) : undefined} />
+        <Kinetic lines={lines} cur={cur} offset={offset} sub={cur >= 0 && lines[cur].text ? sub(cur) : undefined} />
       </div>
     );
   }
   return (
     <div className="lyr-wrap">
-      {bar}
+      {tools && bar}
       {extraNote && <div className="lyr-note">{extraNote}</div>}
       <div className={`lyrics synced size-${size}`} ref={box} onWheel={() => (userScrolled.current = Date.now())}>
         <div className="lyrics-pad" />
         {lines.map((l, i) => {
-          const end = lines[i + 1]?.time ?? l.time + 5;
           const now = i === cur;
-          const p = now ? Math.min(1, Math.max(0, (at - l.time) / (end - l.time))) : i < cur ? 1 : 0;
           const words = now && prefs.words && l.words;
           const s = l.text ? sub(i) : undefined;
           return (
             <Fragment key={i}>
             <button
               data-i={i}
-              className={`lyric ${now ? "now" : i < cur ? "past" : ""} ${l.text ? "" : "gap"} ${words ? "words" : ""}`}
-              style={{ ["--p" as string]: p }}
+              className={`lyric ${now ? "now" : ""} ${l.text ? "" : "gap"}`}
               onClick={() => seek(Math.max(0, l.time + offset))}
             >
-              {words
-                ? l.words!.map((w, j) => (
-                    <span key={j} className="w" style={{ ["--wp" as string]: Math.min(1, Math.max(0, (at - w.time) / Math.max(0.05, w.end - w.time))) }}>
-                      {w.text}
-                    </span>
-                  ))
-                : l.text || "♪"}
+              {words ? <SungWords words={words} offset={offset} /> : l.text || "♪"}
             </button>
             {s && <div className={`lyr-sub ${now ? "now" : ""}`}>{s}</div>}
             </Fragment>
@@ -677,6 +675,32 @@ function LyricsView({ track }: { track: Track }) {
   );
 }
 
+/** How many of these words have started. Reads the audio clock every frame, but redraws only when a word starts. */
+function useSung(words: Word[], offset: number): number {
+  const [sung, setSung] = useState(0);
+  useEffect(() => {
+    let frame = 0;
+    const look = () => {
+      const a = audioElement();
+      const t = (a.paused ? usePlayer.getState().position : a.currentTime) + 0.05 - offset;
+      setSung(words.filter((w) => w.time <= t).length);
+      frame = requestAnimationFrame(look);
+    };
+    look();
+    return () => cancelAnimationFrame(frame);
+  }, [words, offset]);
+  return sung;
+}
+
+function SungWords({ words, offset }: { words: Word[]; offset: number }) {
+  const sung = useSung(words, offset);
+  return words.map((w, j) => (
+    <span key={j} className={`w ${j < sung ? "on" : ""}`}>
+      {w.text}
+    </span>
+  ));
+}
+
 /** Words with times: the source's own, or the line's time shared out evenly. */
 function wordsOf(l: LyricLine, end: number): Word[] {
   if (l.words?.length) return l.words;
@@ -687,11 +711,12 @@ function wordsOf(l: LyricLine, end: number): Word[] {
 }
 
 /** One line at a time, big, each word rising in as it is sung. */
-function Kinetic({ lines, cur, at, sub }: { lines: LyricLine[]; cur: number; at: number; sub?: string }) {
+function Kinetic({ lines, cur, offset, sub }: { lines: LyricLine[]; cur: number; offset: number; sub?: string }) {
   const i = Math.max(0, cur);
   const line = lines[i];
   const next = lines.slice(i + 1).find((l) => l.text);
-  const words = line.text ? wordsOf(line, lines[i + 1]?.time ?? line.time + 5) : [];
+  const words = useMemo(() => (line.text ? wordsOf(line, lines[i + 1]?.time ?? line.time + 5) : []), [lines, line, i]);
+  const sung = useSung(words, offset);
   return (
     <div className="kinetic" onClick={() => seek(line.time)}>
       <div className="k-line" key={i}>
@@ -699,7 +724,7 @@ function Kinetic({ lines, cur, at, sub }: { lines: LyricLine[]; cur: number; at:
           <span className="kw on">♪</span>
         ) : (
           words.map((w, j) => (
-            <span key={j} className={`kw ${at >= w.time ? "on" : ""}`}>
+            <span key={j} className={`kw ${j < sung ? "on" : ""}`}>
               {w.text}
             </span>
           ))
@@ -904,28 +929,23 @@ function VideoView({ track, theater, setTheater }: { track: Track; theater: bool
   );
 }
 
-export function NowPlaying() {
-  const track = usePlayer((s) => s.queue[s.index]);
-  const panel = usePlayer((s) => s.panel);
+const bigArt = (t: Track) => t.thumb?.replace(/=w\d+-h\d+/, "=w1080-h1080");
+
+/** Everything under the cover: title, seek bar, buttons, volume and tools. */
+function Controls({ track }: { track: Track }) {
   const patch = usePlayer((s) => s.patch);
   const error = usePlayer((s) => s.error);
-  const [focus, setFocus] = useState(false);
   const showMenu = useMenu((s) => s.show);
   const sleep = useSleep();
   const rate = useSpeed((s) => s.rate);
   const soundOn = useSound((s) => s.on);
-  const videoOn = useVideo((s) => s.on);
-  const [theater, setTheater] = useState(false);
   const [, tick] = useState(0);
   useEffect(() => {
     if (!sleep.at) return;
     const t = setInterval(() => tick((n) => n + 1), 15_000); // keeps "12 min" current
     return () => clearInterval(t);
   }, [sleep.at]);
-  if (!track) return null;
-  const sleepLabel = sleep.endOfSong ? "End of song" : sleep.at ? `${Math.max(1, Math.round((sleep.at - Date.now()) / 60_000))} min` : "Timer";
-  const bigArt = track.thumb?.replace(/=w\d+-h\d+/, "=w1080-h1080");
-  const lyricsFocus = focus && panel === "lyrics";
+  const sleepLabel = sleep.endOfSong ? "End of song" : sleep.at ? `${Math.max(1, Math.round((sleep.at - Date.now()) / 60_000))} min` : "";
   const share = async () => {
     try {
       await navigator.clipboard.writeText(`https://music.youtube.com/watch?v=${track.id}`);
@@ -935,8 +955,126 @@ export function NowPlaying() {
     }
   };
   return (
-    <div className={`nowplaying ${lyricsFocus ? "focus" : ""} ${videoOn && theater ? "theater" : ""}`} role="dialog" aria-label="Now Playing">
-      <div className="wash" aria-hidden="true" />
+    <>
+      <div className="np-meta">
+        <div className="t-text">
+          <h1 title={track.title}>{track.title}</h1>
+          <Artists list={track.artists} className="np-artists" />
+        </div>
+        <LikeButton track={track} />
+      </div>
+      {error && <div className="np-error">{error}</div>}
+      <StarrySeek />
+      <Transport big />
+      <div className="np-tools">
+        <Volume />
+        <button
+          className={`tool ${sleep.at || sleep.endOfSong ? "on" : ""}`}
+          title="Sleep timer"
+          aria-label="Sleep timer"
+          onClick={(e) =>
+            showMenu(e, [
+              ...[15, 30, 45, 60, 90].map((m) => ({ label: `${m} minutes`, onClick: () => setSleep(m) })),
+              { label: "End of this song", onClick: () => setSleep("end") },
+              ...(sleep.at || sleep.endOfSong ? ["sep" as const, { label: "Turn off", onClick: () => setSleep(null) }] : []),
+            ])
+          }
+        >
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M12 7v5l3 2M12 21a9 9 0 100-18 9 9 0 000 18z" /></svg>{sleepLabel}
+        </button>
+        <button
+          className={`tool ${rate !== 1 ? "on" : ""}`}
+          title="Speed"
+          aria-label="Speed"
+          onClick={(e) => showMenu(e, [0.75, 0.9, 1, 1.1, 1.25, 1.5].map((r) => ({ label: `${r}×${r === rate ? "  ✓" : ""}`, onClick: () => setSpeed(r) })))}
+        >
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M12 13l4-4M4.9 19a9 9 0 1114.2 0" /></svg>{rate === 1 ? "" : `${rate}×`}
+        </button>
+        <button
+          className={`tool ${soundOn ? "on" : ""}`}
+          title="Sound and equaliser"
+          aria-label="Sound and equaliser"
+          onClick={() => {
+            patch({ nowOpen: false });
+            useNav.getState().go({ name: "settings" });
+            setTimeout(() => document.getElementById("sound")?.scrollIntoView({ block: "start", behavior: "smooth" }), 80);
+          }}
+        >
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M5 20v-6M5 10V4M12 20v-9M12 7V4M19 20v-4M19 12V4M3 14h4M10 7h4M17 16h4" /></svg>
+        </button>
+        <button
+          className="tool"
+          title="More"
+          aria-label="More"
+          onClick={(e) =>
+            showMenu(e, [
+              ...(isLocalId(track.id)
+                ? []
+                : [
+                    { label: "Keep playing similar songs", onClick: () => (patch({ radio: true }), toast("Radio is on: similar songs will follow")) },
+                    { label: "Copy link", onClick: () => void share() },
+                    "sep" as const,
+                  ]),
+              ...trackMenu(track),
+            ])
+          }
+        >
+          <IMore size={20} />
+        </button>
+      </div>
+    </>
+  );
+}
+
+/** Sleeve's left side: the playing album and its controls, always there. */
+export function SleevePanel() {
+  const track = usePlayer((s) => s.queue[s.index]);
+  const nowOpen = usePlayer((s) => s.nowOpen);
+  const panel = usePlayer((s) => s.panel);
+  const patch = usePlayer((s) => s.patch);
+  if (!track) {
+    return (
+      <aside className="sleeve" aria-label="Player">
+        <Art className="np-art" />
+        <p className="muted">Pick something to play</p>
+      </aside>
+    );
+  }
+  const tab = (id: "lyrics" | "queue", label: string) => {
+    const on = nowOpen && panel === id;
+    return (
+      <button className={on ? "on" : ""} aria-pressed={on} onClick={() => patch(on ? { nowOpen: false } : { nowOpen: true, panel: id })}>
+        {label}
+      </button>
+    );
+  };
+  return (
+    <aside className="sleeve" aria-label="Player" onContextMenu={(e) => useMenu.getState().show(e, trackMenu(track))}>
+      <Art src={bigArt(track)} className="np-art" />
+      <Controls track={track} />
+      <div className="seg">
+        {tab("lyrics", "Lyrics")}
+        {tab("queue", "Up next")}
+      </div>
+    </aside>
+  );
+}
+
+/** Lyrics, the queue and the video. With split (Sleeve) the cover and controls are already in the side panel. */
+export function NowPlaying({ split }: { split: boolean }) {
+  const track = usePlayer((s) => s.queue[s.index]);
+  const panel = usePlayer((s) => s.panel);
+  const [tools, setTools] = useState(false);
+  const patch = usePlayer((s) => s.patch);
+  const [focus, setFocus] = useState(false);
+  const videoOn = useVideo((s) => s.on);
+  const [theater, setTheater] = useState(false);
+  if (!track) return null;
+  const lyricsFocus = focus && panel === "lyrics";
+  const video = videoOn && !isLocalId(track.id);
+  const view = video && <VideoView track={track} theater={theater} setTheater={setTheater} />;
+  return (
+    <div className={`nowplaying ${split ? "beside" : ""} ${lyricsFocus ? "focus" : ""} ${video && theater && !lyricsFocus ? "theater" : ""}`} role="dialog" aria-label="Now Playing">
       <div className="np-head">
         <button className="icon-btn round big" title="Close (Esc)" aria-label="Close Now Playing" onClick={() => patch({ nowOpen: false })}>
           <IDown />
@@ -961,69 +1099,22 @@ export function NowPlaying() {
         </div>
       </div>
       <div className="np-body">
-        {!lyricsFocus && (
-          <section className={`np-left ${videoOn ? "with-video" : ""}`} aria-label="Player">
-            {videoOn && !isLocalId(track.id) ? <VideoView track={track} theater={theater} setTheater={setTheater} /> : <Art src={bigArt} className="np-art" />}
-            <div className="np-meta">
-              <div className="t-text">
-                <h1 title={track.title}>{track.title}</h1>
-                <Artists list={track.artists} className="np-artists" />
-              </div>
-              <LikeButton track={track} />
-            </div>
-            {error && <div className="np-error">{error}</div>}
-            <StarrySeek />
-            <Transport big />
-            <Volume />
-            <div className="np-tools">
-              {!isLocalId(track.id) && <button className="tool" onClick={() => (patch({ radio: true }), toast("Radio is on: similar songs will follow"))}>
-                <IRadio size={20} /> Radio
-              </button>}
-              {!isLocalId(track.id) && <button className="tool" onClick={share}>
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M4 12v7h16v-7M12 3v12M7 8l5-5 5 5" /></svg> Share
-              </button>}
-              <button
-                className={`tool ${sleep.at || sleep.endOfSong ? "on" : ""}`}
-                onClick={(e) =>
-                  showMenu(e, [
-                    ...[15, 30, 45, 60, 90].map((m) => ({ label: `${m} minutes`, onClick: () => setSleep(m) })),
-                    { label: "End of this song", onClick: () => setSleep("end") },
-                    ...(sleep.at || sleep.endOfSong ? ["sep" as const, { label: "Turn off", onClick: () => setSleep(null) }] : []),
-                  ])
-                }
-              >
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M12 7v5l3 2M12 21a9 9 0 100-18 9 9 0 000 18z" /></svg> {sleepLabel}
-              </button>
-              <button
-                className={`tool ${rate !== 1 ? "on" : ""}`}
-                onClick={(e) => showMenu(e, [0.75, 0.9, 1, 1.1, 1.25, 1.5].map((r) => ({ label: `${r}×${r === rate ? "  ✓" : ""}`, onClick: () => setSpeed(r) })))}
-              >
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M12 13l4-4M4.9 19a9 9 0 1114.2 0" /></svg> {rate === 1 ? "Speed" : `${rate}×`}
-              </button>
-              <button
-                className={`tool ${soundOn ? "on" : ""}`}
-                onClick={() => {
-                  patch({ nowOpen: false });
-                  useNav.getState().go({ name: "settings" });
-                  setTimeout(() => document.getElementById("sound")?.scrollIntoView({ block: "start", behavior: "smooth" }), 80);
-                }}
-              >
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M5 20v-6M5 10V4M12 20v-9M12 7V4M19 20v-4M19 12V4M3 14h4M10 7h4M17 16h4" /></svg> Sound
-              </button>
-              {track.album?.id && (
-                <button className="tool" onClick={() => useNav.getState().go({ name: "album", id: track.album!.id! })}>
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><circle cx="12" cy="12" r="8" /><circle cx="12" cy="12" r="2.5" /></svg> Album
-                </button>
-              )}
-            </div>
+        {split && view}
+        {!split && !lyricsFocus && (
+          <section className={`np-left ${video ? "with-video" : ""}`} aria-label="Player">
+            {view || <Art src={bigArt(track)} className="np-art" />}
+            <Controls track={track} />
           </section>
         )}
         <section className="np-right" aria-label={panel === "lyrics" ? "Lyrics" : "Up next"}>
-          {panel === "lyrics" ? <LyricsView key={track.id} track={track} /> : <QueueView />}
+          {panel === "lyrics" ? <LyricsView key={track.id} track={track} focus={lyricsFocus} tools={tools} /> : <QueueView />}
           {panel === "lyrics" && (
             <div className="np-right-foot">
               <button className="pill" onClick={() => setFocus(!focus)}>
-                {lyricsFocus ? "Show cover" : "Focus lyrics"}
+                {!lyricsFocus ? "Focus lyrics" : split ? "Normal lyrics" : "Show cover"}
+              </button>
+              <button className="pill" aria-pressed={tools} onClick={() => setTools(!tools)}>
+                {tools ? "Hide options" : "Lyrics options"}
               </button>
             </div>
           )}
@@ -1031,12 +1122,6 @@ export function NowPlaying() {
       </div>
     </div>
   );
-}
-
-/** The soft album-colour wash behind every page. Drawn with gradients, not a blurred photo, so it costs almost nothing. */
-export function Backdrop() {
-  const blur = useSettings((s) => s.blur);
-  return <div className={`backdrop wash-${blur}`} aria-hidden="true"><div className="wash" /></div>;
 }
 
 export function Toasts() {

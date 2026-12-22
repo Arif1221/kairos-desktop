@@ -16,7 +16,7 @@ import { usePlayer } from "../player/store";
 import { useLibrary, type SavedItem, type SortBy } from "../library/store";
 import { backUp, restore } from "../library/backup";
 import { AUTO_LISTS, autoPlaylist, stats, type AutoId } from "../library/insights";
-import { useSettings, type Template, type Theme } from "../theme/settings";
+import { LOOKS, useSettings, type Template, type Theme } from "../theme/settings";
 import { SEEK_SCENES, SceneArt } from "./shell";
 import { useNav } from "./nav";
 import { toast } from "./toast";
@@ -796,12 +796,12 @@ function Equalizer() {
   );
 }
 
-const TEMPLATES: [Template, string, string][] = [
-  ["kairos", "Kairos", "Warm cream and gold, like the Android app"],
-  ["meadow", "Meadow", "Soft greens and rounder corners"],
-  ["midnight", "Midnight", "Deep blue night with a violet glow"],
-  ["mono", "Mono", "Black and white, sharp corners, no colour"],
-];
+// Each look: name, what it's like, and the theme it starts with.
+const LOOK_INFO: Record<Template, { label: string; about: string; theme?: Theme }> = {
+  sleeve: { label: "Sleeve", about: "The album you're playing stays on the left" },
+  studio: { label: "Studio", about: "Compact, with a sidebar and lists", theme: "dark" },
+  gallery: { label: "Gallery", about: "Menu on top, big square covers", theme: "light" },
+};
 
 export function Settings() {
   const s = useSettings();
@@ -820,6 +820,18 @@ export function Settings() {
     <div className="page settings">
       <h1 className="greeting">Make it <b>yours</b></h1>
       <section className="setting">
+        <h2>Look</h2>
+        <div className="looks">
+          {LOOKS.map((id) => (
+            <button key={id} className={`look ${s.template === id ? "on" : ""}`} aria-pressed={s.template === id} onClick={() => s.set({ template: id, theme: LOOK_INFO[id].theme ?? s.theme })}>
+              <span className={`sw sw-${id}`} aria-hidden="true"><i /><i /><i /></span>
+              <b>{LOOK_INFO[id].label}</b>
+              <span className="fine">{LOOK_INFO[id].about}</span>
+            </button>
+          ))}
+        </div>
+      </section>
+      <section className="setting">
         <h2>Theme</h2>
         <div className="tabs">
           {themes.map(([id, label]) => (
@@ -828,18 +840,6 @@ export function Settings() {
             </button>
           ))}
         </div>
-      </section>
-      <section className="setting">
-        <h2>Template</h2>
-        <div className="template-swatches">
-          {TEMPLATES.map(([id, label, about]) => (
-            <button key={id} className={`template-swatch ${s.template === id ? "on" : ""}`} aria-pressed={s.template === id} onClick={() => s.set({ template: id })} title={about}>
-              <span className={`sw sw-${id}`} />
-              {label}
-            </button>
-          ))}
-        </div>
-        {s.template === "midnight" && <p className="setting-note">Midnight is always dark.</p>}
       </section>
       <section className="setting">
         <h2>Seek bar scene</h2>
@@ -870,7 +870,7 @@ export function Settings() {
         </label>
       </section>
       <section className="setting">
-        <h2>Album-colour background</h2>
+        <h2>Blurred cover background</h2>
         <div className="tabs">
           {(["soft", "strong", "off"] as const).map((b) => (
             <button key={b} className={`chip ${s.blur === b ? "on" : ""}`} onClick={() => s.set({ blur: b })}>
@@ -960,7 +960,7 @@ export function Settings() {
             className="btn"
             onClick={async () => {
               const u = await checkForUpdate(true);
-              toast(u ? `Kairos ${u.version} is out. See the note in the sidebar.` : "You have the newest version");
+              toast(u ? `Kairos ${u.version} is out. Use the note on screen to get it.` : "You have the newest version");
             }}
           >
             Check for updates

@@ -1,15 +1,15 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { usePlayer } from "./player/store";
 import { seekBy, toggle, next, prev } from "./player/engine";
-import { useSettings } from "./theme/settings";
+import { useSettings, type Theme } from "./theme/settings";
 import { checkForUpdate } from "./lib/updates";
-import { accentFrom, pastel, toneOf, tune, type RGB } from "./theme/accent";
+import { cover, deep, mix, pastel, readCover, tune, type Cover, type RGB } from "./theme/accent";
 import { useNav, type Route } from "./ui/nav";
-import { MenuLayer } from "./ui/common";
+import { MenuLayer, useMenu } from "./ui/common";
 import { ErrorBoundary } from "./ui/ErrorBoundary";
 import { Import } from "./ui/importer";
 import { Artist, AutoList, Collection, Downloads, LocalFiles, History, Home, Library, Liked, LocalPlaylist, Search, Settings, Stats } from "./ui/pages";
-import { Backdrop, NowPlaying, PlayerBar, Sidebar, TitleBar, Toasts, TopBar } from "./ui/shell";
+import { NowPlaying, PlayerBar, Sidebar, SleevePanel, TitleBar, Toasts, TopBar } from "./ui/shell";
 
 
 function Page({ route }: { route: Route }) {
@@ -32,47 +32,63 @@ function Page({ route }: { route: Route }) {
   }
 }
 
-/**
- * Sets the theme on <html> and the colours taken from the playing cover:
- * --accent for text and icons (readable), --accent-fill for buttons, and
- * --wash1/--wash2 for the soft background behind every page.
- */
-// Each template's own colour when the cover's colour isn't used.
-const TEMPLATE_COLOUR: Record<string, RGB> = { kairos: [242, 203, 60], meadow: [124, 196, 122], midnight: [124, 140, 255], mono: [90, 90, 90] };
-const TEMPLATE_TONE: Record<string, RGB> = { kairos: [150, 205, 170], meadow: [200, 230, 150], midnight: [190, 120, 255], mono: [150, 150, 150] };
-const MONO_FILL: RGB = [226, 226, 226];
+// Used until a cover is read, or when the accent shouldn't follow it.
+const AMBER: RGB = [240, 177, 60];
+const SLATE: RGB = [72, 76, 86];
+const PAGE: Record<Theme, RGB> = { light: [246, 246, 244], dark: [18, 18, 19], black: [0, 0, 0] };
+const WHITE: RGB = [255, 255, 255];
+const BLACK: RGB = [0, 0, 0];
+const TEXT: Record<Theme, RGB> = { light: [22, 22, 22], dark: [240, 240, 238], black: [240, 240, 238] };
+// The least page colour over the blurred cover. Hard-to-read covers get more.
+const TINT = { soft: 0.6, strong: 0.45, off: 1 };
 
+/**
+ * Sets the look and theme on <html>, and what comes from the playing cover:
+ * --accent for text and icons (readable), --accent-fill for buttons,
+ * --cover, the blurred picture behind every page, --shade, the black over it in the player,
+ * and --panel, the player's plain colour when there is no picture.
+ */
 function useTheme() {
-  const template = useSettings((s) => s.template);
-  const motion = useSettings((s) => s.motion);
-  // Midnight is a dark look whatever the theme says.
-  const theme = useSettings((s) => (s.template === "midnight" ? "dark" : s.theme));
-  const followArt = useSettings((s) => s.followArt);
+  const { template, motion, theme, followArt, blur } = useSettings();
   const thumb = usePlayer((s) => s.queue[s.index]?.thumb);
   useEffect(() => {
     const root = document.documentElement;
-    root.dataset.theme = theme;
-    root.dataset.template = template;
-    root.dataset.motion = motion;
+    Object.assign(root.dataset, { theme, template, motion, blur });
     let live = true;
     const css = (name: string, [r, g, b]: RGB) => root.style.setProperty(name, `${r} ${g} ${b}`);
-    const apply = (rgb: RGB, tone: RGB | null) => {
+    const apply = (c: Cover | null) => {
       if (!live) return;
-      css("--accent", tune(rgb, theme));
-      // Buttons use a bright, light version of the colour so black icons on them stay readable.
-      const light = pastel(rgb, "light");
-      css("--accent-fill", template === "mono" ? MONO_FILL : followArt && thumb ? (light.map((v, k) => Math.round(v * 0.6 + rgb[k] * 0.4)) as RGB) : base);
-      css("--wash1", pastel(rgb, theme));
-      css("--wash2", pastel(tone ?? rgb, theme));
+      const showing = c && blur !== "off";
+      const colour = (followArt && c?.accent) || AMBER;
+      const spot = c && (theme === "light" ? c.dark : c.bright);
+      const tint = showing && spot ? cover(PAGE[theme], spot, TEXT[theme], TINT[blur], 7.2) : 1;
+      const behind = spot ? mix(PAGE[theme], spot, tint) : PAGE[theme];
+      css("--bg", PAGE[theme]);
+      css("--accent", tune(colour, behind, theme));
+      css("--accent-fill", pastel(colour));
+      css("--panel", deep((followArt && c?.tone) || SLATE));
+      root.style.setProperty("--cover", showing ? `url(${c.blur})` : "none");
+      root.style.setProperty("--tint", String(tint));
+      root.style.setProperty("--shade", String(showing ? cover(BLACK, c.bright, WHITE, 0.2, 6.2) : 0));
     };
-    const base = TEMPLATE_COLOUR[template];
-    if (template === "mono") apply([90, 90, 90], [150, 150, 150]);
-    else if (followArt && thumb) accentFrom(thumb).then((c) => apply(c ?? base, toneOf(thumb)));
-    else apply(base, TEMPLATE_TONE[template]);
+    if (thumb) void readCover(thumb).then(apply);
+    else apply(null);
     return () => {
       live = false;
     };
-  }, [theme, followArt, thumb, template, motion]);
+  }, [theme, followArt, thumb, template, motion, blur]);
+}
+
+/** True when there's room for Sleeve's side panel. The same width as the styles' small-window rules. */
+function useWide() {
+  const [wide, setWide] = useState(() => matchMedia("(min-width: 1101px)").matches);
+  useEffect(() => {
+    const m = matchMedia("(min-width: 1101px)");
+    const on = () => setWide(m.matches);
+    m.addEventListener("change", on);
+    return () => m.removeEventListener("change", on);
+  }, []);
+  return wide;
 }
 
 /** Desktop keyboard shortcuts. They're ignored while you type in a text box. */
@@ -125,7 +141,7 @@ function useShortcuts() {
           p.patch(p.nowOpen && p.panel === "lyrics" ? { nowOpen: false } : { nowOpen: true, panel: "lyrics" });
           break;
         case "Escape":
-          p.patch({ nowOpen: false });
+          if (!useMenu.getState().open) p.patch({ nowOpen: false }); // Esc closes an open menu first
           break;
         default:
           if (e.altKey && e.key === "ArrowLeft") useNav.getState().back();
@@ -147,7 +163,11 @@ function useShortcuts() {
 
 export default function App() {
   const route = useNav((s) => s.stack[s.index]);
-  const nowOpen = usePlayer((s) => s.nowOpen);
+  const nowOpen = usePlayer((s) => s.nowOpen && !!s.queue[s.index]);
+  const template = useSettings((s) => s.template);
+  const wide = useWide();
+  // Sleeve keeps the player on the left all the time, so it has no bar and no separate full player.
+  const split = template === "sleeve" && wide;
   useTheme();
   useShortcuts();
   useEffect(() => {
@@ -161,22 +181,23 @@ export default function App() {
     usePlayer.getState().patch({ nowOpen: false });
   }, [route]);
   return (
-    <div className="app" onContextMenu={(e) => e.preventDefault()}>
-      <Backdrop />
+    <div className={`app ${split ? "split" : ""} ${nowOpen ? "now" : ""}`} onContextMenu={(e) => e.preventDefault()}>
+      <div className="backdrop" aria-hidden="true" />
       <TitleBar />
       <Sidebar />
+      <TopBar />
+      {split && <SleevePanel />}
       <main className="main">
-        <TopBar />
         <ErrorBoundary key={JSON.stringify(route)} label="This page">
           <Page route={route} />
         </ErrorBoundary>
       </main>
       {nowOpen && (
         <ErrorBoundary label="Now Playing" onClose={() => usePlayer.getState().patch({ nowOpen: false })}>
-          <NowPlaying />
+          <NowPlaying split={split} />
         </ErrorBoundary>
       )}
-      <PlayerBar />
+      {!split && <PlayerBar />}
       <MenuLayer />
       <Toasts />
     </div>
