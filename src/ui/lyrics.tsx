@@ -61,7 +61,11 @@ export async function loadLyrics(t: Track, source: SourceId, custom: string | un
   if (source === "youtube") return isLocalId(t.id) ? null : ytPlain(t);
   if (custom) return fromText(custom, "your edit");
   // Best match: both timed sources at once; word timing wins when it is wanted.
-  const [lr, ne] = await Promise.all([lrclib(t).catch(() => null), netease(t).catch(() => null)]);
+  // Some networks can't reach NetEase and only find out after 20 s, so it gets a limit.
+  const late = netease(t).catch(() => null);
+  const lr = await lrclib(t).catch(() => null);
+  if (lr?.synced && !words) return lr;
+  const ne = await Promise.race([late, new Promise<null>((done) => setTimeout(done, lr?.synced ? 1500 : 5000, null))]);
   const neWords = !!ne?.synced?.some((l) => l.words);
   if (words && neWords) return ne;
   if (lr?.synced) return lr;
