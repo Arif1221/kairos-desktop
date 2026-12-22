@@ -1,6 +1,6 @@
 // Shared pieces: artwork, artist links, the right-click menu, track lists and carousels.
 
-import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ButtonHTMLAttributes, type MouseEvent, type ReactNode } from "react";
 import { isLocalId } from "../library/localFiles";
 import { download, isDownloaded, removeSaved, useOffline } from "../library/offline";
 import { create } from "zustand";
@@ -10,6 +10,7 @@ import { toggle } from "../player/engine";
 import { useLibrary } from "../library/store";
 import { useNav } from "./nav";
 import { toast } from "./toast";
+import { useReorder } from "./reorder";
 import { time } from "../lib/format";
 import { IHeart, IHeartFill, IMore, IMusic, IPause, IPlay, IDownload } from "./icons";
 
@@ -182,6 +183,56 @@ function MenuList({ items }: { items: MenuItem[] }) {
   );
 }
 
+// ---- questions ---------------------------------------------------------------
+
+type Question = { title: string; text?: string; value?: string; ok: string; no: string; done: (answer: string | null) => void };
+const useAsk = create<{ q: Question | null }>(() => ({ q: null }));
+const ask = (q: Omit<Question, "done">) =>
+  new Promise<string | null>((done) => {
+    useAsk.getState().q?.done(null);
+    useAsk.setState({ q: { ...q, done } });
+  });
+
+/** Asks for a short text; null when cancelled. */
+export const askText = (title: string, value: string, ok: string) => ask({ title, value, ok, no: "Cancel" }).then((a) => a && a.trim().slice(0, 100));
+export const confirmed = (title: string, text: string, ok: string, no = "Cancel") => ask({ title, text, ok, no }).then((a) => a !== null);
+
+export function AskLayer() {
+  const q = useAsk((s) => s.q);
+  const box = useRef<HTMLDialogElement>(null);
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (!q) return;
+    box.current?.showModal();
+    input.current?.select();
+  }, [q]);
+  if (!q) return null;
+  const answer = (a: string | null) => {
+    useAsk.setState({ q: null });
+    q.done(a);
+  };
+  return (
+    <dialog
+      ref={box}
+      className="ask"
+      aria-labelledby="ask-title"
+      onCancel={(e) => (e.preventDefault(), answer(null))}
+      onKeyDown={(e) => e.stopPropagation()} // keys typed here must not control the music
+      onClick={(e) => e.target === box.current && answer(null)}
+    >
+      <form onSubmit={(e) => (e.preventDefault(), answer(input.current?.value ?? ""))}>
+        <h2 id="ask-title">{q.title}</h2>
+        {q.text && <p className="muted">{q.text}</p>}
+        {q.value !== undefined && <input ref={input} className="text-input" defaultValue={q.value} maxLength={100} aria-labelledby="ask-title" />}
+        <div className="ask-row">
+          <button type="button" className="btn" onClick={() => answer(null)}>{q.no}</button>
+          <button className="btn dark">{q.ok}</button>
+        </div>
+      </form>
+    </dialog>
+  );
+}
+
 /** The standard menu for any song. */
 export function trackMenu(t: Track, extra: MenuItem[] = []): MenuItem[] {
   const p = usePlayer.getState();
@@ -200,8 +251,8 @@ export function trackMenu(t: Track, extra: MenuItem[] = []): MenuItem[] {
       sub: [
         {
           label: "New playlist…",
-          onClick: () => {
-            const name = window.prompt("Name for the new playlist", "My playlist");
+          onClick: async () => {
+            const name = await askText("New playlist", "My playlist", "Create");
             if (name != null) {
               lib.createPlaylist(name, t);
               toast(`Added to ${name || "New playlist"}`);
@@ -258,6 +309,13 @@ export function LikeButton({ track, size = 18 }: { track: Track; size?: number }
   );
 }
 
+/** The handle you drag a row by. */
+export const Grip = (props: ButtonHTMLAttributes<HTMLButtonElement>) => (
+  <button className="icon-btn grip" onDoubleClick={(e) => e.stopPropagation()} {...props}>
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">{[3, 8, 13].map((y) => <g key={y}><circle cx="5.5" cy={y} r="1.4" /><circle cx="10.5" cy={y} r="1.4" /></g>)}</svg>
+  </button>
+);
+
 type ListProps = {
   tracks: Track[];
   showAlbum?: boolean;
@@ -265,29 +323,39 @@ type ListProps = {
   numbered?: boolean;
   extraMenu?: (t: Track, i: number) => MenuItem[];
   onPlay?: (i: number) => void;
+  onMove?: (from: number, to: number) => void; // rows get a handle
+  picked?: (i: number) => boolean; // rows get a tick box instead of a play button
+  onPick?: (i: number, range: boolean) => void;
 };
 
-export function TrackList({ tracks, showAlbum = true, showArt = true, numbered = true, extraMenu, onPlay }: ListProps) {
+export function TrackList({ tracks, showAlbum = true, showArt = true, numbered = true, extraMenu, onPlay, onMove, picked, onPick }: ListProps) {
   const playList = usePlayer((s) => s.playList);
   const current = usePlayer((s) => s.queue[s.index]?.id);
   const playing = usePlayer((s) => s.playing);
   const showMenu = useMenu((s) => s.show);
   const go = useNav((s) => s.go);
+  const { handle, mark } = useReorder((a, b) => onMove?.(a, b));
   const play = (i: number) => (onPlay ? onPlay(i) : playList(tracks, i));
 
   return (
-    <div className={`tracklist ${showAlbum ? "with-album" : ""}`} role="list">
+    <div className={`tracklist ${showAlbum ? "with-album" : ""}`} role="list" data-list>
       {tracks.map((t, i) => {
         const isCur = t.id === current;
         return (
           <div
             key={`${t.id}-${i}`}
-            className={`track ${isCur ? "current" : ""}`}
+            className={`track ${isCur ? "current" : ""} ${picked?.(i) ? "picked" : ""} ${mark(i)}`}
             role="listitem"
-            onDoubleClick={() => play(i)}
+            data-row={i}
+            onClick={picked && ((e) => !(e.target as HTMLElement).closest("button, input") && onPick?.(i, e.shiftKey))}
+            onDoubleClick={() => !picked && play(i)}
             onContextMenu={(e) => showMenu(e, trackMenu(t, extraMenu?.(t, i)))}
           >
             <div className="t-num">
+              {picked ? (
+                <input type="checkbox" className="row-pick" aria-label={`Select ${t.title}`} checked={picked(i)} onChange={(e) => onPick?.(i, (e.nativeEvent as unknown as globalThis.MouseEvent).shiftKey)} />
+              ) : (
+                <>
               <span className="num">{isCur && playing ? <span className="eq" aria-label="Playing"><i /><i /><i /></span> : numbered ? i + 1 : ""}</span>
               <button
                 className="row-play"
@@ -296,6 +364,8 @@ export function TrackList({ tracks, showAlbum = true, showArt = true, numbered =
               >
                 {isCur && playing ? <IPause size={16} /> : <IPlay size={16} />}
               </button>
+                </>
+              )}
             </div>
             <div className="t-main">
               {showArt && <Art src={t.thumb} className="t-art" />}
@@ -324,6 +394,7 @@ export function TrackList({ tracks, showAlbum = true, showArt = true, numbered =
               <button className="icon-btn more" title="More" onClick={(e) => showMenu(e, trackMenu(t, extraMenu?.(t, i)))}>
                 <IMore size={18} />
               </button>
+              {onMove && <Grip {...handle(i)} />}
             </div>
           </div>
         );

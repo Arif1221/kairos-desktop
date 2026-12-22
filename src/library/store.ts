@@ -6,7 +6,7 @@ import { persist } from "zustand/middleware";
 import type { Track } from "../yt/types";
 import { uid } from "../lib/format";
 
-export type LocalPlaylist = { id: string; name: string; tracks: Track[]; created: number };
+export type LocalPlaylist = { id: string; name: string; tracks: Track[]; created: number; pinned?: boolean };
 /** An album, online playlist or artist you saved from its page. */
 export type SavedItem = { kind: "album" | "playlist" | "artist"; id: string; title: string; subtitle?: string; thumb?: string; at: number };
 /** One listen: which song and when (ms). Kept for stats and auto playlists. */
@@ -25,8 +25,9 @@ type Library = {
   createPlaylist: (name: string, first?: Track) => string;
   renamePlaylist: (id: string, name: string) => void;
   deletePlaylist: (id: string) => void;
+  pinPlaylist: (id: string) => void; // or unpin it
+  setLiked: (tracks: Track[]) => void;
   addToPlaylist: (id: string, t: Track) => boolean;
-  removeFromPlaylist: (id: string, index: number) => void;
   pushHistory: (t: Track) => void;
   clearHistory: () => void;
   isSaved: (kind: SavedItem["kind"], id: string) => boolean;
@@ -81,16 +82,14 @@ export const useLibrary = create<Library>()(
       renamePlaylist: (id, name) =>
         set((s) => ({ playlists: s.playlists.map((p) => (p.id === id ? { ...p, name: name.trim() || p.name } : p)) })),
       deletePlaylist: (id) => set((s) => ({ playlists: s.playlists.filter((p) => p.id !== id) })),
+      pinPlaylist: (id) => set((s) => ({ playlists: s.playlists.map((p) => (p.id === id ? { ...p, pinned: !p.pinned } : p)) })),
+      setLiked: (tracks) => set({ liked: tracks }),
       addToPlaylist: (id, t) => {
         const p = get().playlists.find((x) => x.id === id);
         if (!p || p.tracks.some((x) => x.id === t.id)) return false;
         set((s) => ({ playlists: s.playlists.map((x) => (x.id === id ? { ...x, tracks: [...x.tracks, t] } : x)) }));
         return true;
       },
-      removeFromPlaylist: (id, index) =>
-        set((s) => ({
-          playlists: s.playlists.map((x) => (x.id === id ? { ...x, tracks: x.tracks.filter((_, i) => i !== index) } : x)),
-        })),
       pushHistory: (t) =>
         set((s) => {
           const plays = [...s.plays, { id: t.id, at: Date.now() }].slice(-MAX_PLAYS);

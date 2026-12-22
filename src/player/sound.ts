@@ -40,7 +40,7 @@ export const useSound = create<Sound>()(
   ),
 );
 
-type Graph = { ctx: AudioContext; filters: BiquadFilterNode[]; bass: BiquadFilterNode; pre: GainNode; comp: DynamicsCompressorNode; out: GainNode };
+type Graph = { ctx: AudioContext; ear: AnalyserNode; filters: BiquadFilterNode[]; bass: BiquadFilterNode; pre: GainNode; comp: DynamicsCompressorNode; out: GainNode };
 let graph: Graph | null = null;
 
 function build(): Graph {
@@ -49,6 +49,10 @@ function build(): Graph {
   const input = ctx.createGain();
   for (const el of players) ctx.createMediaElementSource(el).connect(input);
   const src = input;
+  const ear = ctx.createAnalyser(); // for beat effects; hears the song before the equaliser
+  ear.fftSize = 1024;
+  ear.smoothingTimeConstant = 0.5;
+  input.connect(ear);
   const filters = BANDS.map((f, i) => {
     const b = ctx.createBiquadFilter();
     b.type = i === 0 ? "lowshelf" : i === BANDS.length - 1 ? "highshelf" : "peaking";
@@ -72,7 +76,7 @@ function build(): Graph {
   pre.connect(comp);
   comp.connect(out);
   out.connect(ctx.destination);
-  return { ctx, filters, bass, pre, comp, out };
+  return { ctx, ear, filters, bass, pre, comp, out };
 }
 
 function apply() {
@@ -92,6 +96,15 @@ function apply() {
   g.comp.knee.setTargetAtTime(lv ? 12 : 0, t, 0.05);
   g.out.gain.setTargetAtTime(lv ? 1.6 : 1, t, 0.05);
   if (g.ctx.state === "suspended") void g.ctx.resume();
+}
+
+/** What the beat effects read. Builds the sound graph the first time. */
+export function listen(): AnalyserNode {
+  if (!graph) {
+    graph = build();
+    apply();
+  }
+  return graph.ear;
 }
 
 useSound.subscribe(apply);

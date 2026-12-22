@@ -36,6 +36,8 @@ type Player = {
   playNext: (t: Track) => void;
   addToQueue: (t: Track) => void;
   removeAt: (i: number) => void;
+  moveInQueue: (from: number, to: number) => void;
+  setUpcoming: (tracks: Track[]) => void; // replaces everything after the playing song
   extend: (tracks: Track[]) => void;
   toggleShuffle: () => void;
   cycleRepeat: () => void;
@@ -139,6 +141,18 @@ export const usePlayer = create<Player>()(
           const queue = s.queue.filter((_, j) => j !== i);
           return { queue, index: i < s.index ? s.index - 1 : s.index };
         }),
+
+      moveInQueue: (from, to) =>
+        set((s) => {
+          if (from === to || !s.queue[from] || !s.queue[to]) return s;
+          const queue = [...s.queue];
+          queue.splice(to, 0, ...queue.splice(from, 1));
+          // The playing song keeps playing, wherever it ends up.
+          const index = s.index === from ? to : from < s.index && to >= s.index ? s.index - 1 : from > s.index && to <= s.index ? s.index + 1 : s.index;
+          return { queue, index };
+        }),
+
+      setUpcoming: (tracks) => set((s) => ({ queue: [...s.queue.slice(0, s.index + 1), ...tracks] })),
 
       extend: (tracks) =>
         set((s) => {

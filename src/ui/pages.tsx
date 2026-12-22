@@ -2,11 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { addFolder, removeFolder, scan, useLocalFiles } from "../library/localFiles";
-import { getVersion } from "@tauri-apps/api/app";
-import { checkForUpdate } from "../lib/updates";
-import { BANDS, PRESETS, useSound } from "../player/sound";
-import { clearCache, download, removeSaved, sizeText, useOffline } from "../library/offline";
-import { LANGUAGES, useLyricsPrefs } from "../lib/lyricsPrefs";
+import { download, removeSaved, sizeText, useOffline } from "../library/offline";
 import { yt } from "../yt/client";
 import * as music from "../yt/music";
 import type { Card, Collection as CollectionData, Track } from "../yt/types";
@@ -14,13 +10,11 @@ import { useAsync } from "../lib/useAsync";
 import { totalTime } from "../lib/format";
 import { usePlayer } from "../player/store";
 import { useLibrary, type SavedItem, type SortBy } from "../library/store";
-import { backUp, restore } from "../library/backup";
 import { AUTO_LISTS, autoPlaylist, stats, type AutoId } from "../library/insights";
-import { LOOKS, useSettings, type Template, type Theme } from "../theme/settings";
-import { SEEK_SCENES, SceneArt } from "./shell";
 import { useNav } from "./nav";
 import { toast } from "./toast";
-import { Art, Artists, CardTile, Carousel, ErrorBox, QuickPicks, Spinner, TrackList, useMenu } from "./common";
+import { deleteList, inOrder, ManagedList, playlistMenu, renameList } from "./lists";
+import { Art, Artists, confirmed, CardTile, Carousel, ErrorBox, QuickPicks, Spinner, TrackList, useMenu } from "./common";
 import { IDownload, IEdit, IPlus, IHeart, IHeartFill, IMore, IPlay, IRadio, IShuffle, ITrash } from "./icons";
 
 /** Long album and artist texts start folded to four lines. */
@@ -242,9 +236,9 @@ function DownloadButton({ tracks }: { tracks: Track[] }) {
       className={`btn ${all ? "on" : ""}`}
       disabled={busy}
       title={all ? "Remove these downloads" : "Keep these songs on this PC"}
-      onClick={() => {
+      onClick={async () => {
         if (!all) return download(tracks);
-        if (window.confirm(`Remove ${tracks.length} downloaded songs from this PC?`)) {
+        if (await confirmed("Remove these downloads?", `${tracks.length} downloaded songs will be deleted from this PC. You can download them again.`, "Remove")) {
           void removeSaved(tracks.map((t) => t.id)).then(() => toast("Downloads removed"));
         }
       }}
@@ -466,7 +460,7 @@ export function Liked() {
         <PlayButtons tracks={liked} />
         <DownloadButton tracks={liked} />
       </Hero>
-      {liked.length ? <TrackList tracks={liked} /> : <p className="center-msg">Songs you like (♥) show up here.</p>}
+      {liked.length ? <ManagedList tracks={liked} save={useLibrary.getState().setLiked} removeLabel="Remove from Liked songs" /> : <p className="center-msg">Songs you like (♥) show up here.</p>}
     </div>
   );
 }
@@ -479,7 +473,7 @@ export function History() {
       <Hero kind="Your library" title="Recently played" meta={<span>{history.length} songs</span>}>
         <PlayButtons tracks={history} />
         {history.length > 0 && (
-          <button className="btn ghost" onClick={() => window.confirm("Clear your listening history?") && clear()}>
+          <button className="btn ghost" onClick={async () => (await confirmed("Clear your listening history?", "This empties Recently played. Your stats stay.", "Clear")) && clear()}>
             Clear history
           </button>
         )}
@@ -491,11 +485,11 @@ export function History() {
 
 export function LocalPlaylist({ id }: { id: string }) {
   const pl = useLibrary((s) => s.playlists.find((p) => p.id === id));
-  const { renamePlaylist, deletePlaylist, removeFromPlaylist, sortPlaylist, removeDuplicates, duplicatePlaylist, setTracks } = useLibrary.getState();
+  const { sortPlaylist, removeDuplicates, duplicatePlaylist, setTracks, pinPlaylist } = useLibrary.getState();
   const go = useNav((s) => s.go);
   const showMenu = useMenu((s) => s.show);
-  const [undo, setUndo] = useState<{ label: string; tracks: Track[] } | null>(null);
   if (!pl) return <div className="page center-msg">This playlist was deleted.</div>;
+  const undo = (label: string, tracks: Track[]) => toast(label, { label: "Undo", run: () => setTracks(pl.id, tracks) });
   return (
     <div className="page">
       <Hero
@@ -509,23 +503,14 @@ export function LocalPlaylist({ id }: { id: string }) {
         <button
           className="icon-btn"
           title="Rename"
-          onClick={() => {
-            const name = window.prompt("Rename playlist", pl.name);
-            if (name != null) renamePlaylist(pl.id, name);
-          }}
+          onClick={() => void renameList(pl)}
         >
           <IEdit size={18} />
         </button>
         <button
           className="icon-btn"
           title="Delete playlist"
-          onClick={() => {
-            if (window.confirm(`Delete “${pl.name}”? This can't be undone.`)) {
-              deletePlaylist(pl.id);
-              go({ name: "home" });
-              toast("Playlist deleted");
-            }
-          }}
+          onClick={async () => (await deleteList(pl)) && go({ name: "library" })}
         >
           <ITrash size={18} />
         </button>
@@ -536,9 +521,10 @@ export function LocalPlaylist({ id }: { id: string }) {
           onClick={(e) => {
             const sortBy = (by: SortBy, label: string) => () => {
               const old = sortPlaylist(pl.id, by);
-              if (old) setUndo({ label, tracks: old });
+              if (old) undo(label, old);
             };
             showMenu(e, [
+              { label: pl.pinned ? "Unpin" : "Pin to the top", onClick: () => pinPlaylist(pl.id) },
               {
                 label: "Sort by",
                 sub: [
@@ -554,7 +540,7 @@ export function LocalPlaylist({ id }: { id: string }) {
                 onClick: () => {
                   const old = pl.tracks;
                   const n = removeDuplicates(pl.id);
-                  if (n) setUndo({ label: `Removed ${n} duplicate${n > 1 ? "s" : ""}`, tracks: old });
+                  if (n) undo(`Removed ${n} duplicate${n > 1 ? "s" : ""}`, old);
                   else toast("No duplicates in this playlist");
                 },
               },
@@ -570,26 +556,9 @@ export function LocalPlaylist({ id }: { id: string }) {
         >
           <IMore size={18} />
         </button>
-        {undo && (
-          <span className="undo">
-            {undo.label}
-            <button
-              className="link strong"
-              onClick={() => {
-                setTracks(pl.id, undo.tracks);
-                setUndo(null);
-              }}
-            >
-              Undo
-            </button>
-          </span>
-        )}
       </Hero>
       {pl.tracks.length ? (
-        <TrackList
-          tracks={pl.tracks}
-          extraMenu={(_, i) => ["sep", { label: "Remove from this playlist", danger: true, onClick: () => removeFromPlaylist(pl.id, i) }]}
-        />
+        <ManagedList key={pl.id} tracks={pl.tracks} save={(t) => setTracks(pl.id, t)} removeLabel="Remove from this playlist" />
       ) : (
         <p className="center-msg">Right-click any song and choose “Add to playlist”.</p>
       )}
@@ -602,6 +571,13 @@ export function Library() {
   const { liked, history, saved, playlists, plays, known } = useLibrary();
   const downloadCount = useOffline((s) => Object.values(s.saved).filter((x) => x.kind === "download").length);
   const go = useNav((s) => s.go);
+  const [find, setFind] = useState("");
+  const [sort, setSort] = useState<"added" | "name" | "size">("added");
+  const has = (text: string) => text.toLocaleLowerCase().includes(find.trim().toLocaleLowerCase());
+  const byName = (a: string, b: string) => a.localeCompare(b);
+  const mine = inOrder(
+    playlists.filter((p) => has(p.name)).sort((a, b) => (sort === "name" ? byName(a.name, b.name) : sort === "size" ? b.tracks.length - a.tracks.length : b.created - a.created)),
+  );
   const tile = (title: string, sub: string, onClick: () => void, thumb?: string) => (
     <button className="lib-tile" onClick={onClick} key={title + sub}>
       <Art src={thumb} />
@@ -625,8 +601,14 @@ export function Library() {
         <button className="btn" onClick={() => go({ name: "import" })}>
           <IPlus size={16} /> Import a playlist
         </button>
+        <input className="text-input" type="search" placeholder="Find in your library" aria-label="Find in your library" value={find} onChange={(e) => setFind(e.target.value)} />
+        <select className="select" aria-label="Sort" value={sort} onChange={(e) => setSort(e.target.value as typeof sort)}>
+          <option value="added">Newest first</option>
+          <option value="name">By name</option>
+          <option value="size">Most songs first</option>
+        </select>
       </div>
-      <div className="lib-grid">
+      {!find.trim() && <div className="lib-grid">
         {tile("Liked songs", `${liked.length} songs`, () => go({ name: "liked" }), liked[0]?.thumb)}
         {tile("Recently played", `${history.length} songs`, () => go({ name: "history" }), history[0]?.thumb)}
         {tile("Downloads", `${downloadCount === 1 ? "1 song" : `${downloadCount} songs`} on this PC`, () => go({ name: "downloads" }))}
@@ -634,22 +616,23 @@ export function Library() {
           const list = autoPlaylist(a.id, plays, known, liked);
           return tile(a.title, list.length ? `${list.length} songs` : "Fills up as you listen", () => go({ name: "auto", id: a.id }), list[0]?.thumb);
         })}
-      </div>
-      {playlists.length > 0 && (
+      </div>}
+      {mine.length > 0 && (
         <Carousel title="Your playlists">
-          {playlists.map((p) => (
-            <div key={p.id} className="card" role="button" tabIndex={0} onClick={() => go({ name: "local", id: p.id })} onKeyDown={(e) => e.key === "Enter" && go({ name: "local", id: p.id })}>
+          {mine.map((p) => (
+            <div key={p.id} className="card" role="button" tabIndex={0} onClick={() => go({ name: "local", id: p.id })} onKeyDown={(e) => e.key === "Enter" && go({ name: "local", id: p.id })} onContextMenu={(e) => playlistMenu(e, p)}>
               <div className="card-art">
                 <Art src={p.tracks[0]?.thumb} />
               </div>
               <div className="card-title">{p.name}</div>
-              <div className="card-sub">{p.tracks.length} songs</div>
+              <div className="card-sub">{p.pinned ? "Pinned · " : ""}{p.tracks.length} songs</div>
             </div>
           ))}
         </Carousel>
       )}
       {kinds.map(([k, title]) => {
-        const items = saved.filter((x) => x.kind === k);
+        const items = saved.filter((x) => x.kind === k && has(`${x.title} ${x.subtitle ?? ""}`));
+        if (sort === "name") items.sort((a, b) => byName(a.title, b.title));
         if (!items.length) return null;
         return (
           <Carousel key={k} title={title}>
@@ -659,7 +642,8 @@ export function Library() {
           </Carousel>
         );
       })}
-      {!saved.length && <p className="muted">Albums, playlists and artists you save with the heart on their page show up here.</p>}
+      {find.trim() && !mine.length && !saved.some((x) => has(`${x.title} ${x.subtitle ?? ""}`)) && <p className="muted">Nothing in your library matches “{find.trim()}”.</p>}
+      {!saved.length && !find.trim() && <p className="muted">Albums, playlists and artists you save with the heart on their page show up here.</p>}
     </div>
   );
 }
@@ -732,292 +716,6 @@ export function Stats() {
         </section>
       )}
       {!st.plays && <p className="muted">Play some music and your stats start here. Everything stays on this PC.</p>}
-    </div>
-  );
-}
-
-function Equalizer() {
-  const s = useSound();
-  const setBand = (i: number, v: number) => {
-    const gains = [...s.gains];
-    gains[i] = v;
-    s.set({ gains, preset: "Custom" });
-  };
-  return (
-    <section className="setting" id="sound">
-      <h2>Sound</h2>
-      <label className="switch">
-        <input type="checkbox" checked={s.on} onChange={(e) => s.set({ on: e.target.checked })} />
-        <span>Use the equaliser and sound effects</span>
-      </label>
-      <div className={`eq-box ${s.on ? "" : "off"}`} aria-disabled={!s.on}>
-        <div className="tabs">
-          {Object.keys(PRESETS).map((name) => (
-            <button key={name} className={`chip ${s.preset === name ? "on" : ""}`} disabled={!s.on} onClick={() => s.set({ preset: name, gains: PRESETS[name] })}>
-              {name}
-            </button>
-          ))}
-          {s.preset === "Custom" && <span className="chip on">Custom</span>}
-        </div>
-        <div className="eq-bands">
-          {BANDS.map((f, i) => (
-            <label key={f} className="eq-band">
-              <span className="eq-db">{s.gains[i] > 0 ? "+" : ""}{s.gains[i]}</span>
-              <span className="eq-slot">
-              <input
-                type="range"
-                min={-12}
-                max={12}
-                step={1}
-                value={s.gains[i]}
-                style={{ ["--pct" as string]: `${((s.gains[i] + 12) / 24) * 100}%` }}
-                disabled={!s.on}
-                aria-label={`${f < 1000 ? f : f / 1000 + "k"} Hz`}
-                onChange={(e) => setBand(i, Number(e.target.value))}
-                onDoubleClick={() => setBand(i, 0)}
-              />
-              </span>
-              <span className="eq-hz">{f < 1000 ? f : `${f / 1000}k`}</span>
-            </label>
-          ))}
-        </div>
-        <label className="eq-row">
-          <span>Bass boost</span>
-          <input type="range" min={0} max={12} step={1} value={s.bass} style={{ ["--pct" as string]: `${(s.bass / 12) * 100}%` }} disabled={!s.on} onChange={(e) => s.set({ bass: Number(e.target.value) })} />
-          <span className="eq-db">{s.bass ? `+${s.bass} dB` : "Off"}</span>
-        </label>
-        <label className="switch">
-          <input type="checkbox" checked={s.level} disabled={!s.on} onChange={(e) => s.set({ level: e.target.checked })} />
-          <span>Even out loud and quiet songs</span>
-        </label>
-        <p className="setting-note">Double-click a slider to reset it. Changes are instant.</p>
-      </div>
-    </section>
-  );
-}
-
-// Each look: name, what it's like, and the theme it starts with.
-const LOOK_INFO: Record<Template, { label: string; about: string; theme?: Theme }> = {
-  sleeve: { label: "Sleeve", about: "The album you're playing stays on the left" },
-  studio: { label: "Studio", about: "Compact, with a sidebar and lists", theme: "dark" },
-  gallery: { label: "Gallery", about: "Menu on top, big square covers", theme: "light" },
-};
-
-export function Settings() {
-  const s = useSettings();
-  const ly = useLyricsPrefs();
-  const [version, setVersion] = useState("");
-  useEffect(() => {
-    void getVersion().then(setVersion).catch(() => undefined);
-  }, []);
-  const cacheBytes = useOffline((x) => Object.values(x.saved).filter((v) => v.kind === "cache").reduce((n, v) => n + v.size, 0));
-  const themes: [Theme, string][] = [
-    ["dark", "Dark"],
-    ["light", "Light"],
-    ["black", "Pure black"],
-  ];
-  return (
-    <div className="page settings">
-      <h1 className="greeting">Make it <b>yours</b></h1>
-      <section className="setting">
-        <h2>Look</h2>
-        <div className="looks">
-          {LOOKS.map((id) => (
-            <button key={id} className={`look ${s.template === id ? "on" : ""}`} aria-pressed={s.template === id} onClick={() => s.set({ template: id, theme: LOOK_INFO[id].theme ?? s.theme })}>
-              <span className={`sw sw-${id}`} aria-hidden="true"><i /><i /><i /></span>
-              <b>{LOOK_INFO[id].label}</b>
-              <span className="fine">{LOOK_INFO[id].about}</span>
-            </button>
-          ))}
-        </div>
-      </section>
-      <section className="setting">
-        <h2>Theme</h2>
-        <div className="tabs">
-          {themes.map(([id, label]) => (
-            <button key={id} className={`chip ${s.theme === id ? "on" : ""}`} onClick={() => s.set({ theme: id })}>
-              {label}
-            </button>
-          ))}
-        </div>
-      </section>
-      <section className="setting">
-        <h2>Seek bar scene</h2>
-        <div className="scene-pick">
-          {SEEK_SCENES.map(([id, label]) => (
-            <button key={id} className={s.seekScene === id ? "on" : ""} aria-pressed={s.seekScene === id} onClick={() => s.set({ seekScene: id })}>
-              <span className={`starry scene-${id}`}>
-                <span className="starry-fill" />
-                <SceneArt scene={id} />
-              </span>
-              {label}
-            </button>
-          ))}
-        </div>
-        <div className="tabs" style={{ marginTop: 10 }}>
-          {(["off", "slow", "normal", "fast"] as const).map((m) => (
-            <button key={m} className={`chip ${s.motion === m ? "on" : ""}`} onClick={() => s.set({ motion: m })}>
-              {m === "off" ? "No motion" : m === "slow" ? "Slow" : m === "normal" ? "Normal" : "Fast"}
-            </button>
-          ))}
-        </div>
-      </section>
-      <section className="setting">
-        <h2>Colour from album art</h2>
-        <label className="switch">
-          <input type="checkbox" checked={s.followArt} onChange={(e) => s.set({ followArt: e.target.checked })} />
-          <span>Match the accent colour to the song that's playing</span>
-        </label>
-      </section>
-      <section className="setting">
-        <h2>Blurred cover background</h2>
-        <div className="tabs">
-          {(["soft", "strong", "off"] as const).map((b) => (
-            <button key={b} className={`chip ${s.blur === b ? "on" : ""}`} onClick={() => s.set({ blur: b })}>
-              {b === "soft" ? "Soft" : b === "strong" ? "Strong" : "Off"}
-            </button>
-          ))}
-        </div>
-      </section>
-      <section className="setting">
-        <h2>Lyrics size</h2>
-        <div className="tabs">
-          {(["s", "m", "l"] as const).map((z) => (
-            <button key={z} className={`chip ${s.lyricsSize === z ? "on" : ""}`} onClick={() => s.set({ lyricsSize: z })}>
-              {z === "s" ? "Small" : z === "m" ? "Medium" : "Large"}
-            </button>
-          ))}
-        </div>
-      </section>
-      <Equalizer />
-      <section className="setting">
-        <h2>Playback</h2>
-        <label className="switch">
-          <input type="checkbox" checked={s.smartShuffle} onChange={(e) => s.set({ smartShuffle: e.target.checked })} />
-          <span>Smart shuffle: spread out songs by the same artist and album</span>
-        </label>
-        <label className="switch">
-          <input type="checkbox" checked={s.gapless} onChange={(e) => s.set({ gapless: e.target.checked })} />
-          <span>Gapless: get the next song ready so it starts the moment this one ends</span>
-        </label>
-        <label className="switch">
-          <input type="checkbox" checked={s.videoSubs} onChange={(e) => s.set({ videoSubs: e.target.checked })} />
-          <span>Show lyrics as subtitles over videos</span>
-        </label>
-        <div className="tabs" style={{ marginTop: 8 }}>
-          {[480, 720, 1080].map((h) => (
-            <button key={h} className={`chip ${s.videoHeight === h ? "on" : ""}`} onClick={() => s.set({ videoHeight: h })}>
-              Video up to {h}p
-            </button>
-          ))}
-        </div>
-      </section>
-      <section className="setting">
-        <h2>Audio quality</h2>
-        <div className="tabs">
-          {(["high", "normal", "low"] as const).map((q) => (
-            <button key={q} className={`chip ${s.quality === q ? "on" : ""}`} onClick={() => s.set({ quality: q })}>
-              {q === "high" ? "High (160 kbps)" : q === "normal" ? "Normal (128 kbps)" : "Data saver (~50 kbps)"}
-            </button>
-          ))}
-        </div>
-        <p className="setting-note">Applies from the next song. Downloads use this quality too.</p>
-      </section>
-      <section className="setting">
-        <h2>Keep songs you play</h2>
-        <div className="tabs">
-          {[0, 512, 1024, 2048, 5120].map((mb) => (
-            <button key={mb} className={`chip ${s.cacheMb === mb ? "on" : ""}`} onClick={() => s.set({ cacheMb: mb })}>
-              {mb === 0 ? "Off" : mb < 1024 ? `${mb} MB` : `${mb / 1024} GB`}
-            </button>
-          ))}
-        </div>
-        <p className="setting-note">
-          Songs you play are saved on this PC up to this size, so they start instantly and play offline. Now using {sizeText(cacheBytes)}.{" "}
-          <button className="link" onClick={() => void clearCache().then(() => toast("Cache cleared"))}>Clear it</button>
-        </p>
-      </section>
-      <section className="setting">
-        <h2>Word-by-word lyrics</h2>
-        <label className="switch">
-          <input type="checkbox" checked={ly.words} onChange={(e) => ly.set({ words: e.target.checked })} />
-          <span>Light up each word as it's sung, when the lyrics have word timing</span>
-        </label>
-      </section>
-      <section className="setting">
-        <h2>Translate lyrics into</h2>
-        <select className="select" value={ly.to} onChange={(e) => ly.set({ to: e.target.value })}>
-          {LANGUAGES.map(([code, name]) => (
-            <option key={code} value={code}>{name}</option>
-          ))}
-        </select>
-      </section>
-      <section className="setting">
-        <h2>Updates</h2>
-        <p className="setting-note">You have Kairos {version || "…"}.</p>
-        <div className="tabs">
-          <button
-            className="btn"
-            onClick={async () => {
-              const u = await checkForUpdate(true);
-              toast(u ? `Kairos ${u.version} is out. Use the note on screen to get it.` : "You have the newest version");
-            }}
-          >
-            Check for updates
-          </button>
-        </div>
-      </section>
-      <section className="setting">
-        <h2>Backup</h2>
-        <p className="fine">One file with your liked songs, playlists, saved albums and artists, listening history, lyrics you edited and settings. Restoring only adds; it never removes anything.</p>
-        <div className="tabs">
-          <button
-            className="btn"
-            onClick={() =>
-              backUp()
-                .then((p) => p && toast("Backup saved"))
-                .catch((e) => toast(`Couldn't save the backup: ${e}`))
-            }
-          >
-            Back up to a file
-          </button>
-          <button
-            className="btn"
-            onClick={() =>
-              restore(() => window.confirm("Also restore the settings from this backup (theme, colours, lyrics size)?"))
-                .then((r) => r && toast(`Restored ${r.liked} liked songs, ${r.playlists} playlists, ${r.saved} saved items and ${r.plays} plays`))
-                .catch((e) => toast(e instanceof Error ? e.message : `Couldn't restore: ${e}`))
-            }
-          >
-            Restore from a file
-          </button>
-        </div>
-      </section>
-      <section className="setting">
-        <h2>Keyboard shortcuts</h2>
-        <dl className="keys">
-          {[
-            ["Space", "Play or pause"],
-            ["← / →", "Back or forward 5 seconds"],
-            ["Shift + ← / →", "Previous or next song"],
-            ["↑ / ↓", "Volume up or down"],
-            ["M", "Mute"],
-            ["L", "Lyrics"],
-            ["Ctrl + K", "Search"],
-            ["Esc", "Close Now Playing"],
-          ].map(([k, v]) => (
-            <div key={k}>
-              <dt>
-                <kbd>{k}</kbd>
-              </dt>
-              <dd>{v}</dd>
-            </div>
-          ))}
-        </dl>
-      </section>
-      <p className="fine">
-        Kairos Music reads YouTube Music anonymously from your own PC. Your likes, playlists and history are stored only on this PC.
-      </p>
     </div>
   );
 }

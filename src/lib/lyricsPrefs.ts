@@ -6,6 +6,8 @@ import { persist } from "zustand/middleware";
 import type { SourceId } from "./lyrics";
 
 export type Extra = "off" | "translate" | "romanize";
+/** A scrolling list, or one of the styles that show a line or two at a time. */
+export type LyricsStyle = "list" | "kinetic" | "karaoke" | "spotlight" | "word" | "type" | "bounce";
 type SongPref = { source?: SourceId; offset?: number };
 
 type LyricsPrefs = {
@@ -14,7 +16,7 @@ type LyricsPrefs = {
   extra: Extra;
   to: string; // translate into this language code
   words: boolean; // highlight word by word when the source has word timing
-  style: "list" | "kinetic"; // a scrolling list, or one big line at a time
+  style: LyricsStyle;
   setSong: (id: string, p: SongPref) => void;
   setCustom: (id: string, text: string | null) => void;
   set: (p: Partial<Pick<LyricsPrefs, "extra" | "to" | "words" | "style">>) => void;

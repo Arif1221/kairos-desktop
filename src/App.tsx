@@ -5,10 +5,14 @@ import { useSettings, type Theme } from "./theme/settings";
 import { checkForUpdate } from "./lib/updates";
 import { cover, deep, mix, pastel, readCover, tune, type Cover, type RGB } from "./theme/accent";
 import { useNav, type Route } from "./ui/nav";
-import { MenuLayer, useMenu } from "./ui/common";
+import { AskLayer, MenuLayer, useMenu } from "./ui/common";
 import { ErrorBoundary } from "./ui/ErrorBoundary";
 import { Import } from "./ui/importer";
-import { Artist, AutoList, Collection, Downloads, LocalFiles, History, Home, Library, Liked, LocalPlaylist, Search, Settings, Stats } from "./ui/pages";
+import { Artist, AutoList, Collection, Downloads, LocalFiles, History, Home, Library, Liked, LocalPlaylist, Search, Stats } from "./ui/pages";
+import { BeatBackdrop } from "./ui/effects";
+import { CornerPet } from "./ui/pets";
+import { Settings } from "./ui/settings";
+import { MiniVideo } from "./ui/video";
 import { NowPlaying, PlayerBar, Sidebar, SleevePanel, TitleBar, Toasts, TopBar } from "./ui/shell";
 
 
@@ -32,8 +36,9 @@ function Page({ route }: { route: Route }) {
   }
 }
 
-// Used until a cover is read, or when the accent shouldn't follow it.
-const AMBER: RGB = [240, 177, 60];
+const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)) as RGB;
+// Light enough by default that you can still make out the artwork. In pixels of a 256px copy.
+const DEPTH = { clear: 6, soft: 12, dreamy: 24 };
 const SLATE: RGB = [72, 76, 86];
 const PAGE: Record<Theme, RGB> = { light: [246, 246, 244], dark: [18, 18, 19], black: [0, 0, 0] };
 const WHITE: RGB = [255, 255, 255];
@@ -49,17 +54,17 @@ const TINT = { soft: 0.6, strong: 0.45, off: 1 };
  * and --panel, the player's plain colour when there is no picture.
  */
 function useTheme() {
-  const { template, motion, theme, followArt, blur } = useSettings();
+  const { template, motion, theme, followArt, accent, blur, blurDepth, font, corners } = useSettings();
   const thumb = usePlayer((s) => s.queue[s.index]?.thumb);
   useEffect(() => {
     const root = document.documentElement;
-    Object.assign(root.dataset, { theme, template, motion, blur });
+    Object.assign(root.dataset, { theme, template, motion, blur, font, corners });
     let live = true;
     const css = (name: string, [r, g, b]: RGB) => root.style.setProperty(name, `${r} ${g} ${b}`);
     const apply = (c: Cover | null) => {
       if (!live) return;
       const showing = c && blur !== "off";
-      const colour = (followArt && c?.accent) || AMBER;
+      const colour = (followArt && c?.accent) || rgb(accent);
       const spot = c && (theme === "light" ? c.dark : c.bright);
       const tint = showing && spot ? cover(PAGE[theme], spot, TEXT[theme], TINT[blur], 7.2) : 1;
       const behind = spot ? mix(PAGE[theme], spot, tint) : PAGE[theme];
@@ -71,12 +76,12 @@ function useTheme() {
       root.style.setProperty("--tint", String(tint));
       root.style.setProperty("--shade", String(showing ? cover(BLACK, c.bright, WHITE, 0.2, 6.2) : 0));
     };
-    if (thumb) void readCover(thumb).then(apply);
+    if (thumb) void readCover(thumb, DEPTH[blurDepth]).then(apply);
     else apply(null);
     return () => {
       live = false;
     };
-  }, [theme, followArt, thumb, template, motion, blur]);
+  }, [theme, followArt, accent, thumb, template, motion, blur, blurDepth, font, corners]);
 }
 
 /** True when there's room for Sleeve's side panel. The same width as the styles' small-window rules. */
@@ -140,6 +145,10 @@ function useShortcuts() {
         case "L":
           p.patch(p.nowOpen && p.panel === "lyrics" ? { nowOpen: false } : { nowOpen: true, panel: "lyrics" });
           break;
+        case "q":
+        case "Q":
+          p.patch(p.nowOpen && p.panel === "queue" ? { nowOpen: false } : { nowOpen: true, panel: "queue" });
+          break;
         case "Escape":
           if (!useMenu.getState().open) p.patch({ nowOpen: false }); // Esc closes an open menu first
           break;
@@ -198,7 +207,11 @@ export default function App() {
         </ErrorBoundary>
       )}
       {!split && <PlayerBar />}
+      <MiniVideo />
+      <BeatBackdrop />
+      <CornerPet />
       <MenuLayer />
+      <AskLayer />
       <Toasts />
     </div>
   );

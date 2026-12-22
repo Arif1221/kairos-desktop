@@ -91,8 +91,9 @@ export function cover(over: RGB, spot: RGB, text: RGB, least: number, ratio: num
   return Math.min(share, 1);
 }
 
-export async function readCover(url: string): Promise<Cover | null> {
-  const hit = cache.get(url);
+export async function readCover(url: string, blur: number): Promise<Cover | null> {
+  const key = `${blur}|${url}`;
+  const hit = cache.get(key);
   if (hit) return hit;
   try {
     const res = await httpFetch(url);
@@ -134,8 +135,9 @@ export async function readCover(url: string): Promise<Cover | null> {
       soft.width = soft.height = 256;
       const sctx = soft.getContext("2d");
       if (!sctx) return null;
-      sctx.filter = "blur(6px) saturate(1.25)"; // light enough that you can still make out the artwork
-      sctx.drawImage(img, -16, -16, 288, 288); // bigger than the canvas, so the blur has no see-through edges
+      sctx.filter = `blur(${blur}px) saturate(1.25)`;
+      const edge = blur * 2.5;
+      sctx.drawImage(img, -edge, -edge, 256 + edge * 2, 256 + edge * 2); // bigger than the canvas, so the blur has no see-through edges
       const bp = sctx.getImageData(0, 0, 256, 256).data;
       let bright: RGB = [0, 0, 0];
       let dark: RGB = [255, 255, 255];
@@ -146,7 +148,7 @@ export async function readCover(url: string): Promise<Cover | null> {
       }
       const cover: Cover = { accent: avg, tone: all.map((v) => Math.round(v / n)) as RGB, blur: soft.toDataURL("image/jpeg", 0.9), bright, dark };
       if (cache.size >= MAX_COVERS) cache.delete(cache.keys().next().value!);
-      cache.set(url, cover);
+      cache.set(key, cover);
       return cover;
     } finally {
       URL.revokeObjectURL(blobUrl);
