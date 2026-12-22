@@ -1,9 +1,9 @@
 // Settings, in sections. The pictures of seek bars, pets and lyrics are the real ones.
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { getVersion } from "@tauri-apps/api/app";
 import { create } from "zustand";
-import { checkForUpdate } from "../lib/updates";
+import { checkForUpdate, downloadUpdate, installUpdate, openUpdate, useUpdate } from "../lib/updates";
 import { LANGUAGES, useLyricsPrefs } from "../lib/lyricsPrefs";
 import { BANDS, PRESETS, useSound } from "../player/sound";
 import { usePlayer } from "../player/store";
@@ -11,9 +11,10 @@ import { clearCache, sizeText, useOffline } from "../library/offline";
 import { backUp, restore } from "../library/backup";
 import { DEFAULTS, LOOKS, useSettings, values, type Template, type Theme, type Values } from "../theme/settings";
 import { confirmed } from "./common";
-import { MODES, MOTIONS } from "./lyrics";
+import { DIMS, MODES, MOTIONS, NOW_SIZES, useLyricsLook, WORD_MOTIONS } from "./lyrics";
 import { useNav } from "./nav";
-import { PET_NAMES, PetArt } from "./pets";
+import { PetArt } from "./petArt";
+import { PET_NAMES, PET_PLACES } from "./pets";
 import { SEEK_SCENES, SeekArt, SIMPLE_SEEKS } from "./seek";
 import { toast } from "./toast";
 
@@ -178,14 +179,30 @@ function PlayerSettings() {
   );
 }
 
+/** Sings its line over and over, so you see the word animation you pick. */
+function SungSample({ words }: { words: boolean }) {
+  const [sung, setSung] = useState(0);
+  const text = ["The ", "line ", "being ", "sung"];
+  useEffect(() => {
+    if (!words) return;
+    const t = setInterval(() => setSung((n) => (n + 1) % 8), 450);
+    return () => clearInterval(t);
+  }, [words]);
+  if (!words) return text.join("");
+  return text.map((w, i) => (
+    <Fragment key={i}><span className={`w ${i < sung ? "on" : ""} ${i === sung - 1 ? "at" : ""}`} style={{ "--d": "0.4s" } as CSSProperties}>{w.trim()}</span> </Fragment>
+  ));
+}
+
 function LyricsSettings() {
   const ly = useLyricsPrefs();
+  const look = useLyricsLook();
   const s = useSettings();
   return (
     <>
-      <div className={`lyr-sample lyrics synced size-${s.lyricsSize} al-${s.lyricsAlign} sp-${s.lyricsSpacing} mo-${s.lyricsMotion}`} aria-hidden="true">
+      <div className={`lyr-sample lyrics synced ${look} mo-${s.lyricsMotion}`} aria-hidden="true">
         <span className="lyric">The line before it</span>
-        <span className="lyric now">The line being sung</span>
+        <span className="lyric now"><SungSample words={ly.words} /></span>
         <span className="lyric">The line after it</span>
       </div>
       <Group title="Style" note="Every style except Scroll needs lyrics with timing. Without it you see the plain text.">
@@ -197,14 +214,17 @@ function LyricsSettings() {
       </Group>
       <Group title="Alignment"><Pick of="lyricsAlign" label="Alignment" list={[["left", "Left"], ["center", "Centre"], ["right", "Right"]]} /></Group>
       <Group title="Size"><Pick of="lyricsSize" label="Size" list={[["s", "Small"], ["m", "Medium"], ["l", "Large"], ["xl", "Huge"]]} /></Group>
+      <Group title="Size of the sung line" note="Next to the other lines, for the Scroll style."><Pick of="lyricsNow" label="Size of the sung line" list={(Object.keys(NOW_SIZES) as (keyof typeof NOW_SIZES)[]).map((k) => [k, NOW_SIZES[k]] as const)} /></Group>
+      <Group title="The other lines" note="How bright they are, for the Scroll style."><Pick of="lyricsDim" label="Brightness of the other lines" list={(Object.keys(DIMS) as (keyof typeof DIMS)[]).map((k) => [k, DIMS[k]] as const)} /></Group>
       <Group title="How the sung line stands out" note="For the Scroll style."><Pick of="lyricsMotion" label="Animation" list={(Object.keys(MOTIONS) as (keyof typeof MOTIONS)[]).map((m) => [m, MOTIONS[m]] as const)} /></Group>
       <Group title="Space between lines"><Pick of="lyricsSpacing" label="Spacing" list={[["tight", "Tight"], ["normal", "Normal"], ["airy", "Airy"]]} /></Group>
       <Group title="Word by word">
         <label className="switch">
           <input type="checkbox" checked={ly.words} onChange={(e) => ly.set({ words: e.target.checked })} />
-          <span>Light up each word as it's sung, when the lyrics have word timing</span>
+          <span>Light up each word as it's sung. Lyrics without word timing get a close guess.</span>
         </label>
       </Group>
+      {ly.words && <Group title="Word animation"><Pick of="lyricsWord" label="Word animation" list={(Object.keys(WORD_MOTIONS) as (keyof typeof WORD_MOTIONS)[]).map((k) => [k, WORD_MOTIONS[k]] as const)} /></Group>}
       <Group title="Translate lyrics into">
         <select className="select" value={ly.to} aria-label="Language" onChange={(e) => ly.set({ to: e.target.value })}>
           {LANGUAGES.map(([code, name]) => <option key={code} value={code}>{name}</option>)}
@@ -231,7 +251,7 @@ function EffectSettings() {
       <Group title="Visualiser" note="Drawn behind the full player.">
         <Pick of="visual" label="Visualiser" list={VISUALS} />
       </Group>
-      <Group title="Pet" note="Click it and it talks. Right-click it for its menu.">
+      <Group title="Pet" note="Click it and it talks. Pick it up and drop it anywhere. Right-click it for its menu.">
         <div className="pet-pick">
           {(Object.keys(PET_NAMES) as (keyof typeof PET_NAMES)[]).map((p) => (
             <button key={p} className={s.pet === p ? "on" : ""} aria-pressed={s.pet === p} onClick={() => s.set({ pet: p })}>
@@ -242,7 +262,7 @@ function EffectSettings() {
         </div>
         {s.pet !== "off" && (
           <>
-            <Pick of="petPlace" label="Where it lives" list={[["seek", "Rides the seek bar"], ["corner", "Anywhere, drag it around"]]} />
+            <Pick of="petPlace" label="Where it lives" list={PET_PLACES} />
             <Pick of="petSize" label="Pet size" list={[["s", "Small"], ["m", "Medium"], ["l", "Large"]]} />
             <input className="text-input" aria-label="Pet's name" placeholder="Give it a name" maxLength={24} value={s.petName} onChange={(e) => s.set({ petName: e.target.value })} />
           </>
@@ -397,7 +417,36 @@ const KEYS = [
   ["Esc", "Close Now Playing"],
 ];
 
+/** The one button that moves an update along: download, then restart. */
+export function UpdateSteps() {
+  const { stage, share, error } = useUpdate();
+  if (stage === "loading")
+    return (
+      <div className="update-load">
+        <progress value={share} aria-label="Downloading the update" />
+        <span className="fine">Downloading, {Math.round(share * 100)}%</span>
+      </div>
+    );
+  if (stage === "ready")
+    return (
+      <>
+        <span className="fine">Downloaded and checked. Kairos closes for a moment and opens again.</span>
+        <div className="update-actions"><button className="btn primary sm" onClick={() => void installUpdate()}>Restart and update</button></div>
+      </>
+    );
+  return (
+    <>
+      {stage === "failed" && <span className="fine">{error}</span>}
+      <div className="update-actions">
+        <button className="btn primary sm" onClick={() => void downloadUpdate()}>{stage === "failed" ? "Try again" : "Update now"}</button>
+        {stage === "failed" && <button className="btn ghost sm" onClick={openUpdate}>Get it from the website</button>}
+      </div>
+    </>
+  );
+}
+
 function AboutSettings() {
+  const update = useUpdate((s) => s.update);
   const [version, setVersion] = useState("");
   useEffect(() => {
     void getVersion().then(setVersion).catch(() => undefined);
@@ -406,17 +455,17 @@ function AboutSettings() {
     <>
       <Group title="Updates">
         <p className="setting-note">You have Kairos {version || "…"}.</p>
-        <div className="tabs">
-          <button
-            className="btn"
-            onClick={async () => {
-              const u = await checkForUpdate(true);
-              toast(u ? `Kairos ${u.version} is out. Use the note on screen to get it.` : "You have the newest version");
-            }}
-          >
-            Check for updates
-          </button>
-        </div>
+        {update ? (
+          <div className="update-card">
+            <b>Kairos {update.version} is out</b>
+            {update.notes && <p className="update-notes">{update.notes}</p>}
+            <UpdateSteps />
+          </div>
+        ) : (
+          <div className="tabs">
+            <button className="btn" onClick={() => checkForUpdate(true).then((u) => u || toast("You have the newest version"), () => toast("Couldn't check for updates. Try again later."))}>Check for updates</button>
+          </div>
+        )}
       </Group>
       <Group title="Keyboard shortcuts">
         <dl className="keys">

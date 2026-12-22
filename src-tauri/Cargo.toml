@@ -19,6 +19,9 @@ tauri = { version = "2", features = [] }
 tauri-plugin-http = { version = "2", features = ["unsafe-headers"] }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
 serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# Checks a downloaded update against the fingerprint GitHub gives for it.
+sha2 = "0.11"
 tauri-plugin-dialog = "2"
 tauri-plugin-opener = "2"
 # Reads titles, artists and covers from music files on this PC.

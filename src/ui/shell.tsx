@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { isLocalId } from "../library/localFiles";
-import { openUpdate, skipUpdate, useUpdate } from "../lib/updates";
+import { skipUpdate, useUpdate } from "../lib/updates";
 import { useSound } from "../player/sound";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { usePlayer } from "../player/store";
@@ -21,10 +21,10 @@ import { LyricsView } from "./lyrics";
 import { PET_NAMES } from "./pets";
 import { QueueView } from "./queue";
 import { Seek, SEEK_SCENES, SIMPLE_SEEKS } from "./seek";
-import { BEATS, COVERS, openSettings, VISUALS } from "./settings";
+import { BEATS, COVERS, openSettings, UpdateSteps, VISUALS } from "./settings";
 import { VideoView } from "./video";
 import {
-  IBack, IClock, IDownload, IDown, IExpand, IForward, IHeartFill, IHome, ILyrics, IMute, INext, IPause, IPlay,
+  IBack, IClock, IClose, IDownload, IDown, IExpand, IForward, IHeartFill, IHome, ILyrics, IMute, INext, IPause, IPlay,
   IPlus, IPrev, IQueue, IMore, IRepeat, IRepeatOne, ISearch, ISettings, IShuffle, IVolume,
 } from "./icons";
 
@@ -310,15 +310,13 @@ export function PlayerBar() {
 
 /** A small card in the sidebar when a newer Kairos is out. */
 function UpdateNote() {
-  const update = useUpdate((s) => s.update);
-  if (!update) return null;
+  const { update, hidden } = useUpdate();
+  if (!update || hidden) return null;
   return (
     <div className="update-note" role="status">
       <b>Kairos {update.version} is out</b>
-      <div className="update-actions">
-        <button className="btn primary sm" onClick={openUpdate}>Get it</button>
-        <button className="btn ghost sm" onClick={skipUpdate}>Not now</button>
-      </div>
+      <UpdateSteps />
+      <button className="icon-btn update-close" title="Not now" onClick={skipUpdate}><IClose size={14} /></button>
     </div>
   );
 }
@@ -340,7 +338,7 @@ function lookMenu(): MenuItem[] {
 // ---- Now Playing -----------------------------------------------------------
 
 /** Everything under the cover: title, seek bar, buttons, volume and tools. */
-function Controls({ track }: { track: Track }) {
+function Controls({ track, video = false }: { track: Track; video?: boolean }) {
   const patch = usePlayer((s) => s.patch);
   const error = usePlayer((s) => s.error);
   const showMenu = useMenu((s) => s.show);
@@ -372,8 +370,8 @@ function Controls({ track }: { track: Track }) {
         <LikeButton track={track} />
       </div>
       {error && <div className="np-error">{error}</div>}
-      <Seek big />
-      <Transport big />
+      {/* The video has its own seek bar and play button. */}
+      {!video && <><Seek big /><Transport big /></>}
       <div className="np-tools">
         <Volume />
         <button
@@ -478,9 +476,8 @@ export function NowPlaying({ split }: { split: boolean }) {
   if (!track) return null;
   const lyricsFocus = focus && panel === "lyrics";
   const video = videoOn && !isLocalId(track.id);
-  const view = video && <VideoView track={track} theater={theater} setTheater={setTheater} />;
   return (
-    <div className={`nowplaying ${split ? "beside" : ""} ${lyricsFocus ? "focus" : ""} ${video && theater && !lyricsFocus ? "theater" : ""}`} role="dialog" aria-label="Now Playing">
+    <div className={`nowplaying ${split ? "beside" : ""} ${lyricsFocus ? "focus" : video ? "watch" : ""} ${video && theater && !lyricsFocus ? "theater" : ""}`} role="dialog" aria-label="Now Playing">
       <Visualiser />
       <div className="np-head">
         <button className="icon-btn round big" title="Close (Esc)" aria-label="Close Now Playing" onClick={() => patch({ nowOpen: false })}>
@@ -506,11 +503,10 @@ export function NowPlaying({ split }: { split: boolean }) {
         </div>
       </div>
       <div className="np-body">
-        {split && view}
         {!split && !lyricsFocus && (
-          <section className={`np-left ${video ? "with-video" : ""}`} aria-label="Player">
-            {view || <Cover track={track} />}
-            <Controls track={track} />
+          <section className="np-left" aria-label="Player">
+            {video ? <VideoView track={track} theater={theater} setTheater={setTheater} /> : <Cover track={track} />}
+            {video ? <div className="watch-info"><Controls track={track} video /></div> : <Controls track={track} />}
           </section>
         )}
         <section className="np-right" aria-label={panel === "lyrics" ? "Lyrics" : "Up next"}>
@@ -518,7 +514,7 @@ export function NowPlaying({ split }: { split: boolean }) {
           {panel === "lyrics" && (
             <div className="np-right-foot">
               <button className="pill" onClick={() => setFocus(!focus)}>
-                {!lyricsFocus ? "Focus lyrics" : split ? "Normal lyrics" : "Show cover"}
+                {!lyricsFocus ? "Focus lyrics" : split ? "Normal lyrics" : video ? "Show video" : "Show cover"}
               </button>
               <button className="pill" aria-pressed={tools} onClick={() => setTools(!tools)}>
                 {tools ? "Hide options" : "Lyrics options"}

@@ -103,7 +103,7 @@ export function Seek({ big = false }: { big?: boolean }) {
   };
   const end = (
     <button className="time" title="Switch between time left and length" onClick={() => set({ timeLeft: !timeLeft })}>
-      {timeLeft ? `-${time(Math.max(0, duration - shown))}` : time(duration)}
+      {timeLeft && duration ? `-${time(Math.max(0, duration - shown))}` : time(duration)}
     </button>
   );
   const track = (

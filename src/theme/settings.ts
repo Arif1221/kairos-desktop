@@ -16,13 +16,16 @@ export const CHOICES = {
   lyricsAlign: ["left", "center", "right"],
   lyricsMotion: ["grow", "slide", "glow", "fade"], // how the sung line stands out in the scrolling list
   lyricsSpacing: ["tight", "normal", "airy"],
+  lyricsNow: ["same", "bit", "big", "huge"], // size of the sung line next to the others
+  lyricsWord: ["rise", "pop", "glow", "fade"], // how each word lights up
+  lyricsDim: ["bright", "soft", "faint"], // the lines that aren't sung
   quality: ["high", "normal", "low"], // which audio stream to pick
   seekScene: ["classic", "thick", "hair", "dashes", "dots", "squiggle", "bars", "glow", "starry", "waves", "sunset", "aurora", "rain", "pulse"],
   motion: ["off", "slow", "normal", "fast"], // how fast scene animations run
   beat: ["off", "gentle", "normal", "strong"], // effects that follow the sound
   visual: ["off", "bars", "wave", "dots"], // moving picture of the sound behind the full player
-  pet: ["off", "cat", "dog", "bunny", "penguin", "ghost", "robot"],
-  petPlace: ["seek", "corner"],
+  pet: ["off", "cat", "dog", "bunny", "fox", "panda", "penguin", "ghost", "robot"],
+  petPlace: ["roam", "corner", "seek"],
   petSize: ["s", "m", "l"],
   subSize: ["s", "m", "l"],
   subPlace: ["bottom", "top"],
@@ -68,13 +71,16 @@ export const DEFAULTS: Values = {
   lyricsAlign: "left",
   lyricsMotion: "grow",
   lyricsSpacing: "normal",
+  lyricsNow: "big",
+  lyricsWord: "rise",
+  lyricsDim: "soft",
   quality: "high",
   seekScene: "classic",
   motion: "normal",
   beat: "off",
   visual: "off",
   pet: "off",
-  petPlace: "seek",
+  petPlace: "roam",
   petSize: "m",
   subSize: "m",
   subPlace: "bottom",

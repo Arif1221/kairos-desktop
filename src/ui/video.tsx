@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { isLocalId } from "../library/localFiles";
 import { usePlayer } from "../player/store";
-import { audioElement, seekBy, setVideoMode, toggle, useVideo, videoUrlFor } from "../player/engine";
+import { audioElement, next, prev, seekBy, setVideoMode, toggle, useVideo, videoUrlFor } from "../player/engine";
 import { useSettings, type Values } from "../theme/settings";
 import { useAsync } from "../lib/useAsync";
 import { activeLine } from "../lib/lyrics";
@@ -13,7 +13,7 @@ import type { Track } from "../yt/types";
 import { loadLyrics } from "./lyrics";
 import { useMenu, type MenuItem } from "./common";
 import { Seek } from "./seek";
-import { IClose, IExpand, IPause, IPlay, ISettings } from "./icons";
+import { IClose, IExpand, INext, IPause, IPlay, IPrev, ISettings } from "./icons";
 
 /** The current line of the song's lyrics, as a subtitle over the video. */
 function VideoSubtitle({ track }: { track: Track }) {
@@ -147,10 +147,12 @@ export function VideoView({ track, mini = false, theater = false, setTheater }: 
         <div className="video-bar">
           <Seek />
           <div className="video-row">
+            <button className="icon-btn" title="Previous (Shift+Left)" onClick={() => prev()}><IPrev size={18} /></button>
             <button className="icon-btn" title={playing ? "Pause (Space)" : "Play (Space)"} onClick={toggle}>{playing ? <IPause size={22} /> : <IPlay size={22} />}</button>
+            <button className="icon-btn" title="Next (Shift+Right)" onClick={() => next()}><INext size={18} /></button>
             <button className="tool" title="Back 10 seconds" onClick={() => seekBy(-10)}>−10</button>
             <button className="tool" title="Forward 10 seconds" onClick={() => seekBy(10)}>+10</button>
-            {full && <span className="video-title ellipsis">{track.title}</span>}
+            {(full || theater) && <span className="video-title ellipsis">{track.title}</span>}
             <span className="grow" />
             <button className={`tool ${videoSubs ? "on" : ""}`} aria-pressed={videoSubs} title="Lyrics as subtitles" onClick={() => set({ videoSubs: !videoSubs })}>CC</button>
             <button

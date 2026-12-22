@@ -91,6 +91,10 @@ git commit -am "Kairos Music 0.2.0"
 git push                                  # to main
 ```
 
+The app finds the new release by itself and offers **Update now**: it downloads the
+installer, checks it against the SHA-256 GitHub publishes for the file, and runs it.
+Keep the installer's name ending in `-setup.exe`, or the app won't find it.
+
 Pushes that keep the same version don't release anything. The installer is
 not code-signed yet, so Windows SmartScreen shows "Unknown publisher" on
 first install (More info → Run anyway).

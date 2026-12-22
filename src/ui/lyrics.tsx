@@ -1,6 +1,6 @@
 // Lyrics: where they come from, the scrolling list, the one-line styles and the editor.
 
-import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { isLocalId } from "../library/localFiles";
 import { usePlayer } from "../player/store";
 import { audioElement, seek, toggle } from "../player/engine";
@@ -24,6 +24,12 @@ export const MODES: [LyricsStyle, string][] = [
   ["type", "Typewriter"],
   ["bounce", "Bounce"],
 ];
+export const NOW_SIZES = { same: "Same", bit: "A bit bigger", big: "Bigger", huge: "Huge" } as const;
+export const WORD_MOTIONS = { rise: "Rise", pop: "Pop", glow: "Glow", fade: "Fade" } as const;
+export const DIMS = { bright: "Bright", soft: "Soft", faint: "Faint" } as const;
+/** The class names that carry the lyrics look, for the player and the sample in Settings. */
+export const useLyricsLook = () =>
+  useSettings((s) => `size-${s.lyricsSize} al-${s.lyricsAlign} sp-${s.lyricsSpacing} now-${s.lyricsNow} word-${s.lyricsWord} dim-${s.lyricsDim}`);
 export const MOTIONS = { grow: "Grow", slide: "Slide", glow: "Glow", fade: "Fade" } as const;
 
 const Row = ({ label, children }: { label: string; children: ReactNode }) => (
@@ -79,7 +85,9 @@ export function LyricsView({ track, focus, tools }: { track: Track; focus: boole
   const size = useSettings((s) => s.lyricsSize);
   const align = useSettings((s) => s.lyricsAlign);
   const motion = useSettings((s) => s.lyricsMotion);
-  const spacing = useSettings((s) => s.lyricsSpacing);
+  const nowSize = useSettings((s) => s.lyricsNow);
+  const wordMotion = useSettings((s) => s.lyricsWord);
+  const shape = useLyricsLook();
   const beatOn = useSettings((s) => s.beatLyrics);
   const showMenu = useMenu((s) => s.show);
   const [editing, setEditing] = useState(false);
@@ -101,7 +109,14 @@ export function LyricsView({ track, focus, tools }: { track: Track; focus: boole
     // Start on the line; only glide between lines. Gliding from the top while the player opens dropped frames.
     el.scrollIntoView({ block: "center", behavior: placed.current ? "smooth" : "instant" });
     placed.current = true;
-  }, [cur, focus]);
+  }, [cur, focus, tools, size, nowSize]);
+
+  // Words wait until the player has slid open; animating both at once dropped frames.
+  const [settled, setSettled] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setSettled(true), 500);
+    return () => clearTimeout(t);
+  }, []);
 
   useBeat(".lyrics .lyric.now", beatOn, 0.018);
 
@@ -150,6 +165,23 @@ export function LyricsView({ track, focus, tools }: { track: Track; focus: boole
           </span>
         )}
       </Row>
+      {lines && prefs.style === "list" && (
+        <Row label="Sung line">
+          <span className="seg small" role="group" aria-label="Size of the sung line">
+            {CHOICES.lyricsNow.map((n) => (
+              <button key={n} className={nowSize === n ? "on" : ""} aria-pressed={nowSize === n} onClick={() => s.set({ lyricsNow: n })}>{NOW_SIZES[n]}</button>
+            ))}
+          </span>
+          {prefs.words && (
+            <span className="seg small" role="group" aria-label="Word animation">
+              {CHOICES.lyricsWord.map((w) => (
+                <button key={w} className={wordMotion === w ? "on" : ""} aria-pressed={wordMotion === w} onClick={() => s.set({ lyricsWord: w })}>{WORD_MOTIONS[w]}</button>
+              ))}
+            </span>
+          )}
+          <button className={`pill sm ${prefs.words ? "on" : ""}`} aria-pressed={prefs.words} onClick={() => prefs.set({ words: !prefs.words })}>Word by word</button>
+        </Row>
+      )}
       <Row label="Words">
         <button
           className="pill sm"
@@ -176,7 +208,6 @@ export function LyricsView({ track, focus, tools }: { track: Track; focus: boole
     </div>
   );
 
-  const shape = `size-${size} al-${align} sp-${spacing}`;
 
   if (editing) {
     return (
@@ -229,11 +260,10 @@ export function LyricsView({ track, focus, tools }: { track: Track; focus: boole
     <div className="lyr-wrap">
       {tools && bar}
       {extraNote && <div className="lyr-note">{extraNote}</div>}
-      <div className={`lyrics synced mo-${motion} ${shape}`} ref={box} onWheel={() => (userScrolled.current = Date.now())}>
+      <div className={`lyrics synced mo-${motion} ${shape} ${settled ? "" : "opening"}`} ref={box} onWheel={() => (userScrolled.current = Date.now())}>
         <div className="lyrics-pad" />
         {lines.map((l, i) => {
           const now = i === cur;
-          const words = now && prefs.words && l.words;
           const extraLine = l.text ? sub(i) : undefined;
           return (
             <Fragment key={i}>
@@ -242,7 +272,7 @@ export function LyricsView({ track, focus, tools }: { track: Track; focus: boole
               className={`lyric ${now ? "now" : ""} ${l.text ? "" : "gap"}`}
               onClick={() => seek(Math.max(0, l.time + offset))}
             >
-              {words ? <SungWords words={words} offset={offset} /> : l.text || "♪"}
+              {now && prefs.words && l.text ? <SungWords line={l} end={lines[i + 1]?.time ?? l.time + 5} offset={offset} /> : l.text || "♪"}
             </button>
             {extraLine && <div className={`lyr-sub ${now ? "now" : ""}`}>{extraLine}</div>}
             </Fragment>
@@ -275,22 +305,31 @@ function useSung(words: Word[], offset: number): number {
   return sung;
 }
 
-function SungWords({ words, offset }: { words: Word[]; offset: number }) {
+/** Each word brightens and rises over the time it's sung, so a held word lights up slowly. */
+function SungWords({ line, end, offset }: { line: LyricLine; end: number; offset: number }) {
+  const words = useMemo(() => wordsOf(line, end), [line, end]);
   const sung = useSung(words, offset);
-  return words.map((w, j) => (
-    <span key={j} className={`w ${j < sung ? "on" : ""}`}>
-      {w.text}
-    </span>
-  ));
+  return words.map((w, j) => {
+    const text = w.text.trimEnd();
+    // The space stays outside the moving word, so the line wraps exactly as it does when it isn't sung.
+    return (
+      <Fragment key={j}>
+        <span className={`w ${j < sung ? "on" : ""} ${j === sung - 1 ? "at" : ""}`} style={{ "--d": `${Math.min(1.2, Math.max(0.18, w.end - w.time)).toFixed(2)}s` } as CSSProperties}>{text}</span>
+        {w.text.slice(text.length)}
+      </Fragment>
+    );
+  });
 }
 
-/** Words with times: the source's own, or the line's time shared out evenly. */
+/** Words with times: the source's own, or the line's time shared out by word length. */
 function wordsOf(l: LyricLine, end: number): Word[] {
   if (l.words?.length) return l.words;
-  const parts = l.text.split(/(?<=\s)/);
+  // Chinese and Japanese have no spaces, so there each character counts as a word.
+  const parts = l.text.split(/(?<=\s|[\u3040-\u30ff\u3400-\u9fff])/);
   const span = Math.min(end - l.time, Math.max(1, parts.length * 0.45));
-  const step = span / Math.max(1, parts.length);
-  return parts.map((text, i) => ({ time: l.time + i * step, end: l.time + (i + 1) * step, text }));
+  const share = span / parts.reduce((n, p) => n + p.length + 2, 0);
+  let time = l.time;
+  return parts.map((text) => ({ text, time, end: (time += (text.length + 2) * share) }));
 }
 
 const CLUSTERS = new Intl.Segmenter(undefined, { granularity: "grapheme" });

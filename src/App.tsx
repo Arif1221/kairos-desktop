@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { usePlayer } from "./player/store";
-import { seekBy, toggle, next, prev } from "./player/engine";
+import { seekBy, toggle, next, prev, useVideo } from "./player/engine";
+import { isLocalId } from "./library/localFiles";
 import { useSettings, type Theme } from "./theme/settings";
 import { checkForUpdate } from "./lib/updates";
 import { cover, deep, mix, pastel, readCover, tune, type Cover, type RGB } from "./theme/accent";
@@ -10,7 +11,7 @@ import { ErrorBoundary } from "./ui/ErrorBoundary";
 import { Import } from "./ui/importer";
 import { Artist, AutoList, Collection, Downloads, LocalFiles, History, Home, Library, Liked, LocalPlaylist, Search, Stats } from "./ui/pages";
 import { BeatBackdrop } from "./ui/effects";
-import { CornerPet } from "./ui/pets";
+import { WindowPet } from "./ui/pets";
 import { Settings } from "./ui/settings";
 import { MiniVideo } from "./ui/video";
 import { NowPlaying, PlayerBar, Sidebar, SleevePanel, TitleBar, Toasts, TopBar } from "./ui/shell";
@@ -173,10 +174,13 @@ function useShortcuts() {
 export default function App() {
   const route = useNav((s) => s.stack[s.index]);
   const nowOpen = usePlayer((s) => s.nowOpen && !!s.queue[s.index]);
+  const local = usePlayer((s) => isLocalId(s.queue[s.index]?.id ?? ""));
   const template = useSettings((s) => s.template);
   const wide = useWide();
   // Sleeve keeps the player on the left all the time, so it has no bar and no separate full player.
-  const split = template === "sleeve" && wide;
+  // A video needs the whole window and has its own controls, so the panel steps aside for it.
+  const watching = useVideo((s) => s.on) && nowOpen && !local;
+  const split = template === "sleeve" && wide && !watching;
   useTheme();
   useShortcuts();
   useEffect(() => {
@@ -209,7 +213,7 @@ export default function App() {
       {!split && <PlayerBar />}
       <MiniVideo />
       <BeatBackdrop />
-      <CornerPet />
+      <WindowPet />
       <MenuLayer />
       <AskLayer />
       <Toasts />
