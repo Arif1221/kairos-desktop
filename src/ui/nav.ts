@@ -1,6 +1,7 @@
 // A tiny router: the app is one window, so a stack of "routes" is enough.
 
 import { create } from "zustand";
+import { useSettings } from "../theme/settings";
 
 export type Route =
   | { name: "home" }
@@ -29,10 +30,13 @@ type Nav = {
   forward: () => void;
 };
 
+/** The player over the whole screen. */
+export const useFull = create<{ on: boolean }>(() => ({ on: false }));
+
 const same = (a: Route, b: Route) => JSON.stringify(a) === JSON.stringify(b);
 
 export const useNav = create<Nav>((set, get) => ({
-  stack: [{ name: "home" }],
+  stack: [{ name: useSettings.getState().startPage }],
   index: 0,
   route: () => get().stack[get().index],
   go: (r) =>

@@ -7,12 +7,13 @@ import { useSound } from "../player/sound";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { usePlayer } from "../player/store";
 import { next, prev, setSleep, setSpeed, setVideoMode, toggle, useSleep, useSpeed, useVideo } from "../player/engine";
+import { useOffline } from "../library/offline";
 import { useLibrary } from "../library/store";
 import { CHOICES, useSettings, type Values } from "../theme/settings";
 import { yt } from "../yt/client";
 import { suggestions } from "../yt/music";
 import type { Track } from "../yt/types";
-import { useNav, type Route } from "./nav";
+import { useFull, useNav, type Route } from "./nav";
 import { toast, useToasts } from "./toast";
 import { Art, Artists, askText, LikeButton, trackMenu, useMenu, type MenuItem } from "./common";
 import { Cover, Visualiser } from "./effects";
@@ -24,7 +25,7 @@ import { Seek, SEEK_SCENES, SIMPLE_SEEKS } from "./seek";
 import { BEATS, COVERS, openSettings, UpdateSteps, VISUALS } from "./settings";
 import { VideoView } from "./video";
 import {
-  IBack, IClock, IClose, IDownload, IDown, IExpand, IForward, IHeartFill, IHome, ILyrics, IMute, INext, IPause, IPlay,
+  IBack, IClock, IClose, IDownload, IDown, IExpand, IForward, IHeartFill, IHome, ILyrics, IMute, INext, IPause, IPlay, IShrink,
   IPlus, IPrev, IQueue, IMore, IRepeat, IRepeatOne, ISearch, ISettings, IShuffle, IVolume,
 } from "./icons";
 
@@ -64,6 +65,7 @@ export function Sidebar() {
   };
   const playlists = useLibrary((s) => s.playlists);
   const create = useLibrary((s) => s.createPlaylist);
+  const downloading = useOffline((s) => s.queue.length);
   const hidden = useSettings((s) => s.hidden);
   const show = (name: string) => !hidden.includes(name);
   const on = (name: string, id?: string) => route.name === name && (!id || ("id" in route && route.id === id));
@@ -94,6 +96,7 @@ export function Sidebar() {
         </button>)}
       {show("downloads") && (<button title="Downloads" className={`nav-item ${on("downloads") ? "on" : ""}`} onClick={() => go({ name: "downloads" })}>
           <IDownload size={22} /> <span className="lbl">Downloads</span>
+          {downloading > 0 && <span className="nav-count" aria-label={`${downloading} downloading`}>{downloading}</span>}
         </button>)}
       {show("localfiles") && (<button title="Music on this PC" className={`nav-item ${on("localfiles") ? "on" : ""}`} onClick={() => go({ name: "localfiles" })}>
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M3 6a2 2 0 012-2h4l2 2h8a2 2 0 012 2v10a2 2 0 01-2 2H5a2 2 0 01-2-2z" /><circle cx="11" cy="15" r="2" /><path d="M13 15V9l3 1" /></svg> <span className="lbl">Music on this PC</span>
@@ -102,11 +105,19 @@ export function Sidebar() {
         Playlists
         <button
           className="icon-btn"
-          title="New playlist"
-          onClick={async () => {
-            const name = await askText("New playlist", "My playlist", "Create");
-            if (name != null) go({ name: "local", id: create(name) });
-          }}
+          title="Add a playlist"
+          onClick={(e) =>
+            useMenu.getState().show(e, [
+              {
+                label: "New playlist…",
+                onClick: async () => {
+                  const name = await askText("New playlist", "My playlist", "Create");
+                  if (name != null) go({ name: "local", id: create(name) });
+                },
+              },
+              { label: "Import from Spotify, Apple Music…", onClick: () => go({ name: "import" }) },
+            ])
+          }
         >
           <IPlus size={16} />
         </button>
@@ -473,6 +484,7 @@ export function NowPlaying({ split }: { split: boolean }) {
   const [focus, setFocus] = useState(false);
   const videoOn = useVideo((s) => s.on);
   const [theater, setTheater] = useState(false);
+  const full = useFull((f) => f.on);
   if (!track) return null;
   const lyricsFocus = focus && panel === "lyrics";
   const video = videoOn && !isLocalId(track.id);
@@ -493,7 +505,7 @@ export function NowPlaying({ split }: { split: boolean }) {
                 </button>
               </div>
             )}
-        <div className="seg" role="tablist" aria-label="Side panel">
+        <div className="seg panels" role="tablist" aria-label="Side panel">
           <button role="tab" aria-selected={panel === "lyrics"} className={panel === "lyrics" ? "on" : ""} onClick={() => patch({ panel: "lyrics" })}>
             Lyrics
           </button>
@@ -501,6 +513,11 @@ export function NowPlaying({ split }: { split: boolean }) {
             Up next
           </button>
         </div>
+        {!video && (
+          <button className="icon-btn np-full" title={full ? "Leave full screen (F)" : "Full screen (F)"} onClick={() => useFull.setState({ on: !full })}>
+            {full ? <IShrink size={18} /> : <IExpand size={18} />}
+          </button>
+        )}
       </div>
       <div className="np-body">
         {!split && !lyricsFocus && (

@@ -10,11 +10,17 @@
     "core:window:allow-close",
     "core:window:allow-set-fullscreen",
     "core:window:allow-start-dragging",
+    "core:webview:allow-set-webview-zoom",
     "dialog:allow-save",
     "dialog:allow-open",
     {
       "identifier": "opener:allow-open-url",
-      "allow": [{ "url": "https://github.com/Arif1221/kairos-desktop/*" }]
+      "allow": [
+        { "url": "https://github.com/Arif1221/kairos-desktop/*" },
+        { "url": "https://github.com/Arif1221" },
+        { "url": "https://www.instagram.com/seeking.starlight" },
+        { "url": "https://www.linkedin.com/in/skarifhossain-it" }
+      ]
     },
     {
       "identifier": "http:default",
@@ -26,6 +32,9 @@
         { "url": "https://*.ggpht.com/*" },
         { "url": "https://lrclib.net/*" },
         { "url": "https://music.163.com/*" },
+        { "url": "https://open.spotify.com/embed/*" },
+        { "url": "https://music.apple.com/*" },
+        { "url": "https://api.deezer.com/*" },
         { "url": "https://api.github.com/repos/Arif1221/kairos-desktop/*" }
       ]
     }

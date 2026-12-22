@@ -94,3 +94,52 @@ export function stats(plays: Play[], known: Record<string, Track>, now = Date.no
     week,
   };
 }
+
+export type Taste = { songs: Track[]; artists: { name: string; id: string }[]; last?: Track; heard: Set<string> };
+
+/** What you're into now: recent listens count most, and halve in weight every 10 days. Likes fill in while there are few listens. */
+export function taste(plays: Play[], known: Record<string, Track>, liked: Track[], online: (id: string) => boolean, now = Date.now()): Taste {
+  const songs = new Map<string, number>();
+  const artists = new Map<string, { name: string; id: string; w: number }>();
+  const add = (t: Track, w: number) => {
+    songs.set(t.id, (songs.get(t.id) ?? 0) + w);
+    const a = t.artists[0];
+    if (a?.id) artists.set(a.id, { name: a.name, id: a.id, w: (artists.get(a.id)?.w ?? 0) + w });
+  };
+  const all = { ...known };
+  for (const t of liked) all[t.id] ??= t;
+  for (const p of plays) if (all[p.id] && online(p.id)) add(all[p.id], 0.5 ** ((now - p.at) / (10 * DAY)));
+  liked.slice(0, 30).forEach((t, i) => online(t.id) && add(t, 0.3 / (i + 1)));
+  // One song per artist, so one favourite doesn't fill the page.
+  const seen = new Set<string>();
+  const picks = [...songs]
+    .sort((a, b) => b[1] - a[1])
+    .map(([id]) => all[id])
+    .filter((t) => {
+      const who = t.artists[0]?.name ?? t.id;
+      return !seen.has(who) && !!seen.add(who);
+    })
+    .slice(0, 4);
+  const last = [...plays].reverse().find((p) => all[p.id] && online(p.id));
+  return {
+    songs: picks,
+    artists: [...artists.values()].sort((a, b) => b.w - a.w).slice(0, 2).map(({ name, id }) => ({ name, id })),
+    last: last && all[last.id],
+    heard: new Set(plays.filter((p) => p.at > now - 7 * DAY).map((p) => p.id)),
+  };
+}
+
+/** Takes turns between the lists; skips songs in `skip` and the same song under another id. */
+export function blend(lists: Track[][], skip: Set<string>, max: number): Track[] {
+  const out: Track[] = [];
+  const seen = new Set<string>();
+  for (let i = 0; i < Math.max(0, ...lists.map((l) => l.length)); i++)
+    for (const l of lists) {
+      const t = l[i];
+      const name = t && `${t.title}|${t.artists[0]?.name}`.toLowerCase();
+      if (!t || skip.has(t.id) || seen.has(t.id) || seen.has(name)) continue;
+      seen.add(t.id).add(name);
+      if (out.push(t) >= max) return out;
+    }
+  return out;
+}

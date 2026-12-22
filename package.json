@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "typecheck": "tsc -b",
-    "test": "node --test test/logic.test.ts",
+    "test": "node --test test/logic.test.ts test/import.test.ts",
     "tauri": "tauri"
   },
   "dependencies": {

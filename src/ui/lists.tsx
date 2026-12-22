@@ -2,7 +2,7 @@
 
 import { useMemo, useState, type MouseEvent } from "react";
 import { usePlayer } from "../player/store";
-import { download } from "../library/offline";
+import { download, isDownloaded } from "../library/offline";
 import { isLocalId } from "../library/localFiles";
 import { useLibrary, type LocalPlaylist } from "../library/store";
 import type { Track } from "../yt/types";
@@ -12,8 +12,14 @@ import { askText, confirmed, TrackList, useMenu, type MenuItem } from "./common"
 
 const count = (n: number) => (n === 1 ? "1 song" : `${n} songs`);
 
-/** `save` stores a new version of the list. Removing can be undone. */
-export function ManagedList({ tracks, save, removeLabel }: { tracks: Track[]; save: (t: Track[]) => void; removeLabel: string }) {
+type Managed = {
+  tracks: Track[];
+  removeLabel: string;
+  save?: (t: Track[]) => void; // stores a new version of the list; removing can be undone
+  onRemove?: (gone: Track[]) => Promise<boolean>; // instead of save: false when nothing was removed
+  note?: (t: Track) => string;
+};
+export function ManagedList({ tracks, save, removeLabel, onRemove, note }: Managed) {
   const [find, setFind] = useState("");
   const [picked, setPicked] = useState<Set<number> | null>(null); // places in `tracks`; null = not picking
   const [last, setLast] = useState(0);
@@ -23,7 +29,12 @@ export function ManagedList({ tracks, save, removeLabel }: { tracks: Track[]; sa
     return words ? all.filter(({ t }) => `${t.title} ${t.artists.map((a) => a.name).join(" ")} ${t.album?.name ?? ""}`.toLocaleLowerCase().includes(words)) : all;
   }, [tracks, find]);
   const shown = useMemo(() => rows.map((r) => r.t), [rows]);
-  const remove = (gone: Set<number>) => {
+  const remove = async (gone: Set<number>) => {
+    if (onRemove) {
+      if (await onRemove(tracks.filter((_, i) => gone.has(i)))) setPicked(null);
+      return;
+    }
+    if (!save) return;
     save(tracks.filter((_, i) => !gone.has(i)));
     setPicked(null);
     toast(`Removed ${count(gone.size)}`, { label: "Undo", run: () => save(tracks) });
@@ -46,8 +57,8 @@ export function ManagedList({ tracks, save, removeLabel }: { tracks: Track[]; sa
             <button className="btn sm" disabled={none} onClick={() => (usePlayer.getState().playList(chosen, 0), setPicked(null))}>Play</button>
             <button className="btn sm" disabled={none} onClick={() => (chosen.forEach((t) => usePlayer.getState().addToQueue(t)), done(`Added ${count(chosen.length)} to the queue`))}>Add to queue</button>
             <button className="btn sm" disabled={none} onClick={(e) => useMenu.getState().show(e, addMenu(chosen, () => setPicked(null)))}>Add to playlist</button>
-            <button className="btn sm" disabled={!chosen.some((t) => !isLocalId(t.id))} onClick={() => (download(chosen.filter((t) => !isLocalId(t.id))), done("Downloading"))}>Download</button>
-            <button className="btn sm" disabled={none} onClick={() => remove(picked)}>Remove</button>
+            <button className="btn sm" disabled={!chosen.some((t) => !isLocalId(t.id) && !isDownloaded(t.id))} onClick={() => (download(chosen.filter((t) => !isLocalId(t.id))), done("Downloading"))}>Download</button>
+            <button className="btn sm" disabled={none} onClick={() => void remove(picked)}>Remove</button>
             <button className="btn sm dark" onClick={() => setPicked(null)}>Done</button>
           </>
         )}
@@ -55,10 +66,11 @@ export function ManagedList({ tracks, save, removeLabel }: { tracks: Track[]; sa
       {!rows.length && <p className="center-msg">Nothing here matches “{find.trim()}”.</p>}
       <TrackList
         tracks={shown}
+        note={note}
         onPlay={(n) => usePlayer.getState().playList(tracks, rows[n].i)}
-        extraMenu={(_, n) => ["sep", { label: removeLabel, danger: true, onClick: () => remove(new Set([rows[n].i])) }]}
+        extraMenu={(_, n) => ["sep", { label: removeLabel, danger: true, onClick: () => void remove(new Set([rows[n].i])) }]}
         onMove={
-          picked || rows.length !== tracks.length
+          !save || picked || rows.length !== tracks.length
             ? undefined
             : (from, to) => {
                 if (!tracks[to]) return;

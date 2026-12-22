@@ -1,0 +1,56 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { appleSongs, deezerSongs, likeness, linkFrom, MAYBE, songsFrom, spotifySong, spotifySongs, SURE } from "../src/lib/importText.ts";
+import { blend, taste } from "../src/library/insights.ts";
+
+test("knows playlist links from each service", () => {
+  assert.equal(linkFrom("https://music.youtube.com/playlist?list=PLabcdefghij123")?.service, "youtube");
+  assert.equal(linkFrom("https://open.spotify.com/intl-de/playlist/37i9dQZF1DXcBWIGoYBM5M?si=x")?.url, "https://open.spotify.com/embed/playlist/37i9dQZF1DXcBWIGoYBM5M");
+  assert.equal(linkFrom("https://music.apple.com/in/playlist/todays-hits/pl.f4d106fed2bd41149aaacabb233eb5eb")?.service, "apple");
+  assert.equal(linkFrom("deezer.com/en/playlist/3155776842")?.url, "https://api.deezer.com/playlist/3155776842");
+  for (const no of ["https://open.spotify.com.evil.com/playlist/37i9dQZF1DXcBWIGoYBM5M", "https://example.com/playlist/1", "Adele - Hello", ""]) assert.equal(linkFrom(no), null, no);
+});
+
+test("reads tables, M3U and plain lists", () => {
+  const csv = '\uFEFF"Track URI","Track Name","Artist Name(s)","Track Duration (ms)"\r\n"x","Hello, ""World""","A;B","200000"\r\n"y","Two\nlines","C","1000"';
+  assert.deepEqual(songsFrom(csv), [{ title: 'Hello, "World"', artist: "A, B", seconds: 200 }, { title: "Two\nlines", artist: "C", seconds: 1 }]);
+  assert.deepEqual(songsFrom("Title\tArtist\tTime\nSong\tMe\t3:20")[0], { title: "Song", artist: "Me", seconds: 200 });
+  assert.deepEqual(songsFrom("#EXTM3U\n#EXTINF:123,Me - Song\nC:/a.mp3").map((s) => s.title), ["Me - Song"]);
+  assert.deepEqual(songsFrom("1. Me - Song\n\n99 Problems - Jay-Z").map((s) => s.title), ["Me - Song", "99 Problems - Jay-Z"]);
+});
+
+test("reads other services' pages, and refuses private ones", () => {
+  const page = (id: string, d: unknown) => `<script id="${id}" type="application/json">${JSON.stringify(d)}</script>`;
+  assert.deepEqual(spotifySongs(page("__NEXT_DATA__", { a: [{ name: "Mix", trackList: [{ title: "S", subtitle: "A,\u00a0B", duration: 60000 }] }] })), { name: "Mix", songs: [{ title: "S", artist: "A, B", seconds: 60 }] });
+  assert.throws(() => spotifySongs(page("__NEXT_DATA__", {})));
+  assert.deepEqual(spotifySong(page("__NEXT_DATA__", { e: { type: "track", title: "S", artists: [{ name: "A" }, { name: "B" }], duration: 60000 } })), { title: "S", artist: "A, B", seconds: 60 });
+  assert.deepEqual(songsFrom("https://open.spotify.com/track/3zOYmiNOuyDL0ClxJcEJ0T?si=1\nMe - Song").map((s) => s.spotify), ["3zOYmiNOuyDL0ClxJcEJ0T", undefined]);
+  assert.throws(() => spotifySongs("<html>"));
+  assert.equal(appleSongs(page("serialized-server-data", [{ items: [{ id: "track-lockup - 1", title: "S", artistName: "A" }] }])).songs[0].artist, "A");
+  assert.throws(() => deezerSongs({ error: {} }));
+});
+
+test("tells the right recording from the wrong one", () => {
+  const got = (title: string, artist: string, duration?: number) => ({ title, artists: [{ name: artist }], duration });
+  const w = { title: 'Kesariya (From "Brahmastra")', artist: "Pritam, Arijit Singh", seconds: 268 };
+  assert.ok(likeness(w, got("Kesariya", "Pritam", 268)) >= SURE);
+  assert.ok(likeness(w, got("Kesariya (Lofi Remix)", "Pritam", 200)) < SURE);
+  assert.ok(likeness({ title: "The Weeknd - Blinding Lights", artist: "" }, got("Blinding Lights", "The Weeknd")) >= SURE);
+  assert.ok(likeness({ title: "गहरा हुआ", artist: "" }, got("गहरा हुआ", "अरिजीत")) >= SURE);
+  assert.ok(likeness({ title: "KK - Tadap Tadap", artist: "" }, got("Tadap Tadap", "K.K.")) >= SURE);
+  assert.ok(likeness({ title: "Hello", artist: "Adele" }, got("Sunflower", "Post Malone")) < MAYBE);
+});
+
+test("follows recent listening, not old favourites", () => {
+  const DAY = 86_400_000;
+  const now = 100 * DAY;
+  const t = (id: string, a: string) => ({ id, title: id, artists: [{ name: a, id: a }] });
+  const known = Object.fromEntries([t("old", "O"), t("new", "N"), t("new2", "N"), t("file", "F")].map((x) => [x.id, x]));
+  const plays = [...Array(10).fill({ id: "old", at: now - 60 * DAY }), { id: "new", at: now - 2 }, { id: "new", at: now - 1 }, { id: "new2", at: now }, { id: "file", at: now }];
+  const r = taste(plays, known, [], (id) => id !== "file", now);
+  assert.deepEqual(r.songs.map((x) => x.id), ["new", "old"]);
+  assert.equal(r.artists[0].id, "N");
+  assert.equal(r.last?.id, "new2");
+  assert.deepEqual(taste([], {}, [], () => true).songs, []);
+  assert.deepEqual(blend([[t("a", "1"), t("b", "1")], [t("a", "1"), t("c", "2")]], new Set(["b"]), 9).map((x) => x.id), ["a", "c"]);
+});

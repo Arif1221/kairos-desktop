@@ -3,17 +3,20 @@ import { usePlayer } from "./player/store";
 import { seekBy, toggle, next, prev, useVideo } from "./player/engine";
 import { isLocalId } from "./library/localFiles";
 import { useSettings, type Theme } from "./theme/settings";
+import { getCurrentWebview } from "@tauri-apps/api/webview";
+import { inTauri } from "./lib/http";
 import { checkForUpdate } from "./lib/updates";
 import { cover, deep, mix, pastel, readCover, tune, type Cover, type RGB } from "./theme/accent";
-import { useNav, type Route } from "./ui/nav";
+import { useFull, useNav, type Route } from "./ui/nav";
 import { AskLayer, MenuLayer, useMenu } from "./ui/common";
 import { ErrorBoundary } from "./ui/ErrorBoundary";
+import { Downloads } from "./ui/downloads";
 import { Import } from "./ui/importer";
-import { Artist, AutoList, Collection, Downloads, LocalFiles, History, Home, Library, Liked, LocalPlaylist, Search, Stats } from "./ui/pages";
+import { Artist, AutoList, Collection, LocalFiles, History, Home, Library, Liked, LocalPlaylist, Search, Stats } from "./ui/pages";
 import { BeatBackdrop } from "./ui/effects";
 import { WindowPet } from "./ui/pets";
 import { Settings } from "./ui/settings";
-import { MiniVideo } from "./ui/video";
+import { MiniVideo, wholeScreen } from "./ui/video";
 import { NowPlaying, PlayerBar, Sidebar, SleevePanel, TitleBar, Toasts, TopBar } from "./ui/shell";
 
 
@@ -85,6 +88,34 @@ function useTheme() {
   }, [theme, followArt, accent, thumb, template, motion, blur, blurDepth, font, corners]);
 }
 
+const ZOOM = { s: 0.9, m: 1, l: 1.12, xl: 1.25 };
+
+/** Interface size, and keeping the screen on while you read along or listen. */
+function useWindow() {
+  const { uiSize, awake } = useSettings();
+  const wanted = usePlayer((s) => s.playing && (awake === "playing" || (awake === "lyrics" && s.nowOpen && s.panel === "lyrics")));
+  useEffect(() => {
+    if (inTauri) void getCurrentWebview().setZoom(ZOOM[uiSize]).catch(() => undefined);
+  }, [uiSize]);
+  useEffect(() => {
+    if (!wanted || !("wakeLock" in navigator)) return;
+    let lock: WakeLockSentinel | null = null;
+    let live = true;
+    // Windows drops the lock when Kairos is minimised, so ask again when it comes back.
+    const ask = () => document.visibilityState === "visible" && void navigator.wakeLock.request("screen").then((l) => {
+      if (live) lock = l;
+      else void l.release();
+    }, () => undefined);
+    ask();
+    document.addEventListener("visibilitychange", ask);
+    return () => {
+      live = false;
+      document.removeEventListener("visibilitychange", ask);
+      void lock?.release();
+    };
+  }, [wanted]);
+}
+
 /** True when there's room for Sleeve's side panel. The same width as the styles' small-window rules. */
 function useWide() {
   const [wide, setWide] = useState(() => matchMedia("(min-width: 1101px)").matches);
@@ -150,8 +181,14 @@ function useShortcuts() {
         case "Q":
           p.patch(p.nowOpen && p.panel === "queue" ? { nowOpen: false } : { nowOpen: true, panel: "queue" });
           break;
+        case "f":
+        case "F":
+          if (p.nowOpen && !useVideo.getState().on && !e.ctrlKey && !e.metaKey) useFull.setState((f) => ({ on: !f.on })); // a video has its own
+          break;
         case "Escape":
-          if (!useMenu.getState().open) p.patch({ nowOpen: false }); // Esc closes an open menu first
+          if (useMenu.getState().open) break;
+          if (useFull.getState().on) useFull.setState({ on: false });
+          else p.patch({ nowOpen: false }); // Esc closes an open menu first, then full screen
           break;
         default:
           if (e.altKey && e.key === "ArrowLeft") useNav.getState().back();
@@ -181,7 +218,17 @@ export default function App() {
   // A video needs the whole window and has its own controls, so the panel steps aside for it.
   const watching = useVideo((s) => s.on) && nowOpen && !local;
   const split = template === "sleeve" && wide && !watching;
+  const full = useFull((f) => f.on);
+  useEffect(() => {
+    if (!nowOpen || watching) useFull.setState({ on: false });
+  }, [nowOpen, watching]);
+  useEffect(() => {
+    if (!full) return;
+    void wholeScreen(true);
+    return () => void wholeScreen(false);
+  }, [full]);
   useTheme();
+  useWindow();
   useShortcuts();
   useEffect(() => {
     // Look for a newer release a little after start, so it doesn't slow the first page.
@@ -194,7 +241,7 @@ export default function App() {
     usePlayer.getState().patch({ nowOpen: false });
   }, [route]);
   return (
-    <div className={`app ${split ? "split" : ""} ${nowOpen ? "now" : ""}`} onContextMenu={(e) => e.preventDefault()}>
+    <div className={`app ${split ? "split" : ""} ${nowOpen ? "now" : ""} ${full ? "fs" : ""}`} onContextMenu={(e) => e.preventDefault()}>
       <div className="backdrop" aria-hidden="true" />
       <TitleBar />
       <Sidebar />

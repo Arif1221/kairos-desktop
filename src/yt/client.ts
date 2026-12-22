@@ -1,7 +1,11 @@
 import { Innertube, UniversalCache } from "youtubei.js/web";
 import { httpFetch } from "../lib/http";
+import { useSettings } from "../theme/settings";
 
 let instance: Promise<Innertube> | null = null;
+
+/** Starts a new session next time, for example in another country. */
+export const resetYt = () => void (instance = null);
 
 /** One shared YouTube session for the whole app, created on first use. */
 export function yt(): Promise<Innertube> {
@@ -13,6 +17,7 @@ export function yt(): Promise<Innertube> {
     // Remembers the anonymous session (visitor id) between launches.
     cache: new UniversalCache(true),
     lang: "en",
+    location: useSettings.getState().country || undefined,
   }).catch((e) => {
     instance = null; // let the next call try again
     throw e;

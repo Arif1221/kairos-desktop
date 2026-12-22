@@ -4,34 +4,24 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { isLocalId } from "../library/localFiles";
 import { usePlayer } from "../player/store";
-import { audioElement, next, prev, seekBy, setVideoMode, toggle, useVideo, videoUrlFor } from "../player/engine";
+import { audioElement, BLOCKED, next, prev, seekBy, setVideoMode, toggle, useVideo, videoUrlFor } from "../player/engine";
 import { useSettings, type Values } from "../theme/settings";
-import { useAsync } from "../lib/useAsync";
-import { activeLine } from "../lib/lyrics";
-import { hash, useLyricsPrefs } from "../lib/lyricsPrefs";
 import type { Track } from "../yt/types";
-import { loadLyrics } from "./lyrics";
+import { useSungLine } from "./lyrics";
 import { useMenu, type MenuItem } from "./common";
 import { Seek } from "./seek";
 import { IClose, IExpand, INext, IPause, IPlay, IPrev, ISettings } from "./icons";
 
 /** The current line of the song's lyrics, as a subtitle over the video. */
 function VideoSubtitle({ track }: { track: Track }) {
-  const prefs = useLyricsPrefs();
-  const pref = prefs.songs[track.id] ?? {};
-  const source = pref.source ?? "auto";
-  const custom = prefs.custom[track.id];
-  const key = `${track.id}:${source}:${custom ? hash(custom) : ""}:${prefs.words ? "w" : ""}`;
-  const res = useAsync(`lyrics:${key}`, () => loadLyrics(track, source, custom, prefs.words));
-  const lines = res.data?.synced;
-  const i = usePlayer((s) => (lines ? activeLine(lines, s.position + 0.15 - (pref.offset ?? 0)) : -1));
+  const { lines, i } = useSungLine(track);
   const { subSize, subPlace, subBox } = useSettings();
   const text = lines && i >= 0 ? lines[i].text : "";
   return text ? <div className={`video-sub sub-${subSize} sub-${subPlace} ${subBox ? "boxed" : ""}`}><span key={i}>{text}</span></div> : null;
 }
 
 /** Fills the whole screen. The window itself goes full screen too, which a plain browser can't do. */
-async function wholeScreen(on: boolean) {
+export async function wholeScreen(on: boolean) {
   try {
     await getCurrentWindow().setFullscreen(on);
   } catch {
@@ -65,7 +55,7 @@ export function VideoView({ track, mini = false, theater = false, setTheater }: 
         if (!live) return;
         console.warn("[kairos] video failed", e);
         setState("error");
-        setMsg(/not a bot|sign in/i.test(String(e)) ? "YouTube wants this connection to prove it isn't a bot." : "This video couldn't load.");
+        setMsg(BLOCKED.test(String(e)) ? "YouTube is turning this internet connection away for now. Try again in an hour or so." : "This video couldn't load.");
       });
     const v = el.current;
     return () => {
@@ -160,7 +150,7 @@ export function VideoView({ track, mini = false, theater = false, setTheater }: 
               title="Video settings"
               onClick={(e) =>
                 useMenu.getState().show(e, [
-                  { label: "Quality", sub: pick("videoHeight", [[480, "Up to 480p"], [720, "Up to 720p"], [1080, "Up to 1080p"]]) },
+                  { label: `Quality${el.current?.videoHeight ? ` (now ${el.current.videoWidth} × ${el.current.videoHeight})` : ""}`, sub: pick("videoHeight", [[480, "Up to 480p"], [720, "Up to 720p"], [1080, "Up to 1080p"], [1440, "Up to 1440p"], [2160, "Up to 4K"]]) },
                   { label: "Picture", sub: pick("videoFit", [["contain", "Whole picture"], ["cover", "Fill the frame"]]) },
                   { label: "Subtitle size", sub: pick("subSize", [["s", "Small"], ["m", "Medium"], ["l", "Large"]]) },
                   { label: "Subtitle place", sub: pick("subPlace", [["bottom", "Bottom"], ["top", "Top"]]) },

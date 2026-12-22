@@ -19,7 +19,7 @@ use tauri::{AppHandle, Emitter, Manager, Runtime};
 
 use crate::stream::{self, Streams};
 
-const PIECE: u64 = 4 * 1024 * 1024; // YouTube serves ranged requests at full speed
+const PIECE: u64 = 1024 * 1024; // small enough that the progress moves
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Kind {

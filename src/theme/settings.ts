@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
-export const LOOKS = ["sleeve", "studio", "gallery"] as const;
+export const LOOKS = ["studio", "sleeve", "gallery"] as const;
 
 /** Every setting that is a pick from a list. Saved and restored values are checked against these. */
 export const CHOICES = {
@@ -14,22 +14,26 @@ export const CHOICES = {
   coverShape: ["cover", "framed", "record"],
   lyricsSize: ["s", "m", "l", "xl"],
   lyricsAlign: ["left", "center", "right"],
-  lyricsMotion: ["grow", "slide", "glow", "fade"], // how the sung line stands out in the scrolling list
+  lyricsMotion: ["grow", "wave", "slide", "glow", "fade"], // how the sung line stands out in the scrolling list
   lyricsSpacing: ["tight", "normal", "airy"],
   lyricsNow: ["same", "bit", "big", "huge"], // size of the sung line next to the others
-  lyricsWord: ["rise", "pop", "glow", "fade"], // how each word lights up
-  lyricsDim: ["bright", "soft", "faint"], // the lines that aren't sung
+  lyricsWord: ["rise", "sweep", "pop", "glow", "fade"], // how each word lights up
+  lyricsDim: ["bright", "soft", "faint", "blur"], // the lines that aren't sung
   quality: ["high", "normal", "low"], // which audio stream to pick
   seekScene: ["classic", "thick", "hair", "dashes", "dots", "squiggle", "bars", "glow", "starry", "waves", "sunset", "aurora", "rain", "pulse"],
   motion: ["off", "slow", "normal", "fast"], // how fast scene animations run
   beat: ["off", "gentle", "normal", "strong"], // effects that follow the sound
   visual: ["off", "bars", "wave", "dots"], // moving picture of the sound behind the full player
-  pet: ["off", "cat", "dog", "bunny", "fox", "panda", "penguin", "ghost", "robot"],
+  pet: ["off", "kai", "cat", "dog", "bunny", "fox", "panda", "penguin", "ghost", "robot"],
   petPlace: ["roam", "corner", "seek"],
   petSize: ["s", "m", "l"],
+  petSing: ["words", "mouth", "off"],
   subSize: ["s", "m", "l"],
   subPlace: ["bottom", "top"],
   videoFit: ["contain", "cover"],
+  startPage: ["home", "library", "liked", "history", "downloads", "stats"],
+  uiSize: ["s", "m", "l", "xl"],
+  awake: ["off", "lyrics", "playing"], // when Kairos keeps the screen from turning off
 } as const;
 
 type Pick<K extends keyof typeof CHOICES> = (typeof CHOICES)[K][number];
@@ -47,21 +51,33 @@ export type Values = { [K in keyof typeof CHOICES]: Pick<K> } & {
   beatBack: boolean;
   beatLyrics: boolean;
   petName: string;
-  petX: number; // the corner pet's place, as a share of the window
+  petX: number; // its place, as a share of what it stands on (or of the window, where you put it)
   petY: number;
   hidden: string[]; // menu items turned off
   cacheMb: number; // keep songs you play, up to this size (0 = off)
   videoSubs: boolean; // lyrics as subtitles over the video
   subBox: boolean; // dark box behind them
   videoMini: boolean; // keep the video in a corner while you browse
-  videoHeight: number; // best video quality to ask for (480, 720 or 1080)
+  videoHeight: number; // best video quality to ask for, 480 to 2160
   smartShuffle: boolean; // spread artists and albums out when shuffling
   gapless: boolean; // get the next song ready before this one ends
+  autoplay: boolean; // similar songs when the queue ends
+  resume: boolean; // open with the last queue
+  fade: number; // seconds of fade between songs (0 = off)
+  pauseMuted: boolean;
+  offline: boolean; // no internet at all: downloads and files on this PC only
+  hideExplicit: boolean;
+  hideVideos: boolean;
+  country: string; // two letters, or "" for where you are
+  lyricsFollow: boolean; // the list scrolls with the song
+  fromLrclib: boolean; // where lyrics may come from
+  fromNetease: boolean;
+  fromYoutube: boolean;
 };
 
 export const DEFAULTS: Values = {
-  theme: "light",
-  template: "sleeve",
+  theme: "dark",
+  template: "studio",
   blur: "soft",
   blurDepth: "clear",
   font: "look",
@@ -82,6 +98,7 @@ export const DEFAULTS: Values = {
   pet: "off",
   petPlace: "roam",
   petSize: "m",
+  petSing: "words",
   subSize: "m",
   subPlace: "bottom",
   videoFit: "contain",
@@ -99,9 +116,24 @@ export const DEFAULTS: Values = {
   videoSubs: true,
   subBox: false,
   videoMini: true,
-  videoHeight: 720,
+  videoHeight: 1080,
   smartShuffle: true,
   gapless: true,
+  startPage: "home",
+  uiSize: "m",
+  awake: "lyrics",
+  autoplay: true,
+  resume: true,
+  fade: 0,
+  pauseMuted: false,
+  offline: false,
+  hideExplicit: false,
+  hideVideos: false,
+  country: "",
+  lyricsFollow: true,
+  fromLrclib: true,
+  fromNetease: true,
+  fromYoutube: true,
 };
 
 /** Keeps only the values this version understands, so an old or edited file can't break the app. */
@@ -112,6 +144,8 @@ export function clean(raw: Record<string, unknown>): Partial<Values> {
     const ok =
       k in CHOICES ? (CHOICES[k as keyof typeof CHOICES] as readonly unknown[]).includes(v)
       : k === "accent" ? typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v)
+      : k === "country" ? typeof v === "string" && /^([A-Z]{2})?$/.test(v)
+      : k === "fade" ? typeof v === "number" && v >= 0 && v <= 12
       : k === "hidden" ? Array.isArray(v) && v.every((x) => typeof x === "string")
       : typeof d === "number" ? Number.isFinite(v)
       : typeof v === typeof d;
@@ -128,11 +162,12 @@ type Settings = Values & { set: (patch: Partial<Values>) => void };
 export const useSettings = create<Settings>()(
   persist((set) => ({ ...DEFAULTS, set: (patch) => set(patch) }), {
     name: "kairos.settings.v2",
-    version: 2,
+    version: 3,
     // Version 0 had other templates (Kairos, Meadow, Midnight, Mono). Midnight was always dark.
-    migrate: (old) => {
+    // Before version 3 videos came at 720p unless you changed it, which looked soft on most screens.
+    migrate: (old, from) => {
       const s = (old ?? {}) as Record<string, unknown>;
-      return { ...clean(s), ...(s.template === "midnight" && { theme: "dark" }) } as Settings;
+      return { ...clean(s), ...(s.template === "midnight" && { theme: "dark" }), ...(from < 3 && s.videoHeight === 720 && { videoHeight: 1080 }) } as Settings;
     },
   }),
 );

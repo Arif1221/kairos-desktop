@@ -7,7 +7,7 @@ import type { SourceId } from "./lyrics";
 
 export type Extra = "off" | "translate" | "romanize";
 /** A scrolling list, or one of the styles that show a line or two at a time. */
-export type LyricsStyle = "list" | "kinetic" | "karaoke" | "spotlight" | "word" | "type" | "bounce";
+export type LyricsStyle = "list" | "kinetic" | "karaoke" | "spotlight" | "word" | "type" | "bounce" | "stack" | "punch" | "blurrise" | "drop";
 type SongPref = { source?: SourceId; offset?: number };
 
 type LyricsPrefs = {

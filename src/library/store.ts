@@ -30,6 +30,7 @@ type Library = {
   addToPlaylist: (id: string, t: Track) => boolean;
   pushHistory: (t: Track) => void;
   clearHistory: () => void;
+  forgetPlays: () => void; // also empties Stats and what Home learned
   isSaved: (kind: SavedItem["kind"], id: string) => boolean;
   toggleSaved: (item: Omit<SavedItem, "at">) => boolean;
   saveAsPlaylist: (name: string, tracks: Track[]) => string;
@@ -103,6 +104,7 @@ export const useLibrary = create<Library>()(
           return { history: [t, ...s.history.filter((x) => x.id !== t.id)].slice(0, 200), plays, known };
         }),
       clearHistory: () => set({ history: [] }),
+      forgetPlays: () => set({ history: [], plays: [], known: {} }),
       isSaved: (kind, id) => get().saved.some((x) => x.kind === kind && x.id === id),
       toggleSaved: (item) => {
         const had = get().isSaved(item.kind, item.id);

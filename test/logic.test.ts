@@ -1,3 +1,5 @@
+import { pickUpload } from "../src/lib/uploads.ts";
+import { cueFor } from "../src/lib/petCues.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { beatFinder } from "../src/player/beatFinder.ts";
@@ -28,4 +30,22 @@ test("stays quiet in silence and in a steady tone", () => {
 test("keeps good settings and drops bad ones", () => {
   assert.deepEqual(clean({ theme: "midnight", pet: "cat", accent: "red", videoHeight: "big", hidden: [1], beatCover: "yes", extra: 1 }), { pet: "cat" });
   assert.deepEqual(clean(DEFAULTS), DEFAULTS);
+});
+
+test("a pet acts out some words, whatever their case and marks", () => {
+  assert.equal(cueFor("Love,"), "love");
+  assert.equal(cueFor("around "), "spin");
+  assert.equal(cueFor("glove"), undefined);
+});
+
+test("another upload of a song: same song, right length, the artist's own first", () => {
+  const t = (id: string, title: string, artist: string, duration: number) => ({ id, title, duration, artists: [{ name: artist }] }) as never;
+  const song = t("s", "Yellow (Remastered)", "Coldplay", 267);
+  const live = t("a", "Coldplay - Yellow (Live in Paris)", "Coldplay", 267);
+  const long = t("b", "Coldplay - Yellow", "Someone", 300);
+  const fan = t("c", "Coldplay - Yellow | Lyrics", "Someone", 267);
+  const own = t("d", "Yellow (Official Video)", "Coldplay", 270);
+  assert.equal(pickUpload(song, [live, long, fan, own])?.id, "d");
+  assert.equal(pickUpload(song, [live, long, fan])?.id, "c");
+  assert.equal(pickUpload(song, [live, long]), undefined);
 });

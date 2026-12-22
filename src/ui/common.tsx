@@ -322,13 +322,14 @@ type ListProps = {
   showArt?: boolean;
   numbered?: boolean;
   extraMenu?: (t: Track, i: number) => MenuItem[];
+  note?: (t: Track) => string; // a word before the length
   onPlay?: (i: number) => void;
   onMove?: (from: number, to: number) => void; // rows get a handle
   picked?: (i: number) => boolean; // rows get a tick box instead of a play button
   onPick?: (i: number, range: boolean) => void;
 };
 
-export function TrackList({ tracks, showAlbum = true, showArt = true, numbered = true, extraMenu, onPlay, onMove, picked, onPick }: ListProps) {
+export function TrackList({ tracks, showAlbum = true, showArt = true, numbered = true, extraMenu, note, onPlay, onMove, picked, onPick }: ListProps) {
   const playList = usePlayer((s) => s.playList);
   const current = usePlayer((s) => s.queue[s.index]?.id);
   const playing = usePlayer((s) => s.playing);
@@ -390,6 +391,7 @@ export function TrackList({ tracks, showAlbum = true, showArt = true, numbered =
             )}
             <div className="t-end">
               <LikeButton track={t} size={16} />
+              {note && <span className="t-note">{note(t)}</span>}
               <span className="t-dur">{time(t.duration)}</span>
               <button className="icon-btn more" title="More" onClick={(e) => showMenu(e, trackMenu(t, extraMenu?.(t, i)))}>
                 <IMore size={18} />

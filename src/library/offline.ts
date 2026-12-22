@@ -18,13 +18,15 @@ export type Saved = { track: Track; kind: "download" | "cache"; size: number; at
 type Offline = {
   saved: Record<string, Saved>;
   progress: Record<string, number>; // 0..1 while a download runs
-  queue: string[]; // ids waiting to download
+  queue: Track[]; // waiting to download, the running one first
+  failed: { track: Track; why: string }[];
+  paused: boolean;
 };
 
 export const useOffline = create<Offline>()(
-  persist(() => ({ saved: {}, progress: {}, queue: [] }) as Offline, {
+  persist(() => ({ saved: {}, progress: {}, queue: [], failed: [], paused: false }) as Offline, {
     name: "kairos.offline.v1",
-    partialize: (s) => ({ saved: s.saved }),
+    partialize: ({ saved, queue, failed, paused }) => ({ saved, queue, failed, paused }), // the queue goes on after a restart
   }),
 );
 
@@ -43,20 +45,21 @@ function record(track: Track, kind: Saved["kind"], size: number) {
   useOffline.setState((s) => ({ saved: { ...s.saved, [track.id]: { track, kind, size, at: Date.now() } } }));
 }
 
-const waiting = new Map<string, Track>();
+const isWaiting = (id: string) => useOffline.getState().queue.some((t) => t.id === id);
 let running = false;
 
 /** Adds songs to the download queue; they download one at a time. */
 export function download(tracks: Track[]) {
   if (!inTauri) return;
   // Files from this PC's music folders are already here.
-  const fresh = tracks.filter((t) => !isLocalId(t.id) && !isDownloaded(t.id) && !waiting.has(t.id));
+  const fresh = tracks.filter((t) => !isLocalId(t.id) && !isDownloaded(t.id) && !isWaiting(t.id));
   if (!fresh.length) {
-    toast("Already downloaded");
+    toast(tracks.some((t) => isWaiting(t.id)) ? "Already in the download list" : "Already downloaded");
     return;
   }
-  for (const t of fresh) waiting.set(t.id, t);
-  useOffline.setState({ queue: [...waiting.keys()] });
+  const ids = new Set(fresh.map((t) => t.id));
+  useOffline.setState((s) => ({ queue: [...s.queue, ...tracks.filter((t, i) => ids.has(t.id) && tracks.findIndex((x) => x.id === t.id) === i)], failed: s.failed.filter((f) => !ids.has(f.track.id)) }));
+  if (useOffline.getState().paused) return toast("Added. Downloads are paused.", { label: "Resume", run: () => pauseDownloads(false) });
   toast(fresh.length === 1 ? `Downloading “${fresh[0].title}”` : `Downloading ${fresh.length} songs`);
   void run();
 }
@@ -67,42 +70,64 @@ async function run() {
   // Loaded here, not at the top: the engine imports this file too.
   const { ensureRegistered } = await import("../player/engine");
   let failed = 0;
-  while (waiting.size) {
-    const [id, t] = waiting.entries().next().value as [string, Track];
+  let saved = 0;
+  while (useOffline.getState().queue.length && !useOffline.getState().paused) {
+    const t = useOffline.getState().queue[0];
+    const id = t.id;
     useOffline.setState((s) => ({ progress: { ...s.progress, [id]: 0 } }));
     try {
       // A cached song is just moved to downloads; anything else needs a link first.
       if (useOffline.getState().saved[id]?.kind !== "cache") await ensureRegistered(t);
       const size = await invoke<number>("offline_save", { id, kind: "download", cacheLimitMb: 0 });
-      record(t, "download", size);
+      if (isWaiting(id)) {
+        record(t, "download", size);
+        saved++;
+      } else await invoke("offline_remove", { id }); // cancelled meanwhile
     } catch (e) {
-      failed++;
       console.warn("[kairos] download failed", id, e);
+      if (isWaiting(id)) {
+        failed++;
+        const why = navigator.onLine ? "YouTube wouldn't give this song" : "No internet";
+        useOffline.setState((s) => ({ failed: [...s.failed, { track: t, why }] }));
+      }
     }
-    waiting.delete(id);
     useOffline.setState((s) => {
       const progress = { ...s.progress };
       delete progress[id];
-      return { progress, queue: [...waiting.keys()] };
+      return { progress, queue: s.queue.filter((x) => x.id !== id) };
     });
   }
   running = false;
+  if (useOffline.getState().queue.length && !useOffline.getState().paused) return void run(); // added in the last moment
   if (failed) toast(failed === 1 ? "One song couldn't be downloaded" : `${failed} songs couldn't be downloaded`);
+  else if (saved > 1) toast(`${saved} songs downloaded`);
+}
+
+/** Pausing lets the song that's running finish. */
+export function pauseDownloads(paused: boolean) {
+  useOffline.setState({ paused });
+  if (!paused) void run();
+}
+
+export const cancelDownloads = (ids: string[]) => useOffline.setState((s) => ({ queue: s.queue.filter((t) => !ids.includes(t.id)) }));
+
+export function retryDownloads(tracks: Track[]) {
+  useOffline.setState((s) => ({ failed: s.failed.filter((f) => !tracks.some((t) => t.id === f.track.id)) }));
+  download(tracks);
 }
 
 export async function removeSaved(ids: string[]) {
+  cancelDownloads(ids);
   for (const id of ids) {
-    waiting.delete(id);
     await invoke("offline_remove", { id }).catch(() => undefined);
     forgetSaved(id);
   }
-  useOffline.setState({ queue: [...waiting.keys()] });
 }
 
 /** After a song starts online, keep a copy in the cache (if the cache is on). */
 export function keepForOffline(track: Track) {
   const mb = useSettings.getState().cacheMb;
-  if (!inTauri || mb <= 0 || isSaved(track.id) || waiting.has(track.id)) return;
+  if (!inTauri || mb <= 0 || isSaved(track.id) || isWaiting(track.id)) return;
   invoke<number>("offline_save", { id: track.id, kind: "cache", cacheLimitMb: mb })
     .then((size) => {
       if (size > 0) record(track, "cache", size);
@@ -134,9 +159,10 @@ export async function sync() {
 
 if (inTauri) {
   void sync();
+  if (useOffline.getState().queue.length) void run();
   void listen<{ id: string; done: number; total: number }>("offline-progress", (e) => {
     const { id, done, total } = e.payload;
-    if (!waiting.has(id)) return; // cache saves run quietly
+    if (!isWaiting(id)) return; // cache saves run quietly
     useOffline.setState((s) => ({ progress: { ...s.progress, [id]: total ? done / total : 0 } }));
   });
 }

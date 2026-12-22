@@ -135,6 +135,11 @@ linked to a Vercel project from the old web version.
 
 Tauri 2 · Rust · React 19 · TypeScript · Vite · zustand · youtubei.js
 
+## Developer
+
+Made by **SK Arif Hossain**: design, code and releases.
+[Instagram](https://www.instagram.com/seeking.starlight) · [GitHub](https://github.com/Arif1221) · [LinkedIn](https://www.linkedin.com/in/skarifhossain-it)
+
 ## License
 
 GPL-3.0, like the other Kairos apps.

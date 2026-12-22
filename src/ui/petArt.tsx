@@ -10,7 +10,7 @@ type Coat = { light: string; base: string; dark: string; belly: string };
 
 /** Soft light from the top left, on every round shape. */
 const Shade = ({ id, light, base, dark }: { id: string } & Omit<Coat, "belly">) => (
-  <radialGradient id={id} cx="0.36" cy="0.26" r="0.85">
+  <radialGradient id={id} cx="0.4" cy="0.2" r="1.05">
     <stop offset="0" stopColor={light} />
     <stop offset="0.52" stopColor={base} />
     <stop offset="1" stopColor={dark} />
@@ -34,14 +34,20 @@ const Eyes = ({ y = 43, gap = 13, color = INK, s = 1 }: { y?: number; gap?: numb
 const Cheeks = ({ y = 52, gap = 20.5 }: { y?: number; gap?: number }) => (
   <g fill="#ff7f96" opacity="0.5"><ellipse cx={50 - gap} cy={y} rx="4.6" ry="2.9" /><ellipse cx={50 + gap} cy={y} rx="4.6" ry="2.9" /></g>
 );
-const Mouth = ({ y = 53 }: { y?: number }) => <path d={`M45.6 ${y}q2.2 3.2 4.4 0q2.2 3.2 4.4 0`} fill="none" stroke={INK} strokeWidth="1.9" strokeLinecap="round" />;
+/** Closed, or open while it sings: CSS swaps the two. */
+const Mouth = ({ y = 53 }: { y?: number }) => (
+  <>
+    <path className="hum" d={`M45.6 ${y}q2.2 3.2 4.4 0q2.2 3.2 4.4 0`} fill="none" stroke={INK} strokeWidth="1.9" strokeLinecap="round" />
+    <g className="ah"><ellipse cx="50" cy={y + 4} rx="4.6" ry="5" fill={INK} /><ellipse cx="50" cy={y + 6.6} rx="2.8" ry="1.9" fill="#ff7f96" /></g>
+  </>
+);
 const Nose = ({ y = 49.5, fill = "#e0607a" }: { y?: number; fill?: string }) => <path d={`M47 ${y}q3 -1.6 6 0q-0.5 3 -3 3.6q-2.5 -0.6 -3 -3.6z`} fill={fill} />;
 
 const Headphones = () => (
   <g className="phones">
     <path d="M18.5 42C17 4 83 4 81.5 42" fill="none" stroke="#2d2f3a" strokeWidth="4.6" strokeLinecap="round" />
     <path d="M22 28C30 9 70 9 78 28" fill="none" stroke="#5b5f73" strokeWidth="1.4" strokeLinecap="round" />
-    <rect x="12" y="34" width="11" height="19" rx="5.5" fill="#ff5c7a" /><rect x="77" y="34" width="11" height="19" rx="5.5" fill="#ff5c7a" />
+    <rect x="12" y="34" width="11" height="19" rx="5.5" fill="var(--pet-c, #ff5c7a)" /><rect x="77" y="34" width="11" height="19" rx="5.5" fill="var(--pet-c, #ff5c7a)" />
     <rect x="14" y="37" width="3" height="9" rx="1.5" fill="#fff" opacity="0.5" /><rect x="79" y="37" width="3" height="9" rx="1.5" fill="#fff" opacity="0.5" />
   </g>
 );
@@ -83,6 +89,27 @@ function Animal({ g, coat, tail, ears, mark, face, wear, paws, arms, body }: Par
 }
 
 const ART: Record<Exclude<Pet, "off">, (g: string) => ReactNode> = {
+  // The app's own: the record from the Kairos logo, with a face on its label.
+  kai: (g) => (
+    <>
+      <defs>
+        <linearGradient id={`${g}l`} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#8a5cff" /><stop offset="0.55" stopColor="#ff5a9d" /><stop offset="1" stopColor="#ffa64d" /></linearGradient>
+        <radialGradient id={`${g}d`} cx="0.36" cy="0.26" r="0.9"><stop offset="0" stopColor="#4a4456" /><stop offset="0.6" stopColor="#25212d" /><stop offset="1" stopColor="#141118" /></radialGradient>
+      </defs>
+      <g className="foot l"><path d="M41 76V95" stroke="#6d6480" strokeWidth="6" strokeLinecap="round" /><ellipse cx="39" cy="97" rx="9" ry="5" fill="var(--pet-c, #ff5c7a)" /></g>
+      <g className="foot r"><path d="M59 76V95" stroke="#6d6480" strokeWidth="6" strokeLinecap="round" /><ellipse cx="61" cy="97" rx="9" ry="5" fill="var(--pet-c, #ff5c7a)" /></g>
+      <g className="arm l"><path d="M21 62Q10 68 11 78" fill="none" stroke="#6d6480" strokeWidth="6" strokeLinecap="round" /><circle cx="11" cy="79" r="4.6" fill="#fff" /></g>
+      <g className="arm r"><path d="M79 62Q90 68 89 78" fill="none" stroke="#6d6480" strokeWidth="6" strokeLinecap="round" /><circle cx="89" cy="79" r="4.6" fill="#fff" /></g>
+      <g className="head">
+        <circle cx="50" cy="45" r="37" fill={`url(#${g}d)`} />
+        <g fill="none" stroke="#fff"><circle cx="50" cy="45" r="33.5" opacity="0.1" /><circle cx="50" cy="45" r="30" opacity="0.08" /><circle cx="50" cy="45" r="36.4" opacity="0.16" strokeWidth="1.2" />
+          <path d="M22 31A31.5 31.5 0 0137 16.5M78 59A31.5 31.5 0 0163 73.5" opacity="0.4" strokeWidth="3.4" strokeLinecap="round" /></g>
+        <circle cx="50" cy="45" r="25" fill={`url(#${g}l)`} />
+        <Eyes y={42} gap={11} s={1.05} /><Cheeks y={51} gap={16} /><Mouth y={51} />
+        <g transform="translate(50 42) scale(1.14) translate(-50 -42)"><Headphones /></g>
+      </g>
+    </>
+  ),
   cat: (g) => (
     <Animal
       g={g}
@@ -105,7 +132,7 @@ const ART: Record<Exclude<Pet, "off">, (g: string) => ReactNode> = {
         <path className="flop l" d="M27 18C13 17 8 34 11 50C13 59 24 58 26 48C27 40 31 29 34 22z" fill="#8a5029" /><path className="flop r" d="M73 18C87 17 92 34 89 50C87 59 76 58 74 48C73 40 69 29 66 22z" fill="#8a5029" />
         <Eyes y={41} /><Cheeks y={51} gap={18} /><path d="M46.5 55.5h7v4a3.5 3.8 0 01-7 0z" fill="#f2738a" /><ellipse cx="50" cy="48.5" rx="4.8" ry="3.4" fill={INK} /><ellipse cx="48.5" cy="47.5" rx="1.5" ry="0.8" fill="#fff" opacity="0.7" /><Mouth y={54} />
       </>}
-      wear={<><path d="M33 67Q50 77 67 67V73Q50 83 33 73z" fill="#e2445c" /><circle cx="50" cy="80" r="4" fill="#ffd257" /><path d="M48 80h4" stroke="#b98a1c" strokeWidth="1.4" /></>}
+      wear={<><path d="M33 67Q50 77 67 67V73Q50 83 33 73z" fill="var(--pet-c, #e2445c)" /><circle cx="50" cy="80" r="4" fill="#ffd257" /><path d="M48 80h4" stroke="#b98a1c" strokeWidth="1.4" /></>}
     />
   ),
   bunny: (g) => (
@@ -115,7 +142,7 @@ const ART: Record<Exclude<Pet, "off">, (g: string) => ReactNode> = {
       tail={<circle cx="71" cy="88" r="7.5" fill="#fff" />}
       ears={<><path d="M37 26C27 14 24 -8 32 -11C41 -12 45 8 45 24z" fill="#eadcea" /><path d="M37.5 19C32 9 30 -3 33.5 -5C38 -5 40.5 8 41 19z" fill="#ffb1c6" /><g transform="translate(100 0) scale(-1 1) rotate(-5 37 24)"><path d="M37 26C27 14 24 -8 32 -11C41 -12 45 8 45 24z" fill="#eadcea" /><path d="M37.5 19C32 9 30 -3 33.5 -5C38 -5 40.5 8 41 19z" fill="#ffb1c6" /></g></>}
       face={<><Eyes y={44} /><Cheeks y={53} /><path d="M47.3 57h5.4v3.2a1 1 0 01-1 1h-3.4a1 1 0 01-1-1z" fill="#fff" stroke="#d9c6da" strokeWidth="0.7" /><Nose /><Mouth y={54} /></>}
-      wear={<path d="M50 72C44 67 38 68 38 72S44 77 50 73C56 77 62 76 62 72S56 67 50 72z" fill="#8f7bea" />}
+      wear={<path d="M50 72C44 67 38 68 38 72S44 77 50 73C56 77 62 76 62 72S56 67 50 72z" fill="var(--pet-c, #8f7bea)" />}
     />
   ),
   fox: (g) => (
@@ -151,8 +178,8 @@ const ART: Record<Exclude<Pet, "off">, (g: string) => ReactNode> = {
       <g className="arm r"><path d="M76 56C88 64 90 80 86 86C79 84 73 76 72 66z" fill="#2a4270" /></g>
       <path d="M50 12C74 12 82 32 81 58C80 84 70 97 50 97S20 84 19 58C18 32 26 12 50 12z" fill={`url(#${g}f)`} />
       <path d="M50 33C56 22 75 25 74 43C73 52 72 58 72 66C71 84 62 93 50 93S29 84 28 66C28 58 27 52 26 43C25 25 44 22 50 33z" fill="#fff" />
-      <g className="head"><Eyes y={43} gap={12} /><Cheeks y={52} gap={18.5} /><path d="M43 49C46 45.5 54 45.5 57 49C55 54 52 56.5 50 56.5S45 54 43 49z" fill="#f79a2f" /><path d="M44 49.5Q50 52.5 56 49.5" fill="none" stroke="#cf7414" strokeWidth="1.3" /><Headphones /></g>
-      <path d="M23 64Q50 77 77 64L78 71Q50 85 22 71z" fill="#ef5b6c" /><path d="M60 74L71 72L74 88L64 90z" fill="#d94558" /><path d="M65 87l1 5M69 86l1 5M73 85l1 5" stroke="#d94558" strokeWidth="2" strokeLinecap="round" />
+      <g className="head"><Eyes y={43} gap={12} /><Cheeks y={52} gap={18.5} /><g className="ah"><path d="M44.5 51C45 63 55 63 55.5 51z" fill="#7c2f1c" /><path d="M46.5 58Q50 62.5 53.5 58Q50 55.5 46.5 58z" fill="#ff8f86" /></g><path d="M43 49C46 45.5 54 45.5 57 49C55 54 52 56.5 50 56.5S45 54 43 49z" fill="#f79a2f" /><path d="M44 49.5Q50 52.5 56 49.5" fill="none" stroke="#cf7414" strokeWidth="1.3" /><Headphones /></g>
+      <path d="M23 64Q50 77 77 64L78 71Q50 85 22 71z" fill="var(--pet-c, #ef5b6c)" /><path d="M60 74L71 72L74 88L64 90z" fill="var(--pet-c, #d94558)" /><path d="M65 87l1 5M69 86l1 5M73 85l1 5" stroke="var(--pet-c, #d94558)" strokeWidth="2" strokeLinecap="round" />
     </>
   ),
   ghost: (g) => (
@@ -162,7 +189,7 @@ const ART: Record<Exclude<Pet, "off">, (g: string) => ReactNode> = {
       <g className="arm r"><path d="M78 60C88 58 93 66 89 71C84 75 76 71 74 66z" fill="#ddd4ff" /></g>
       <path d="M50 11C71 11 82 27 82 47V88C82 98 75 98 71 91C68 86 63 86 60.5 91C57 98 53 100 50 95C47 100 43 98 39.5 91C37 86 32 86 29 91C25 98 18 98 18 88V47C18 27 29 11 50 11z" fill={`url(#${g}f)`} />
       <path d="M28 34C30 24 38 19 45 19" fill="none" stroke="#fff" strokeWidth="4" strokeLinecap="round" />
-      <g className="head"><Eyes y={45} s={1.15} /><Cheeks y={55} gap={21.5} /><ellipse cx="50" cy="56.5" rx="4.2" ry="4.8" fill={INK} /><ellipse cx="50" cy="59" rx="2.6" ry="1.9" fill="#ff7f96" /><Headphones /></g>
+      <g className="head"><Eyes y={45} s={1.15} /><Cheeks y={55} gap={21.5} /><g className="ah oh"><ellipse cx="50" cy="58" rx="5.2" ry="6" fill={INK} /><ellipse cx="50" cy="61" rx="3.2" ry="2.2" fill="#ff7f96" /></g><Headphones /></g>
     </>
   ),
   robot: (g) => (
@@ -173,12 +200,12 @@ const ART: Record<Exclude<Pet, "off">, (g: string) => ReactNode> = {
       <g className="arm l"><rect x="20" y="68" width="10" height="20" rx="5" fill="#8ea2c2" transform="rotate(14 25 78)" /></g>
       <g className="arm r"><rect x="70" y="68" width="10" height="20" rx="5" fill="#8ea2c2" transform="rotate(-14 75 78)" /></g>
       <rect x="29" y="62" width="42" height="32" rx="12" fill={`url(#${g}f)`} />
-      <path d="M50 85C43 80.5 41 77 43 74.5C45 72.5 48.5 73 50 76C51.5 73 55 72.5 57 74.5C59 77 57 80.5 50 85z" fill="#ff5c7a" />
+      <path d="M50 85C43 80.5 41 77 43 74.5C45 72.5 48.5 73 50 76C51.5 73 55 72.5 57 74.5C59 77 57 80.5 50 85z" fill="var(--pet-c, #ff5c7a)" />
       <g className="head">
         <path d="M50 14V5" stroke="#7d90b1" strokeWidth="3" /><circle cx="50" cy="4" r="4.5" fill="#ffd257" />
         <rect x="16" y="14" width="68" height="51" rx="19" fill={`url(#${g}f)`} /><rect x="23" y="21" width="54" height="37" rx="14" fill={`url(#${g}s)`} />
         <path d="M29 31C30 27 33 25 37 25" fill="none" stroke="#fff" strokeWidth="2.2" strokeLinecap="round" opacity="0.4" />
-        <Eyes y={38} color="#62f5cf" s={0.95} /><Cheeks y={47} gap={19} /><path d="M44.5 47.5Q50 53 55.5 47.5" fill="none" stroke="#62f5cf" strokeWidth="2.2" strokeLinecap="round" /><g transform="translate(50 40) scale(1.1 1.12) translate(-50 -40)"><Headphones /></g>
+        <Eyes y={38} color="#62f5cf" s={0.95} /><Cheeks y={47} gap={19} /><rect className="ah" x="44" y="45.5" width="12" height="9" rx="4" fill="#62f5cf" /><path className="hum" d="M44.5 47.5Q50 53 55.5 47.5" fill="none" stroke="#62f5cf" strokeWidth="2.2" strokeLinecap="round" /><g transform="translate(50 40) scale(1.1 1.12) translate(-50 -40)"><Headphones /></g>
       </g>
     </>
   ),

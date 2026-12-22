@@ -1,8 +1,8 @@
 // The screens that appear in the main area.
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { addFolder, removeFolder, scan, useLocalFiles } from "../library/localFiles";
-import { download, removeSaved, sizeText, useOffline } from "../library/offline";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { addFolder, isLocalId, removeFolder, scan, useLocalFiles } from "../library/localFiles";
+import { download, removeSaved, useOffline } from "../library/offline";
 import { yt } from "../yt/client";
 import * as music from "../yt/music";
 import type { Card, Collection as CollectionData, Track } from "../yt/types";
@@ -10,7 +10,7 @@ import { useAsync } from "../lib/useAsync";
 import { totalTime } from "../lib/format";
 import { usePlayer } from "../player/store";
 import { useLibrary, type SavedItem, type SortBy } from "../library/store";
-import { AUTO_LISTS, autoPlaylist, stats, type AutoId } from "../library/insights";
+import { AUTO_LISTS, autoPlaylist, blend, stats, taste, type AutoId } from "../library/insights";
 import { useNav } from "./nav";
 import { toast } from "./toast";
 import { deleteList, inOrder, ManagedList, playlistMenu, renameList } from "./lists";
@@ -32,39 +32,75 @@ function Description({ text }: { text: string }) {
   );
 }
 
+/** Shelves built from your own listening. YouTube can't do this part: Kairos reads it without an account. */
+function useForYou() {
+  const plays = useLibrary((s) => s.plays);
+  const known = useLibrary((s) => s.known);
+  const liked = useLibrary((s) => s.liked);
+  const t = useMemo(() => taste(plays, known, liked, (id) => !isLocalId(id)), [plays, known, liked]);
+  const { last } = t;
+  const [fan, other] = t.artists;
+  // The keys change with your taste, so each shelf loads again when that moves. The old one stays up until then.
+  const mix = useAsync(t.songs.length ? `mix:${t.songs.map((s) => s.id)}` : null, async () => {
+    const client = await yt();
+    const lists = await Promise.allSettled(t.songs.map((s) => music.upNext(client, s.id)));
+    return blend(lists.flatMap((l) => (l.status === "fulfilled" ? [l.value] : [])), t.heard, 24);
+  });
+  const because = useAsync(last ? `because:${last.id}` : null, async () => ({
+    title: last!.title,
+    tracks: (await music.upNext(await yt(), last!.id)).filter((x) => x.id !== last!.id),
+  }));
+  const artist = async (a: { id: string }) => music.artist(await yt(), a.id);
+  const one = useAsync(fan ? `fan:${fan.id}` : null, () => artist(fan));
+  const two = useAsync(other ? `fan:${other.id}` : null, () => artist(other));
+  const inMix = new Set(mix.data?.map((x) => x.id));
+  return {
+    any: t.songs.length > 0,
+    mix: mix.data ?? [],
+    because: because.data && { ...because.data, tracks: because.data.tracks.filter((x) => !inMix.has(x.id)).slice(0, 20) },
+    // While a new favourite loads, both can be the same artist for a moment.
+    artists: [one.data, two.data].filter((a, i, all) => !!a && all.findIndex((x) => x?.id === a.id) === i).filter((a) => !!a),
+    repeat: useMemo(() => autoPlaylist("on-repeat", plays, known, liked), [plays, known, liked]),
+  };
+}
+
+const songCard = (t: Track): Card => ({ kind: "song", id: t.id, title: t.title, subtitle: t.artists.map((a) => a.name).join(", "), thumb: t.thumb, track: t });
+const cards = (list: Card[]) => list.map((c) => <CardTile key={`${c.kind}-${c.id}`} card={c} />);
+
 export function Home() {
   const res = useAsync("home", async () => music.home(await yt()));
   const history = useLibrary((s) => s.history);
-  if (res.loading && !res.data) return <Spinner />;
-  if (res.error) return <ErrorBox message={res.error} retry={res.reload} />;
+  const you = useForYou();
+  if (!you.any && !history.length) {
+    if (res.loading && !res.data) return <Spinner />;
+    if (res.error) return <ErrorBox message={res.error} retry={res.reload} />;
+  }
   const hour = new Date().getHours();
   const part = hour < 12 ? "morning" : hour < 17 ? "afternoon" : "evening";
+  const similar = you.artists.flatMap((a) => a.shelves.flatMap((s) => s.cards.filter((c) => c.kind === "artist")));
   return (
     <div className="page">
       <div className="greeting-box">
         <h1 className="greeting">
           Good <b>{part}</b>
         </h1>
-        <p className="muted">Your music from YouTube Music</p>
+        <p className="muted">{you.any ? "Picked from what you play" : "Your music from YouTube Music"}</p>
       </div>
-      {history.length > 0 && (
-        <Carousel title="Jump back in">
-          {history.slice(0, 20).map((t) => (
-            <CardTile key={t.id} card={{ kind: "song", id: t.id, title: t.title, subtitle: t.artists.map((a) => a.name).join(", "), thumb: t.thumb, track: t }} />
-          ))}
-        </Carousel>
+      {you.mix.length > 0 && <QuickPicks title="Made for you" tracks={you.mix} />}
+      {history.length > 0 && <Carousel title="Jump back in">{cards(history.slice(0, 20).map(songCard))}</Carousel>}
+      {!!you.because?.tracks.length && <Carousel title={`Because you played ${you.because.title}`}>{cards(you.because.tracks.map(songCard))}</Carousel>}
+      {you.repeat.length >= 4 && <Carousel title="On repeat">{cards(you.repeat.map(songCard))}</Carousel>}
+      {you.artists.map((a) => {
+        const albums = a.shelves.flatMap((s) => s.cards.filter((c) => c.kind === "album"));
+        return albums.length > 0 && <Carousel key={a.id} title={`More from ${a.name}`}>{cards(albums.filter((c, i) => albums.findIndex((x) => x.id === c.id) === i))}</Carousel>;
+      })}
+      {similar.length > 0 && <Carousel title="Artists you might like">{cards(similar.filter((c, i) => similar.findIndex((x) => x.id === c.id) === i))}</Carousel>}
+      {res.error && (
+        <p className="muted">
+          Couldn't load more from YouTube Music. <button className="link more-link" onClick={res.reload}>Try again</button>
+        </p>
       )}
-      {res.data?.map((s, i) =>
-        s.tracks.length ? (
-          <QuickPicks key={i} title={s.title} tracks={s.tracks} />
-        ) : (
-          <Carousel key={i} title={s.title}>
-            {s.cards.map((c) => (
-              <CardTile key={`${c.kind}-${c.id}`} card={c} />
-            ))}
-          </Carousel>
-        ),
-      )}
+      {res.data?.map((s, i) => (s.tracks.length ? <QuickPicks key={i} title={s.title} tracks={s.tracks} /> : <Carousel key={i} title={s.title}>{cards(s.cards)}</Carousel>))}
     </div>
   );
 }
@@ -208,7 +244,7 @@ function SearchResultsPage({ q }: { q: string }) {
   );
 }
 
-function Hero({ thumb, kind, title, meta, children, round }: { thumb?: string; kind: string; title: string; meta: ReactNode; children?: ReactNode; round?: boolean }) {
+export function Hero({ thumb, kind, title, meta, children, round }: { thumb?: string; kind: string; title: string; meta: ReactNode; children?: ReactNode; round?: boolean }) {
   return (
     <header className="hero">
       <Art src={thumb} className="hero-art" round={round} />
@@ -228,7 +264,7 @@ function DownloadButton({ tracks }: { tracks: Track[] }) {
   const queue = useOffline((s) => s.queue);
   if (!tracks.length) return null;
   const done = tracks.filter((t) => saved[t.id]?.kind === "download").length;
-  const busy = tracks.some((t) => queue.includes(t.id));
+  const busy = tracks.some((t) => queue.some((x) => x.id === t.id));
   const all = done === tracks.length;
   const label = busy ? `Downloading ${done}/${tracks.length}` : all ? "Downloaded" : "Download";
   return (
@@ -289,43 +325,6 @@ export function LocalFiles() {
   );
 }
 
-export function Downloads() {
-  const saved = useOffline((s) => s.saved);
-  const [showCache, setShowCache] = useState(false);
-  const all = Object.values(saved).sort((a, b) => b.at - a.at);
-  const downloads = all.filter((x) => x.kind === "download");
-  const cached = all.filter((x) => x.kind === "cache");
-  const list = (showCache ? cached : downloads).map((x) => x.track);
-  const size = (xs: typeof all) => sizeText(xs.reduce((n, x) => n + x.size, 0));
-  return (
-    <div className="page">
-      <Hero
-        thumb={downloads[0]?.track.thumb}
-        kind="On this PC"
-        title="Downloads"
-        meta={<span>{downloads.length === 1 ? "1 song" : `${downloads.length} songs`} · {size(downloads)}{cached.length ? ` · ${cached.length} more in the cache (${size(cached)})` : ""}</span>}
-      >
-        <PlayButtons tracks={list} />
-        {cached.length > 0 && (
-          <button className={`btn ${showCache ? "on" : ""}`} onClick={() => setShowCache(!showCache)}>
-            {showCache ? "Show downloads" : "Show cached songs"}
-          </button>
-        )}
-      </Hero>
-      {list.length ? (
-        <TrackList
-          tracks={list}
-          extraMenu={(t) => ["sep", { label: "Remove from this PC", danger: true, onClick: () => void removeSaved([t.id]) }]}
-        />
-      ) : (
-        <p className="center-msg">
-          {showCache ? "Songs you play are kept here for offline listening." : "Songs you download play without the internet. Right-click a song, or use Download on an album or playlist."}
-        </p>
-      )}
-    </div>
-  );
-}
-
 /** Saves an album, online playlist or artist to your Library (the heart on its page). */
 function SaveButton({ item }: { item: Omit<SavedItem, "at"> }) {
   const saved = useLibrary((s) => s.saved.some((x) => x.kind === item.kind && x.id === item.id));
@@ -338,7 +337,7 @@ function SaveButton({ item }: { item: Omit<SavedItem, "at"> }) {
   );
 }
 
-function PlayButtons({ tracks }: { tracks: Track[] }) {
+export function PlayButtons({ tracks }: { tracks: Track[] }) {
   const playList = usePlayer((s) => s.playList);
   if (!tracks.length) return null;
   return (

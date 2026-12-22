@@ -12,9 +12,9 @@
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { usePlayer } from "./store";
 import { yt } from "../yt/client";
-import { AUDIO_CLIENTS, resolveAudio, resolveVideo, upNext, videoCounterpart } from "../yt/music";
+import { AUDIO_CLIENTS, otherUpload, resolveAudio, resolveVideo, upNext, videoCounterpart } from "../yt/music";
 import type { AudioSource, Track } from "../yt/types";
-import { inTauri } from "../lib/http";
+import { inTauri, OFFLINE } from "../lib/http";
 import { useLibrary } from "../library/store";
 import { toast } from "../ui/toast";
 import { create } from "zustand";
@@ -73,29 +73,67 @@ export async function ensureRegistered(track: Track): Promise<void> {
   await registerWorking(track, preferred, null);
 }
 
-/** Tries each client, starting at `first`, until YouTube serves the song. */
-async function registerWorking(track: Track, first: number, token: number | null): Promise<number | null> {
-  const errors: string[] = [];
-  for (let k = 0; k < AUDIO_CLIENTS.length; k++) {
-    const client = (first + k) % AUDIO_CLIENTS.length;
-    try {
-      const src = await link(track.id, client);
-      if (token !== null && token !== loadToken) return null;
-      await invoke("stream_register", {
-        id: track.id,
-        url: src.url,
-        mime: src.mime,
-        length: src.length,
-        userAgent: src.userAgent,
-      });
-      return client;
-    } catch (e) {
-      links.delete(`${AUDIO_CLIENTS[client]}:${track.id}`);
-      errors.push(`${AUDIO_CLIENTS[client]}: ${e instanceof Error ? e.message : String(e)}`);
-      console.warn("[kairos] audio client failed", errors[errors.length - 1]);
-    }
+// Seen on 23 Dec 2026: YouTube cut its own song tracks off after about a minute, for every client
+// here, while other uploads of the same song played in full. So a refused song plays from one of those.
+const REFUSED = /refused the link/;
+// YouTube is turning this whole connection away (a "Sorry" page, or its bot question). Asking again,
+// or for another song, only makes that last longer.
+export const BLOCKED = /not a bot|sign in to confirm|status code (403|429)/i;
+let toldOther = false;
+const others = new Map<string, Promise<string | undefined>>();
+let cutUntil = 0; // songs were just being cut: until then, look for the other upload right away
+
+function other(track: Track): Promise<string | undefined> {
+  let p = others.get(track.id);
+  if (!p) {
+    p = yt().then((y) => otherUpload(y, track));
+    p.catch(() => others.delete(track.id));
+    others.set(track.id, p);
   }
-  throw new Error(errors[0]?.split(": ").slice(1).join(": ") || "No audio link worked.");
+  return p;
+}
+
+/** Finds a link YouTube serves in full, trying each client from `first`, and hands it to Rust. */
+async function registerWorking(track: Track, first: number, token: number | null): Promise<number | null> {
+  if (useSettings.getState().offline) throw new Error(OFFLINE);
+  const errors: string[] = [];
+  const attempt = async (id: string, clients: number) => {
+    for (let k = 0; k < clients; k++) {
+      const client = (first + k) % AUDIO_CLIENTS.length;
+      try {
+        const src = await link(id, client);
+        if (token !== null && token !== loadToken) return null;
+        await invoke("stream_register", {
+          id: track.id,
+          url: src.url,
+          mime: src.mime,
+          length: src.length,
+          userAgent: src.userAgent,
+        });
+        return client;
+      } catch (e) {
+        links.delete(`${AUDIO_CLIENTS[client]}:${id}`);
+        if (BLOCKED.test(String(e))) throw e;
+        errors.push(e instanceof Error ? e.message : String(e));
+        console.warn("[kairos] audio client failed", AUDIO_CLIENTS[client], errors[errors.length - 1]);
+      }
+    }
+    return undefined;
+  };
+  const cut = Date.now() < cutUntil;
+  if (cut) void other(track).catch(() => undefined);
+  const own = await attempt(track.id, cut ? 1 : AUDIO_CLIENTS.length);
+  if (own !== undefined) return own;
+  if (!errors.some((e) => REFUSED.test(e))) throw new Error(errors[0] || "No audio link worked.");
+  const id = await other(track);
+  const got = id ? await attempt(id, AUDIO_CLIENTS.length) : undefined;
+  if (got === undefined) throw new Error("YouTube is cutting this song short right now, and no other full upload of it was found.");
+  if (got !== null) {
+    cutUntil = Date.now() + 30 * 60_000;
+    if (!toldOther) toast("YouTube is cutting some songs short, so Kairos plays another upload of them for now.");
+    toldOther = true;
+  }
+  return got;
 }
 
 // ---- Video mode: the Song / Video switch in Now Playing ----------------------
@@ -149,8 +187,9 @@ export async function videoUrlFor(videoId: string): Promise<string> {
     try {
       const src = await resolveVideo(await yt(), videoId, AUDIO_CLIENTS[client], max);
       await invoke("stream_register", { id: videoId, url: src.url, mime: src.mime, length: src.length, userAgent: src.userAgent, video: true });
-      return `${convertFileSrc("", "stream")}video/${videoId}?c=${client}`;
+      return `${convertFileSrc("", "stream")}video/${videoId}?c=${client}&n=${src.length}`;
     } catch (e) {
+      if (BLOCKED.test(String(e))) throw e;
       errors.push(e instanceof Error ? e.message : String(e));
     }
   }
@@ -296,10 +335,9 @@ async function load(track: Track, startAt = 0, autoplay = true, firstClient = pr
   } catch (e) {
     if (token !== loadToken) return;
     let msg = e instanceof Error ? e.message : String(e);
-    // "Sign in to confirm you're not a bot" is about this internet connection,
-    // not this song, so skipping ahead would only fail again.
-    const botCheck = /not a bot|sign in to confirm/i.test(msg);
-    if (botCheck) msg = "YouTube is asking this connection to prove it isn't a bot. Try again in a few minutes.";
+    // This is about the internet connection, not this song, so skipping ahead would only fail again.
+    const botCheck = BLOCKED.test(msg);
+    if (botCheck) msg = "YouTube is turning this internet connection away for now, because it saw too many requests. Songs on this PC still play. Try again in an hour or so.";
     store.getState().patch({ error: msg, buffering: false, playing: false });
     toast(botCheck ? msg : `Couldn't play "${track.title}": ${msg}`);
     // Skip a broken song, but stop after 3 in a row so we don't race through the queue.
@@ -367,7 +405,7 @@ function checkSleep() {
     useSleep.setState({ at: null });
     applyVolume();
     toast("Sleep timer: paused");
-  } else if (left < FADE_MS) applyVolume(left / FADE_MS);
+  } else if (left < FADE_MS) applyVolume();
 }
 
 /** The element playing now, for the visualiser (Web Audio). */
@@ -375,8 +413,33 @@ export const audioElement = () => audio;
 
 // ---- reacting to the store -------------------------------------------------
 
-function applyVolume(fade = 1) {
+const sameAlbum = (a?: Track, b?: Track) => !!a && !!b && (a.id === b.id || (!!a.album?.name && a.album.name === b.album?.name));
+let autoNext = false; // the next start is the queue moving on by itself
+let fadeIn = false;
+
+/** Fade between songs: how loud this moment is. A dip, not an overlap; songs of one album run on. */
+function songFade(): number {
+  const secs = useSettings.getState().fade;
+  if (!secs || useVideo.getState().on || !isFinite(audio.duration) || audio.duration < secs * 4) return 1;
+  const up = fadeIn ? audio.currentTime / secs : 1;
+  const nxt = upcoming();
+  const down = nxt && !sameAlbum(store.getState().current(), nxt) ? (audio.duration - audio.currentTime) / secs : 1;
+  return Math.min(1, up, down);
+}
+
+function sleepFade(): number {
+  const { at } = useSleep.getState();
+  return at ? Math.min(1, (at - Date.now()) / FADE_MS) : 1;
+}
+
+// timeupdate comes about 4 times a second, which you would hear as steps.
+setInterval(() => {
+  if (useSettings.getState().fade && !audio.paused) applyVolume();
+}, 40);
+
+function applyVolume() {
   const { volume, muted } = store.getState();
+  const fade = sleepFade() * songFade();
   // Ears hear loudness on a curve, so squaring makes the slider feel even.
   const v = muted ? 0 : volume * volume * Math.max(0, Math.min(1, fade));
   for (const el of players) el.volume = v;
@@ -385,7 +448,8 @@ function applyVolume(fade = 1) {
 let radioBusy = false;
 async function topUpRadio() {
   const s = store.getState();
-  if (!s.radio || radioBusy || s.index < s.queue.length - 3) return;
+  const more = s.radio || (useSettings.getState().autoplay && s.repeat === "off");
+  if (!more || radioBusy || !s.queue.length || s.index < s.queue.length - 3) return;
   // Radio needs a YouTube song to start from; files from this PC can't seed it.
   const seed = [...s.queue].reverse().find((t) => !isLocalId(t.id));
   if (!seed) return;
@@ -405,17 +469,34 @@ function prefetchNext() {
   if (nxt && !isLocalId(nxt.id) && !isSaved(nxt.id)) void link(nxt.id, preferred).catch(() => undefined);
 }
 
+let mutePaused = false; // paused by the mute, so turning the sound up plays again
+function pauseWhenMuted(silent: boolean) {
+  if (silent && !audio.paused && useSettings.getState().pauseMuted) {
+    audio.pause();
+    mutePaused = true;
+  } else if (!silent && mutePaused) {
+    mutePaused = false;
+    void audio.play().catch(() => undefined);
+  }
+}
+
 store.subscribe((s, prev) => {
   if (s.seq !== prev.seq) {
     const cur = s.current();
     switches = 0;
+    fadeIn = autoNext && !sameAlbum(prev.queue[prev.index], cur);
+    autoNext = false;
+    mutePaused = false;
     if (cur) {
       void load(cur, 0);
       if (useVideo.getState().on) void ensureVideo(cur);
     }
     else audio.pause();
   }
-  if (s.volume !== prev.volume || s.muted !== prev.muted) applyVolume();
+  if (s.volume !== prev.volume || s.muted !== prev.muted) {
+    applyVolume();
+    pauseWhenMuted(s.muted || s.volume === 0);
+  }
   if (s.queue !== prev.queue || s.index !== prev.index) void topUpRadio();
   const cur = s.current();
   if (cur && cur.id !== prev.queue[prev.index]?.id) updateMediaSession(cur);
@@ -443,7 +524,10 @@ on("timeupdate", () => {
 on("durationchange", () => {
   if (isFinite(audio.duration)) store.getState().patch({ duration: audio.duration });
 });
-on("play", () => store.getState().patch({ playing: true }));
+on("play", () => {
+  mutePaused = false;
+  store.getState().patch({ playing: true });
+});
 on("pause", () => store.getState().patch({ playing: false }));
 on("waiting", () => store.getState().patch({ buffering: true }));
 on("playing", () => {
@@ -465,7 +549,9 @@ on("ended", () => {
     toast("Sleep timer: stopped after the song");
     return;
   }
+  autoNext = true;
   if (!store.getState().next(true)) store.getState().patch({ playing: false, position: 0 });
+  autoNext = false;
 });
 on("error", () => {
   const cur = store.getState().current();
@@ -522,6 +608,7 @@ if ("mediaSession" in navigator) {
   ms.setActionHandler("seekbackward", () => seekBy(-10));
 }
 
+if (!useSettings.getState().resume) store.setState({ queue: [], original: null, index: 0, position: 0, radio: false, shuffle: false });
 applyVolume();
 const start = store.getState().current();
 if (start) updateMediaSession(start);

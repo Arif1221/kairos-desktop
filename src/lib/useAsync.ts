@@ -4,6 +4,9 @@ import { useEffect, useState } from "react";
 
 const memo = new Map<string, unknown>();
 
+/** Forgets every loaded page, for when a setting changes what YouTube Music would answer. */
+export const forgetPages = () => memo.clear();
+
 export type Async<T> = { data?: T; error?: string; loading: boolean; reload: () => void };
 
 export function useAsync<T>(key: string | null, load: () => Promise<T>): Async<T> {

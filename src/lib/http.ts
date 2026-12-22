@@ -2,6 +2,7 @@
 // A webview page may not call youtube.com directly (CORS); Rust has no such rule.
 
 import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
+import { useSettings } from "../theme/settings";
 
 export const inTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
@@ -44,7 +45,10 @@ export function prepareHeaders(url: string, given?: HeadersInit): Headers {
   return h;
 }
 
+export const OFFLINE = "Offline mode is on. Turn it off in Settings, Online.";
+
 export async function httpFetch(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
+  if (useSettings.getState().offline) throw new Error(OFFLINE);
   if (!inTauri) return fetch(input, init);
   const req = input instanceof Request ? input : null;
   const url = req ? req.url : input.toString();

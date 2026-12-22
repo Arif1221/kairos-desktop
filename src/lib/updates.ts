@@ -78,6 +78,17 @@ export async function downloadUpdate() {
 /** Closes Kairos, updates it and opens it again. */
 export const installUpdate = () => invoke("update_install").catch((e) => useUpdate.setState({ stage: "failed", error: String(e) }));
 
+/** The project's pages on GitHub. */
+export const openRepo = (page: "releases" | "tree/main") => void openUrl(`https://github.com/${REPO}/${page}`);
+
+/** The person who makes Kairos. */
+export const MAKER = {
+  Instagram: "https://www.instagram.com/seeking.starlight",
+  GitHub: "https://github.com/Arif1221",
+  LinkedIn: "https://www.linkedin.com/in/skarifhossain-it",
+};
+export const openMaker = (name: keyof typeof MAKER) => void openUrl(MAKER[name]);
+
 /** The release page, for when updating in the app doesn't work. */
 export function openUpdate() {
   const u = useUpdate.getState().update;

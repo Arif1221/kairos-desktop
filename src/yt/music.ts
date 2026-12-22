@@ -10,6 +10,8 @@
 //   this list is the place to update.
 
 import { Constants, type Innertube } from "youtubei.js/web";
+import { useSettings } from "../theme/settings";
+import { pickUpload } from "../lib/uploads";
 import type {
   ArtistPage,
   ArtistRef,
@@ -70,11 +72,18 @@ function artistsOf(list: Node): ArtistRef[] {
     .map((a) => ({ name: String(a.name), id: a.channel_id || undefined }));
 }
 
+/** Songs the user chose not to see online (Settings, Online). */
+function hidden(i: Node): boolean {
+  const { hideExplicit, hideVideos } = useSettings.getState();
+  if (hideVideos && i.item_type === "video") return true;
+  return hideExplicit && [...(i.badges ?? [])].some((b: Node) => b?.icon_type === "MUSIC_EXPLICIT_BADGE");
+}
+
 const PLAYABLE = new Set(["song", "video", "non_music_track"]);
 
 /** One row in a list (search result, album track, playlist entry). */
 function trackFromRow(i: Node, fallback: Partial<Track> = {}): Track | null {
-  if (!i?.id || (i.item_type && !PLAYABLE.has(i.item_type))) return null;
+  if (!i?.id || (i.item_type && !PLAYABLE.has(i.item_type)) || hidden(i)) return null;
   const artists = artistsOf(i.artists).length
     ? artistsOf(i.artists)
     : artistsOf(i.authors).length
@@ -92,7 +101,7 @@ function trackFromRow(i: Node, fallback: Partial<Track> = {}): Track | null {
 
 /** One tile in a carousel (album, playlist, artist, or a song/video). */
 function cardFromTile(i: Node): Card | null {
-  if (!i?.id) return null;
+  if (!i?.id || hidden(i)) return null;
   const kind = (i.item_type as CardKind) ?? "playlist";
   if (!["album", "playlist", "artist", "song", "video"].includes(kind)) return null;
   const card: Card = {
@@ -192,7 +201,7 @@ export async function search(yt: Innertube, q: string): Promise<SearchResults> {
   const [songs, videos, albums, artists, playlists] = settled.map((r) => (r.status === "fulfilled" ? r.value : []));
   return {
     songs: songs.map((i) => trackFromRow(i)).filter((t): t is Track => !!t),
-    videos: videos.map((i) => trackFromRow(i)).filter((t): t is Track => !!t),
+    videos: videos.map((i) => trackFromRow({ ...i, item_type: "song" })).filter((t): t is Track => !!t),
     albums: tilesOf(albums, "album"),
     artists: tilesOf(artists, "artist"),
     playlists: tilesOf(playlists, "playlist"),
@@ -202,6 +211,7 @@ export async function search(yt: Innertube, q: string): Promise<SearchResults> {
 /** Songs only, for matching a typed list of songs. */
 export async function searchSongs(yt: Innertube, q: string): Promise<Track[]> {
   const items = await searchOne(yt, q, "song");
+  pages.delete(`song:${q}`); // no next page needed, and a long import would pile them up
   return items.map((i) => trackFromRow(i)).filter((t): t is Track => !!t);
 }
 
@@ -247,12 +257,12 @@ export async function album(yt: Innertube, id: string): Promise<Collection> {
   };
 }
 
-export async function playlist(yt: Innertube, id: string): Promise<Collection> {
+export async function playlist(yt: Innertube, id: string, max = 300): Promise<Collection> {
   let p: Node = await yt.music.getPlaylist(id);
   const h = p.header;
   const rows: Node[] = [...(p.items ?? [])];
-  // Long playlists come in pages of about 100; load up to 300 songs.
-  while (p?.has_continuation && rows.length < 300) {
+  // Long playlists come in pages of about 100; load up to `max` songs.
+  while (p?.has_continuation && rows.length < max) {
     p = await p.getContinuation().catch(() => null);
     rows.push(...(p?.items ?? []));
   }
@@ -297,7 +307,7 @@ export async function upNext(yt: Innertube, id: string): Promise<Track[]> {
   return (panel.contents ?? [])
     // A song with a music video comes wrapped as { primary, counterpart }.
     .map((v: Node) => v?.primary ?? v)
-    .filter((v: Node) => v?.video_id)
+    .filter((v: Node) => v?.video_id && !hidden(v))
     .map(
       (v: Node): Track => ({
         id: String(v.video_id),
@@ -372,6 +382,26 @@ export async function suggestions(yt: Innertube, q: string): Promise<string[]> {
   return out;
 }
 
+// "1080p" is what people pick; a wide film at 1080p is only about 800 lines tall, and a phone video 1920.
+const heightOf = (f: Node): number => parseInt(f.quality_label, 10) || Math.min(f.width ?? 0, f.height ?? 0);
+const codecOf = (f: Node): string => /avc1|vp0?9|av01/.exec(String(f.mime_type))?.[0].replace("vp09", "vp9") ?? "";
+// How much picture a bit buys: the newer formats need fewer bits for the same detail.
+const CODEC_WORTH: Record<string, number> = { avc1: 1, vp9: 1.3, av01: 1.5 };
+
+/** True when this PC can show the format without dropping frames. Everything plays plain H.264. */
+async function playsWell(f: Node): Promise<boolean> {
+  const codec = codecOf(f);
+  if (codec === "avc1") return true;
+  if (!codec) return false;
+  try {
+    const video = { contentType: String(f.mime_type), width: f.width, height: f.height, bitrate: f.bitrate, framerate: f.fps ?? 30 };
+    const can = await navigator.mediaCapabilities.decodingInfo({ type: "file", video });
+    return can.supported && can.smooth && (can.powerEfficient || heightOf(f) <= 1080);
+  } catch {
+    return false;
+  }
+}
+
 /**
  * The picture of a music video: YouTube sends it as a stream of its own, with
  * no sound. Prefers H.264 (every Windows PC decodes it in hardware), then VP9,
@@ -380,13 +410,23 @@ export async function suggestions(yt: Innertube, q: string): Promise<string[]> {
 export async function resolveVideo(yt: Innertube, id: string, client: AudioClient, maxHeight: number): Promise<AudioSource> {
   const info: Node = await yt.getBasicInfo(id, { client });
   if (info.playability_status?.status !== "OK") throw new Error(info.playability_status?.reason || "YouTube won't play this video.");
-  const formats: Node[] = (info.streaming_data?.adaptive_formats ?? []).filter(
-    (f: Node) => f.has_video && !f.has_audio && f.url && f.content_length && (f.height ?? 0) <= maxHeight && /avc1|vp9|vp09/.test(String(f.mime_type)),
+  const all: Node[] = (info.streaming_data?.adaptive_formats ?? []).filter(
+    (f: Node) => f.has_video && !f.has_audio && f.url && f.content_length && heightOf(f) <= maxHeight,
   );
+  const plays = await Promise.all(all.map(playsWell));
+  const formats = all.filter((_, k) => plays[k]);
   if (!formats.length) throw new Error(`No video from the ${client} client.`);
-  const rank = (f: Node) => (String(f.mime_type).includes("avc1") ? 1e8 : 0) + (f.height ?? 0) * 1e4 + (f.fps ?? 30) * 10 + (f.bitrate ?? 0) / 1e6;
-  const best = formats.sort((a, b) => rank(b) - rank(a))[0];
+  // The tallest picture, then the one with the most detail.
+  const detail = (f: Node) => (f.bitrate ?? 0) * (CODEC_WORTH[codecOf(f)] ?? 1);
+  const best = formats.sort((a, b) => heightOf(b) - heightOf(a) || (b.fps ?? 30) - (a.fps ?? 30) || detail(b) - detail(a))[0];
   return { url: best.url, mime: String(best.mime_type).split(";")[0], length: Number(best.content_length), userAgent: USER_AGENT[client], client };
+}
+
+/** Another upload of this song that isn't one of YouTube Music's own song tracks, or undefined. */
+export async function otherUpload(yt: Innertube, track: Track): Promise<string | undefined> {
+  const q = `${track.artists[0]?.name ?? ""} ${track.title}`.trim();
+  const lists = await Promise.all([`${q} official audio`, q].map((x) => searchOne(yt, x, "video")));
+  return pickUpload(track, lists.flat().map((i) => trackFromRow({ ...i, item_type: "song" })).filter((t): t is Track => !!t))?.id;
 }
 
 /**
