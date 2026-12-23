@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { appleSongs, deezerSongs, likeness, linkFrom, MAYBE, songsFrom, spotifySong, spotifySongs, SURE } from "../src/lib/importText.ts";
+import { appleSongs, deezerSongs, likeness, linkFrom, MAYBE, shortLink, songsFrom, spotifySong, spotifySongs, SURE } from "../src/lib/importText.ts";
 import { blend, taste } from "../src/library/insights.ts";
 
 test("knows playlist links from each service", () => {
@@ -53,4 +53,19 @@ test("follows recent listening, not old favourites", () => {
   assert.equal(r.last?.id, "new2");
   assert.deepEqual(taste([], {}, [], () => true).songs, []);
   assert.deepEqual(blend([[t("a", "1"), t("b", "1")], [t("a", "1"), t("c", "2")]], new Set(["b"]), 9).map((x) => x.id), ["a", "c"]);
+});
+
+test("finds the link in what a phone's Share button copies", () => {
+  assert.equal(linkFrom("Check out this playlist https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M?si=abc on Spotify")?.id, "37i9dQZF1DXcBWIGoYBM5M");
+  assert.equal(linkFrom("https://www.deezer.com/en-gb/album/302127")?.id, "302127");
+  assert.equal(linkFrom("https://music.youtube.com/browse/VLPL1234567890abc")?.id, "PL1234567890abc");
+  assert.equal(linkFrom("https://music.youtube.com/browse/MPREb_abcdefghijk")?.id, "MPREb_abcdefghijk");
+  assert.equal(shortLink("My mix: https://link.deezer.com/s/30abc"), "https://link.deezer.com/s/30abc");
+  assert.equal(shortLink("https://spotify.link/AbC123xyz"), "https://spotify.link/AbC123xyz");
+  assert.equal(linkFrom("https://open.spotify.com/track/1\nhttps://open.spotify.com/track/2"), null);
+});
+
+test("reads Deezer page by page", () => {
+  const page = deezerSongs({ data: [{ title: "One More Time", artist: { name: "Daft Punk" }, duration: 320 }], total: 250, next: "https://…" });
+  assert.deepEqual(page, { songs: [{ title: "One More Time", artist: "Daft Punk", seconds: 320 }], total: 250, more: true });
 });

@@ -11,7 +11,7 @@ No Google account, no ads, no tracking.
 
 [**Download for Windows**](https://github.com/Arif1221/kairos-desktop/releases/latest) · [Report a bug](https://github.com/Arif1221/kairos-desktop/issues)
 
-![Home in the Studio look, with Kai the pet singing along](docs/screenshots/home.webp)
+![Home in the Studio look, with Nemu the pet](docs/screenshots/home.webp)
 
 </div>
 
@@ -22,13 +22,15 @@ itself from Settings, About.
 
 ## Screenshots
 
-| Player with synced lyrics | Stack, one of 11 lyric styles |
+| Player with synced lyrics | Big cover layout |
 |---|---|
-| ![Full player with the cover, lyrics and a cat on the cover](docs/screenshots/player.webp) | ![Lyrics in large stacked words](docs/screenshots/kinetic.webp) |
+| ![Full player with the cover and centred lyrics](docs/screenshots/player.webp) | ![The cover fills half the window and fades into the lyrics](docs/screenshots/cover.webp) |
+| **Centre layout** | **Stack, one of 7 lyric styles** |
+| ![The playing cover between the ones around it](docs/screenshots/centre.webp) | ![Lyrics in large stacked words](docs/screenshots/kinetic.webp) |
 | **Sleeve look** | **Gallery look, light** |
-| ![Sleeve look with the player at the side](docs/screenshots/sleeve.webp) | ![Gallery look with large covers](docs/screenshots/gallery.webp) |
-| **Nine pets** | **Lyrics settings with a live preview** |
-| ![Pet settings with nine pets](docs/screenshots/pets.webp) | ![Lyrics settings](docs/screenshots/lyrics.webp) |
+| ![Sleeve look with the player at the side](docs/screenshots/sleeve.webp) | ![Gallery look with the menu on top](docs/screenshots/gallery.webp) |
+| **Downloads as audio or video** | **Seven pets** |
+| ![The download sheet](docs/screenshots/download.webp) | ![The pets: Nova, Ren, Lumi, Nemu, Kage, the cat and the ghost](docs/screenshots/pets.webp) |
 
 The songs, artists and covers in these pictures are made up.
 
@@ -37,26 +39,30 @@ The songs, artists and covers in these pictures are made up.
 **Listening**
 - Home built from what you play, search, and pages for albums, artists and playlists
 - Radio that keeps adding similar songs, smart shuffle, gapless playback, fades and a sleep timer
-- Song / Video switch with quality up to 4K, when the video has it
+- Music videos inside every player layout, up to 4K when the video has it, with a picker that previews other videos
+- The next song loads early, so Next is instant
 - Equaliser, playback speed, and Windows media keys
 
 **Lyrics**
-- Synced lyrics from LRCLIB and NetEase, word by word where available, and plain ones from YouTube Music
-- 11 styles, from a scrolling list to karaoke, with a live preview in Settings
+- Synced lyrics from YouTube Music, LRCLIB and NetEase, word by word where available
+- 7 styles, from a scrolling list to karaoke, with a live preview in Settings
 - Translation, your own edits, and a timing offset for each song
 
 **Your music**
 - Liked songs, playlists, history and listening stats, all kept on your PC
 - Import playlists from Spotify, Apple Music, Deezer and YouTube: press **+** next to Playlists
-- Downloads, an offline mode, music files from your PC, and backup to a file
+- Downloads as normal files (Opus, M4A or MP4) with the title, cover and lyrics inside, several at a time
+- An offline mode, music files from your PC, and backups that make themselves every week
 
 A Spotify link brings at most 100 songs, because that is all its public page lists. For a longer
 playlist, select the songs in Spotify's desktop app (Ctrl+A), copy them (Ctrl+C) and paste them into the importer.
 
 **Your look**
-- Three looks (Studio, Sleeve and Gallery) in light, dark or black, coloured by the album art
+- Three looks (Studio, Sleeve and Gallery) in light, dark, black or whatever Windows uses, coloured by the album art
+- Three player layouts: Stage, Big cover and Centre
 - Seek bars, cover shapes, beat effects and a visualiser
-- Nine pets that stand on the cover or player bar, sing along and can be stroked
+- Seven pets, five of them anime characters, that dance, sing along and can be stroked or thrown; two can sing a duet
+- A small player for the desktop, and Previous, Play and Next in the taskbar preview
 
 ### Keyboard shortcuts
 
@@ -67,6 +73,7 @@ playlist, select the songs in Spotify's desktop app (Ctrl+A), copy them (Ctrl+C)
 | Shift + ← / → | Previous or next song | F | Full screen, in the player |
 | ↑ / ↓ | Volume | Ctrl + K | Search |
 | M | Mute | Esc | Close the player |
+| F11 | Full screen | Alt + ← | Back a page |
 
 ## How it works
 
@@ -97,8 +104,11 @@ youtubei.js ── fetch() ────────────────▶ H
   request as `[stream] <id>: …`.
 - **When YouTube cuts a song short:** the app looks for another full upload of the
   same song and plays that (`src/lib/uploads.ts` picks it).
-- **Lyrics:** [LRCLIB](https://lrclib.net) and NetEase for synced lyrics, YouTube
-  Music for plain ones. Each can be switched off in Settings.
+- **Lyrics:** YouTube Music, [LRCLIB](https://lrclib.net) and NetEase are asked at
+  the same time and the best answer wins. Each can be switched off in Settings.
+- **Downloads:** Rust fetches the streams into temporary files; the page then puts them
+  into one normal file with [Mediabunny](https://mediabunny.dev), without encoding anything
+  again (`src/library/fetchFile.ts`, `src/library/mux.ts`, `src-tauri/src/files.rs`).
 - **Your library:** liked songs, playlists, history and the queue are kept in
   the app's local storage on your PC.
 
@@ -135,8 +145,8 @@ it builds the Windows installer and publishes release `v<version>` with notes
 made from the commits. To cut a release:
 
 ```sh
-npm version 0.5.0 --no-git-tag-version   # the app version comes from package.json
-git commit -am "Version 0.5.0"
+npm version 0.6.0 --no-git-tag-version   # the app version comes from package.json
+git commit -am "Version 0.6.0"
 git push                                  # to main
 ```
 
@@ -184,7 +194,7 @@ linked to a Vercel project from the old web version.
 
 ## Stack
 
-Tauri 2 · Rust · React 19 · TypeScript · Vite · zustand · youtubei.js
+Tauri 2 · Rust · React 19 · TypeScript · Vite · zustand · youtubei.js · Mediabunny
 
 ## Developer
 

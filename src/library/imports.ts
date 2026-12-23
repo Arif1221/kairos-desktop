@@ -2,7 +2,7 @@
 
 import { create } from "zustand";
 import { httpFetch } from "../lib/http";
-import { appleSongs, deezerSongs, likeness, linkFrom, MAYBE, searchText, songsFrom, spotifySong, spotifySongs, SURE, type Link, type Listing, type Wanted } from "../lib/importText";
+import { appleSongs, deezerSongs, likeness, linkFrom, MAYBE, searchText, shortLink, songsFrom, spotifySong, spotifySongs, SURE, type Link, type Listing, type Wanted } from "../lib/importText";
 import { yt } from "../yt/client";
 import * as music from "../yt/music";
 import type { Track } from "../yt/types";
@@ -30,48 +30,88 @@ export function stopImport() {
 
 const SERVICE = { spotify: "Spotify", apple: "Apple Music", deezer: "Deezer", youtube: "YouTube" };
 
+const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
+
+/** Asks up to three times: a busy service often answers a moment later. */
 async function get(url: string, service: string): Promise<Response> {
-  const res = await httpFetch(url);
-  if (res.ok) return res;
-  throw new Error(res.status === 404 ? "That playlist is private or doesn't exist." : `${service} answered ${res.status}. Try again in a minute.`);
+  for (let n = 1; ; n++) {
+    let why = `Couldn't reach ${service}. Check your internet and try again.`;
+    try {
+      const res = await httpFetch(url, { headers: { "Accept-Language": "en" }, signal: AbortSignal.timeout(20_000) });
+      if (res.ok) return res;
+      if (res.status === 404) throw new Error("That playlist is private or doesn't exist.");
+      if (res.status !== 429 && res.status < 500) throw new Error(`${service} answered ${res.status}. Try again in a minute.`);
+      why = `${service} is busy (${res.status}). Try again in a minute.`;
+    } catch (e) {
+      if (e instanceof Error && /private|answered|Offline/.test(e.message)) throw e;
+    }
+    if (n === 3) throw new Error(why);
+    await wait(n * 900);
+  }
 }
 
-async function readLink({ service, url }: Link): Promise<Listing> {
-  if (service === "deezer") {
-    // The playlist itself has only its first 400 songs, and Deezer often fails on long ones, so it's asked just for the name.
-    const named = get(url, "Deezer").then(async (r) => String((await r.json()).title ?? "")).catch(() => "");
-    const tracks = await (await get(`${url}/tracks?limit=5000`, "Deezer")).json();
-    const { songs } = deezerSongs({ tracks });
-    return { songs, name: await Promise.race([named, new Promise<string>((done) => setTimeout(done, 3000, ""))]) };
-  }
-  return (service === "spotify" ? spotifySongs : appleSongs)(await (await get(url, SERVICE[service])).text());
+/** Where a link from a phone's Share button leads. */
+async function follow(url: string): Promise<Link | null> {
+  const res = await get(url, "That link");
+  // spotify.link answers with a page that goes on by script; the address is in it.
+  return linkFrom(res.url) ?? linkFrom((await res.text()).match(/https:\/\/open\.spotify\.com\/(?:intl-\w+\/)?(?:playlist|album)\/\w+/)?.[0] ?? "");
 }
+
+async function readLink({ service, url }: Link, seen: (n: number, total?: number) => void): Promise<Listing> {
+  if (service !== "deezer") return (service === "spotify" ? spotifySongs : appleSongs)(await (await get(url, SERVICE[service])).text());
+  // Deezer often fails on a long list asked for in one go, so it's read page by page; the list itself is only asked for the name.
+  const named = get(url, "Deezer").then(async (r) => String((await r.json()).title ?? "")).catch(() => "");
+  const songs: Wanted[] = [];
+  let total: number | undefined;
+  for (let at = 0, more = true; more && at < 5000; at += 100) {
+    const page = deezerSongs(await (await get(`${url}/tracks?index=${at}&limit=100`, "Deezer")).json());
+    songs.push(...page.songs);
+    total ??= page.total;
+    more = page.more;
+    seen(songs.length, total);
+  }
+  return { songs, total, name: await Promise.race([named, wait(3000).then(() => "")]) };
+}
+
+const HOW_TO_GET_ALL = "To bring in all of it: open the playlist in the Spotify app on this PC, click a song, press Ctrl+A then Ctrl+C, and paste here.";
 
 /** Starts from a link, a pasted list or a file's text. When it can't be read, `error` says why and your text stays. */
 export async function startImport(text: string, fileName?: string) {
-  const link = fileName ? null : linkFrom(text);
-  const list = link ? [] : songsFrom(text);
-  if (!link && !fileName && !list[0]?.spotify && /^\s*(https?:\/\/|spotify:)\S+\s*$/i.test(text)) {
+  const short = fileName ? null : shortLink(text);
+  let link = fileName || short ? null : linkFrom(text);
+  const list = link || short ? [] : songsFrom(text);
+  if (!link && !short && !fileName && !list[0]?.spotify && /^\s*(https?:\/\/|spotify:)\S+\s*$/i.test(text)) {
     return set({ error: "That link isn't a playlist or album Kairos can read. Copy the full link from Spotify, Apple Music, Deezer or YouTube." });
   }
   clearImport();
   const mine = run;
-  set({ reading: true, from: link ? SERVICE[link.service] : (fileName ?? "Your list") });
+  set({ reading: true, from: link ? SERVICE[link.service] : short ? "that link" : (fileName ?? "Your list") });
   try {
+    if (short) {
+      link = await follow(short);
+      if (mine !== run) return;
+      if (!link) throw new Error("That link doesn't lead to a playlist or album.");
+      set({ from: SERVICE[link.service] });
+    }
     if (link?.service === "youtube") {
-      const pl = await music.playlist(await yt(), link.id, 5000);
+      const id = link.id;
+      const pl = await (id.startsWith("MPRE") ? music.album(await yt(), id) : music.playlist(await yt(), id, 5000));
       if (mine !== run) return;
       if (!pl.tracks.length) throw new Error("That playlist is empty or private.");
       set({ reading: false, name: pl.title, rows: pl.tracks.map((t) => ({ want: { title: t.title, artist: t.artists.map((a) => a.name).join(", ") }, state: "found", track: t, options: [], use: true })) });
       return;
     }
-    const got = link ? await readLink(link) : { name: fileName?.replace(/\.\w+$/, "") ?? "", songs: list };
+    const got: Listing = link ? await readLink(link, (n, total) => mine === run && set({ from: `${SERVICE.deezer}: ${n}${total ? ` of ${total}` : ""} songs` })) : { name: fileName?.replace(/\.\w+$/, "") ?? "", songs: list };
     if (mine !== run) return;
     if (!got.songs.length) throw new Error("No songs found there.");
     set({
       reading: false,
       name: got.name || "Imported playlist",
-      note: link?.service === "spotify" && got.songs.length === 100 ? "Spotify shows other apps only the first 100 songs. To bring in all of a longer playlist: open it in the Spotify desktop app, click a song, press Ctrl+A then Ctrl+C, and paste here." : "",
+      from: link ? SERVICE[link.service] : (fileName ?? "Your list"),
+      note:
+        link?.service === "spotify" && got.songs.length === 100 ? `Spotify shows other apps only the first 100 songs. ${HOW_TO_GET_ALL}`
+        : got.total && got.songs.length < got.total * 0.98 ? `${link ? SERVICE[link.service] : "It"} shows other apps only ${got.songs.length} of its ${got.total} songs.`
+        : "",
       rows: got.songs.map((want) => ({ want, state: "waiting", options: [], use: false })),
     });
     void searchWaiting();
@@ -82,10 +122,16 @@ export async function startImport(text: string, fileName?: string) {
   }
 }
 
-/** The best matches for a song, best first. */
+/** The best matches for a song, best first. Songs YouTube Music only has as a video count too, a little behind. */
 export async function findSong(want: Wanted): Promise<{ options: Track[]; best: number }> {
-  const got = await music.searchSongs(await yt(), searchText(want));
-  const ranked = got.map((t) => ({ t, n: likeness(want, t) })).sort((a, b) => b.n - a.n);
+  const client = await yt();
+  const rank = (list: Track[], less = 0) => list.map((t) => ({ t, n: Math.max(0, likeness(want, t) - less) }));
+  let ranked = rank(await music.searchSongs(client, searchText(want)));
+  if (Math.max(0, ...ranked.map((r) => r.n)) < SURE) {
+    const known = new Set(ranked.map((r) => r.t.id));
+    ranked = [...ranked, ...rank((await music.searchVideos(client, searchText(want))).filter((t) => !known.has(t.id)), 0.05)];
+  }
+  ranked.sort((a, b) => b.n - a.n);
   return { options: ranked.slice(0, 6).map((r) => r.t), best: ranked[0]?.n ?? 0 };
 }
 
@@ -106,7 +152,8 @@ export async function searchWaiting() {
           if (mine !== run) return;
           setRow(i, { want });
         }
-        const { options, best } = await findSong(want);
+        // One failed search is usually a hiccup, so it gets a second go.
+        const { options, best } = await findSong(want).catch(() => wait(1200).then(() => findSong(want)));
         misses = 0;
         row = best >= MAYBE ? { options, track: options[0], use: true, state: best >= SURE ? "found" : "check" } : { options, state: "missing" };
       } catch {

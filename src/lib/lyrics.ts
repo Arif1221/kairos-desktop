@@ -3,6 +3,7 @@
 
 import { httpFetch } from "./http";
 import type { Track } from "../yt/types";
+import { best, readings, type Candidate } from "./lyricsMatch";
 
 /** One sung word, for word-by-word highlighting. Times in seconds. */
 export type Word = { time: number; end: number; text: string };
@@ -122,15 +123,9 @@ export function activeLine(lines: LyricLine[], t: number): number {
   return found;
 }
 
-/** "Kesariya (From "Brahmastra")" -> "Kesariya": search engines match the bare title better. */
-export function cleanTitle(title: string): string {
-  return title
-    .replace(/\s*[([](?:from|feat\.?|ft\.?|with|official|lyric|audio|video|prod\.?)[^)\]]*[)\]]/gi, "")
-    .replace(/\s+-\s+(?:official|lyric|audio).*$/i, "")
-    .trim();
-}
-
 type LrcLibHit = {
+  trackName?: string;
+  artistName?: string;
   syncedLyrics?: string | null;
   plainLyrics?: string | null;
   instrumental?: boolean;
@@ -138,43 +133,37 @@ type LrcLibHit = {
 };
 
 const LRCLIB = "https://lrclib.net/api";
-const HEADERS = { "User-Agent": "Kairos Music 0.1 (desktop)" };
+const HEADERS = { "User-Agent": "Kairos Music (https://github.com/Arif1221/kairos-desktop)" };
 
-async function getJson<T>(url: string, headers: Record<string, string> = HEADERS): Promise<T | null> {
-  try {
-    const r = await httpFetch(url, { headers });
-    return r.ok ? ((await r.json()) as T) : null;
-  } catch {
-    return null;
-  }
+/** Null when the service has nothing (404); throws when it couldn't be asked, which must not pass for "no lyrics". */
+async function getJson<T>(url: string, headers: Record<string, string> = HEADERS, signal?: AbortSignal): Promise<T | null> {
+  const r = await httpFetch(url, { headers, signal });
+  if (r.status === 404 || r.status === 400) return null;
+  if (!r.ok) throw new Error(`${new URL(url).hostname} answered ${r.status}`);
+  return (await r.json()) as T;
 }
 
-export async function lrclib(track: Track): Promise<Lyrics | null> {
-  const title = cleanTitle(track.title);
-  const artist = track.artists[0]?.name ?? "";
-  const q = new URLSearchParams({ track_name: title, artist_name: artist });
-  if (track.album?.name) q.set("album_name", track.album.name);
-  if (track.duration) q.set("duration", String(Math.round(track.duration)));
+const artistsOf = (t: Track) => t.artists.map((a) => a.name).join(", ");
 
-  let hit = await getJson<LrcLibHit>(`${LRCLIB}/get?${q}`);
-  if (!hit?.syncedLyrics) {
-    // No exact match: search, and take the synced result closest in length.
-    const list = await getJson<LrcLibHit[]>(
-      `${LRCLIB}/search?${new URLSearchParams({ track_name: title, artist_name: artist })}`,
-    );
-    const withSync = (list ?? []).filter((h) => h.syncedLyrics);
-    if (withSync.length) {
-      const d = track.duration ?? 0;
-      withSync.sort((a, b) => Math.abs((a.duration ?? 0) - d) - Math.abs((b.duration ?? 0) - d));
-      // More than 8 s apart is probably another version of the song.
-      if (!d || Math.abs((withSync[0].duration ?? 0) - d) <= 8) hit = withSync[0];
-    }
-  }
-  if (!hit) return null;
-  if (hit.instrumental) return { synced: null, plain: "Instrumental", source: "LRCLIB" };
-  const synced = hit.syncedLyrics ? parseLrc(hit.syncedLyrics) : null;
-  if (!synced?.length && !hit.plainLyrics) return null;
-  return { synced: synced?.length ? synced : null, plain: hit.plainLyrics ?? null, source: "LRCLIB" };
+export async function lrclib(track: Track, signal?: AbortSignal): Promise<Lyrics | null> {
+  const asked = readings(track.title, artistsOf(track));
+  const read = (h: LrcLibHit): Lyrics | null => {
+    const synced = h.syncedLyrics ? parseLrc(h.syncedLyrics) : [];
+    return synced.length || h.plainLyrics ? { synced: synced.length ? synced : null, plain: h.plainLyrics ?? null, source: "LRCLIB" } : null;
+  };
+  const search = (q: Record<string, string>) => getJson<LrcLibHit[]>(`${LRCLIB}/search?${new URLSearchParams(q)}`, HEADERS, signal);
+  const first = track.artists[0]?.name ?? "";
+  // By field, and as free text, which also finds uploads filed as "Artist - Song".
+  const got = await Promise.allSettled([search({ track_name: asked[0].title, artist_name: first }), search({ q: `${asked.at(-1)!.title} ${asked.length > 1 ? asked[1].artist : first}` })]);
+  if (got.every((r) => r.status === "rejected")) throw (got[0] as PromiseRejectedResult).reason;
+  const hits = got.flatMap((r) => (r.status === "fulfilled" ? (r.value ?? []) : []));
+  const as = (list: LrcLibHit[]) => list.map((h): Candidate<LrcLibHit> => ({ title: h.trackName ?? "", artist: h.artistName ?? "", duration: h.duration, ref: h }));
+  const hit =
+    best(asked, track.duration, as(hits.filter((h) => h.syncedLyrics))) ??
+    // Untimed words are right for any version of the song, so the length doesn't matter.
+    best(asked, undefined, as(hits.filter((h) => h.plainLyrics && !h.syncedLyrics))) ??
+    best(asked, track.duration, as(hits.filter((h) => h.instrumental)));
+  return !hit ? null : hit.instrumental ? { synced: null, plain: "Instrumental", source: "LRCLIB" } : read(hit);
 }
 
 // ---- NetEase Cloud Music ----------------------------------------------------
@@ -188,28 +177,15 @@ const NE_HEADERS = {
 type NeSong = { id: number; name: string; duration?: number; artists?: { name: string }[] };
 type NeLyric = { lrc?: { lyric?: string }; tlyric?: { lyric?: string }; yrc?: { lyric?: string }; nolyric?: boolean; pureMusic?: boolean };
 
-const loose = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
-
-export async function netease(track: Track): Promise<Lyrics | null> {
-  const title = cleanTitle(track.title);
-  const artist = track.artists[0]?.name ?? "";
-  const q = new URLSearchParams({ s: `${title} ${artist}`, type: "1", limit: "10" });
-  const res = await getJson<{ result?: { songs?: NeSong[] } }>(`${NETEASE}/search/get?${q}`, NE_HEADERS);
-  const songs = res?.result?.songs ?? [];
-  const d = (track.duration ?? 0) * 1000;
-  const a = loose(artist);
-  const song = songs
-    .filter((s) => !d || !s.duration || Math.abs(s.duration - d) <= 8000)
-    .sort((x, y) => {
-      // Prefer the right artist, then the closest length.
-      const ax = x.artists?.some((n) => loose(n.name).includes(a) || a.includes(loose(n.name))) ? 0 : 1;
-      const ay = y.artists?.some((n) => loose(n.name).includes(a) || a.includes(loose(n.name))) ? 0 : 1;
-      return ax - ay || Math.abs((x.duration ?? 0) - d) - Math.abs((y.duration ?? 0) - d);
-    })[0];
+export async function netease(track: Track, signal?: AbortSignal): Promise<Lyrics | null> {
+  const asked = readings(track.title, artistsOf(track));
+  const q = new URLSearchParams({ s: `${asked.at(-1)!.title} ${asked.length > 1 ? asked[1].artist : (track.artists[0]?.name ?? "")}`, type: "1", limit: "10" });
+  const res = await getJson<{ result?: { songs?: NeSong[] } }>(`${NETEASE}/search/get?${q}`, NE_HEADERS, signal);
+  const song = best(asked, track.duration, (res?.result?.songs ?? []).map((s) => ({ title: s.name, artist: (s.artists ?? []).map((a) => a.name).join(", "), duration: s.duration && s.duration / 1000, ref: s })));
   if (!song) return null;
   const ly =
-    (await getJson<NeLyric>(`${NETEASE}/song/lyric/v1?id=${song.id}&lv=-1&tv=-1&yv=-1&rv=-1&kv=-1`, NE_HEADERS)) ??
-    (await getJson<NeLyric>(`${NETEASE}/song/lyric?id=${song.id}&lv=1&tv=-1`, NE_HEADERS));
+    (await getJson<NeLyric>(`${NETEASE}/song/lyric/v1?id=${song.id}&lv=-1&tv=-1&yv=-1&rv=-1&kv=-1`, NE_HEADERS, signal)) ??
+    (await getJson<NeLyric>(`${NETEASE}/song/lyric?id=${song.id}&lv=1&tv=-1`, NE_HEADERS, signal));
   if (!ly || ly.nolyric) return null;
   if (ly.pureMusic) return { synced: null, plain: "Instrumental", source: "NetEase" };
   const yrc = ly.yrc?.lyric ? parseYrc(ly.yrc.lyric) : [];

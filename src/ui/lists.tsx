@@ -2,7 +2,8 @@
 
 import { useMemo, useState, type MouseEvent } from "react";
 import { usePlayer } from "../player/store";
-import { download, isDownloaded } from "../library/offline";
+import { isDownloaded } from "../library/offline";
+import { askDownload } from "./sheets";
 import { isLocalId } from "../library/localFiles";
 import { useLibrary, type LocalPlaylist } from "../library/store";
 import type { Track } from "../yt/types";
@@ -13,13 +14,14 @@ import { askText, confirmed, TrackList, useMenu, type MenuItem } from "./common"
 const count = (n: number) => (n === 1 ? "1 song" : `${n} songs`);
 
 type Managed = {
+  onPlay?: () => void; // before a song of the list starts
   tracks: Track[];
   removeLabel: string;
   save?: (t: Track[]) => void; // stores a new version of the list; removing can be undone
   onRemove?: (gone: Track[]) => Promise<boolean>; // instead of save: false when nothing was removed
   note?: (t: Track) => string;
 };
-export function ManagedList({ tracks, save, removeLabel, onRemove, note }: Managed) {
+export function ManagedList({ tracks, save, removeLabel, onRemove, note, onPlay }: Managed) {
   const [find, setFind] = useState("");
   const [picked, setPicked] = useState<Set<number> | null>(null); // places in `tracks`; null = not picking
   const [last, setLast] = useState(0);
@@ -57,7 +59,7 @@ export function ManagedList({ tracks, save, removeLabel, onRemove, note }: Manag
             <button className="btn sm" disabled={none} onClick={() => (usePlayer.getState().playList(chosen, 0), setPicked(null))}>Play</button>
             <button className="btn sm" disabled={none} onClick={() => (chosen.forEach((t) => usePlayer.getState().addToQueue(t)), done(`Added ${count(chosen.length)} to the queue`))}>Add to queue</button>
             <button className="btn sm" disabled={none} onClick={(e) => useMenu.getState().show(e, addMenu(chosen, () => setPicked(null)))}>Add to playlist</button>
-            <button className="btn sm" disabled={!chosen.some((t) => !isLocalId(t.id) && !isDownloaded(t.id))} onClick={() => (download(chosen.filter((t) => !isLocalId(t.id))), done("Downloading"))}>Download</button>
+            <button className="btn sm" disabled={!chosen.some((t) => !isLocalId(t.id) && !isDownloaded(t.id))} onClick={() => (askDownload(chosen), setPicked(null))}>Download</button>
             <button className="btn sm" disabled={none} onClick={() => void remove(picked)}>Remove</button>
             <button className="btn sm dark" onClick={() => setPicked(null)}>Done</button>
           </>
@@ -67,7 +69,7 @@ export function ManagedList({ tracks, save, removeLabel, onRemove, note }: Manag
       <TrackList
         tracks={shown}
         note={note}
-        onPlay={(n) => usePlayer.getState().playList(tracks, rows[n].i)}
+        onPlay={(n) => (onPlay?.(), usePlayer.getState().playList(tracks, rows[n].i))}
         extraMenu={(_, n) => ["sep", { label: removeLabel, danger: true, onClick: () => void remove(new Set([rows[n].i])) }]}
         onMove={
           !save || picked || rows.length !== tracks.length

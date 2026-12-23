@@ -12,6 +12,9 @@
 import { Constants, type Innertube } from "youtubei.js/web";
 import { useSettings } from "../theme/settings";
 import { pickUpload } from "../lib/uploads";
+import { coreTitle, movement, NOT_A_VIDEO, otherVersion, rankVideos, viewCount, wellKnown, type VideoHit } from "../lib/videoMatch";
+import { httpFetch } from "../lib/http";
+import type { Lyrics } from "../lib/lyrics";
 import type {
   ArtistPage,
   ArtistRef,
@@ -45,6 +48,9 @@ const USER_AGENT: Record<AudioClient, string> = {
   IOS: Constants.CLIENTS.IOS.USER_AGENT,
   ANDROID_VR: Constants.CLIENTS.ANDROID_VR.USER_AGENT,
 };
+
+// The library still sends a 2022 version of the phone app, which YouTube turns down (400).
+(Constants.CLIENTS.YTMUSIC_ANDROID as { VERSION: string }).VERSION = "7.21.50";
 
 const text = (v: Node): string => (v == null ? "" : String(v.toString?.() ?? v)).trim();
 
@@ -208,6 +214,11 @@ export async function search(yt: Innertube, q: string): Promise<SearchResults> {
   };
 }
 
+/** Videos as songs, for songs YouTube Music has no song upload of. */
+export async function searchVideos(yt: Innertube, q: string): Promise<Track[]> {
+  return (await searchOne(yt, q, "video")).map((i) => trackFromRow({ ...i, item_type: "song" })).filter((t): t is Track => !!t);
+}
+
 /** Songs only, for matching a typed list of songs. */
 export async function searchSongs(yt: Innertube, q: string): Promise<Track[]> {
   const items = await searchOne(yt, q, "song");
@@ -320,15 +331,59 @@ export async function upNext(yt: Innertube, id: string): Promise<Track[]> {
     );
 }
 
-/** Plain (not timed) lyrics from YouTube Music, used when LRCLIB has none. */
-export async function plainLyrics(yt: Innertube, id: string): Promise<string | null> {
-  try {
-    const l: Node = await yt.music.getLyrics(id);
-    return text(l?.description) || null;
-  } catch {
-    return null;
-  }
+type TimedLine = { lyricLine?: string; cueRange?: { startTimeMilliseconds?: string } };
+
+/**
+ * YouTube Music's own lyrics for an upload, timed line by line when it has that: only its phone app
+ * is given the timing, so that is the client asked. Null when the song has no lyrics.
+ */
+export async function songLyrics(yt: Innertube, id: string): Promise<Lyrics | null> {
+  const page = (await kindOf(yt, id)).lyrics;
+  if (!page) return null;
+  const res = await yt.actions.execute("/browse", { browseId: page, client: "YTMUSIC_ANDROID" });
+  const timed: TimedLine[] = [];
+  let plain = "";
+  let from = "";
+  const walk = (node: unknown) => {
+    if (!node || typeof node !== "object") return;
+    const o = node as Record<string, unknown>;
+    if (Array.isArray(o.timedLyricsData)) timed.push(...(o.timedLyricsData as TimedLine[]));
+    if (typeof o.sourceMessage === "string") from = o.sourceMessage;
+    const words = (o.musicDescriptionShelfRenderer as { description?: { runs?: { text: string }[] } } | undefined)?.description?.runs;
+    if (words) plain = words.map((r) => r.text).join("");
+    for (const v of Object.values(o)) walk(v);
+  };
+  walk((res as { data?: unknown }).data);
+  const by = from.replace(/^Source:\s*/i, "");
+  const source = by ? `YouTube Music (${by})` : "YouTube Music";
+  const lines = timed.map((l) => ({ time: Number(l.cueRange?.startTimeMilliseconds) / 1000, text: (l.lyricLine ?? "").replace(/^\s*♪\s*$/, "").trim() }));
+  if (lines.length && lines.every((l) => Number.isFinite(l.time))) return { synced: lines, plain: null, source };
+  plain ||= timed.map((l) => l.lyricLine ?? "").join("\n");
+  return plain.trim() ? { synced: null, plain, source } : null;
 }
+
+// One answer from YouTube holds a video's sound, picture and preview frames, so it's asked for once
+// and shared. Fewer requests also means YouTube is less likely to turn this connection away.
+const INFO_TTL = 5 * 3600 * 1000;
+const infos = new Map<string, { at: number; info: Promise<Node> }>();
+
+function infoOf(yt: Innertube, id: string, client: AudioClient): Promise<Node> {
+  const key = `${client}:${id}`;
+  const hit = infos.get(key);
+  if (hit && Date.now() - hit.at < INFO_TTL) return hit.info;
+  const info = yt.getBasicInfo(id, { client }).then((i: Node) => {
+    if (i.playability_status?.status !== "OK") throw new Error(i.playability_status?.reason || "YouTube won't play this.");
+    return i;
+  });
+  infos.delete(key);
+  infos.set(key, { at: Date.now(), info });
+  if (infos.size > 30) infos.delete(infos.keys().next().value!); // the oldest
+  info.catch(() => infos.get(key)?.info === info && infos.delete(key));
+  return info;
+}
+
+/** YouTube refused this answer's links, so the next try asks again. */
+export const forgetInfo = (id: string, client: AudioClient) => void infos.delete(`${client}:${id}`);
 
 /**
  * Finds an audio-only stream for a song from one app client.
@@ -336,11 +391,7 @@ export async function plainLyrics(yt: Innertube, id: string): Promise<string | n
  * normal: AAC 128 kbps first. low: the smallest stream (~50 kbps), to save data.
  */
 export async function resolveAudio(yt: Innertube, id: string, client: AudioClient, quality: "high" | "normal" | "low" = "high"): Promise<AudioSource> {
-  const info: Node = await yt.getBasicInfo(id, { client });
-  const status = info.playability_status;
-  if (status?.status !== "OK") {
-    throw new Error(status?.reason || "YouTube won't play this song.");
-  }
+  const info = await infoOf(yt, id, client);
   const formats: Node[] = (info.streaming_data?.adaptive_formats ?? []).filter(
     (f: Node) => f.has_audio && !f.has_video && f.url && f.content_length,
   );
@@ -407,18 +458,20 @@ async function playsWell(f: Node): Promise<boolean> {
  * no sound. Prefers H.264 (every Windows PC decodes it in hardware), then VP9,
  * at or below `maxHeight`.
  */
-export async function resolveVideo(yt: Innertube, id: string, client: AudioClient, maxHeight: number): Promise<AudioSource> {
-  const info: Node = await yt.getBasicInfo(id, { client });
-  if (info.playability_status?.status !== "OK") throw new Error(info.playability_status?.reason || "YouTube won't play this video.");
-  const all: Node[] = (info.streaming_data?.adaptive_formats ?? []).filter(
-    (f: Node) => f.has_video && !f.has_audio && f.url && f.content_length && heightOf(f) <= maxHeight,
-  );
+export async function resolveVideo(yt: Innertube, id: string, client: AudioClient, maxHeight: number, plain = false): Promise<AudioSource> {
+  const info = await infoOf(yt, id, client);
+  const any: Node[] = (info.streaming_data?.adaptive_formats ?? []).filter((f: Node) => f.has_video && !f.has_audio && f.url && f.content_length);
+  const fits = any.filter((f) => heightOf(f) <= maxHeight);
+  const least = Math.min(...any.map(heightOf)); // nothing that small: the smallest there is
+  const all = fits.length ? fits : any.filter((f) => heightOf(f) === least);
   const plays = await Promise.all(all.map(playsWell));
   const formats = all.filter((_, k) => plays[k]);
   if (!formats.length) throw new Error(`No video from the ${client} client.`);
   // The tallest picture, then the one with the most detail.
   const detail = (f: Node) => (f.bitrate ?? 0) * (CODEC_WORTH[codecOf(f)] ?? 1);
-  const best = formats.sort((a, b) => heightOf(b) - heightOf(a) || (b.fps ?? 30) - (a.fps ?? 30) || detail(b) - detail(a))[0];
+  // `plain`: H.264 when it comes in the same size, as every player and TV can show it.
+  const h264 = (f: Node) => Number(plain && /avc1/.test(String(f.mime_type)));
+  const best = formats.sort((a, b) => heightOf(b) - heightOf(a) || h264(b) - h264(a) || (b.fps ?? 30) - (a.fps ?? 30) || detail(b) - detail(a))[0];
   return { url: best.url, mime: String(best.mime_type).split(";")[0], length: Number(best.content_length), userAgent: USER_AGENT[client], client };
 }
 
@@ -429,28 +482,111 @@ export async function otherUpload(yt: Innertube, track: Track): Promise<string |
   return pickUpload(track, lists.flat().map((i) => trackFromRow({ ...i, item_type: "song" })).filter((t): t is Track => !!t))?.id;
 }
 
-/**
- * The music video that goes with a song, like YouTube Music's Song / Video
- * switch. A plain video is its own answer. An "Art track" (a song with only
- * its cover as picture) uses YouTube's counterpart when it gives one, else the
- * top video result by the same artist with the same title and about the same length.
- */
-export async function videoCounterpart(yt: Innertube, track: Track): Promise<string> {
-  const r = await yt.actions.execute("/next", { videoId: track.id, client: "YTMUSIC" });
-  const raw = JSON.stringify((r as { data?: unknown }).data ?? {});
-  const counterpart = raw.match(/"counterpart":\[\{"counterpartRenderer":\{"playlistPanelVideoRenderer":\{[^]*?"videoId":"([\w-]{11})"/)?.[1];
-  if (counterpart) return counterpart;
-  if (raw.match(/"musicVideoType":"(\w+)"/)?.[1] !== "MUSIC_VIDEO_TYPE_ATV") return track.id;
-  const artist = track.artists[0]?.name ?? "";
-  const items = await searchOne(yt, `${artist} ${track.title} official music video`, "video");
-  const want = track.title.toLowerCase().replace(/\s*[([].*$/, "").trim();
-  // Versions that aren't the song's own video, unless the song's title says so.
-  const other = /\b(remix|cover|live|lyrics?|karaoke|instrumental|slowed|sped|bass boosted|dance|reaction|zumba|8d)\b/i;
-  for (const v of items.map((i) => trackFromRow(i)).filter((t): t is Track => !!t).slice(0, 6)) {
-    const title = v.title.toLowerCase();
-    const byArtist = v.artists.some((a) => a.name.toLowerCase() === artist.toLowerCase());
-    const close = !track.duration || !v.duration || Math.abs(v.duration - track.duration) <= 90;
-    if (byArtist && title.includes(want) && (!other.test(title) || other.test(track.title)) && close) return v.id;
+// ---- the music video that goes with a song -----------------------------------
+// The same steps as the Android app (YouTubeMusic.kt, videoFor).
+
+type Kind = { type?: string; counterpart?: string; lyrics?: string };
+const kinds = new Map<string, Promise<Kind>>();
+
+/** What YouTube Music calls an upload (OMV official video, UGC anyone's, ATV a song over its cover), and the video it pairs with it. */
+function kindOf(yt: Innertube, id: string): Promise<Kind> {
+  let p = kinds.get(id);
+  if (!p) {
+    p = yt.actions.execute("/next", { videoId: id, client: "YTMUSIC" }).then((r) => {
+      const raw = JSON.stringify((r as { data?: unknown }).data ?? {});
+      return {
+        lyrics: raw.match(/"browseId":"(MPLY[^"]+)"/)?.[1],
+        type: raw.match(/"musicVideoType":"MUSIC_VIDEO_TYPE_(\w+)"/)?.[1],
+        counterpart: raw.match(/"counterpart":\[\{"counterpartRenderer":\{"playlistPanelVideoRenderer":\{[^]*?"videoId":"([\w-]{11})"/)?.[1],
+      };
+    });
+    p.catch(() => kinds.delete(id));
+    if (kinds.size > 300) kinds.clear();
+    kinds.set(id, p);
   }
-  return track.id;
+  return p;
+}
+
+const STILL = 0.06; // see movement()
+
+/** True when an upload is a lyric video or only a picture over the sound. YouTube Music shortens titles, so the full one is read (with `song`, other versions of it don't pass either); a picture is told by the small frames YouTube keeps for the seek bar; unsure counts as a video. */
+async function isStill(yt: Innertube, id: string, client: AudioClient, song?: string): Promise<boolean> {
+  try {
+    const info = await infoOf(yt, id, client);
+    const title = text(info.basic_info?.title);
+    if (NOT_A_VIDEO.test(title) || (song && otherVersion(song, title))) return true;
+    const boards: Node[] = info.storyboards?.boards ?? [];
+    const b = boards.filter((x) => x.thumbnail_count > 4 && x.thumbnail_width > 0).sort((x, y) => x.thumbnail_width - y.thumbnail_width)[0];
+    if (!b) return false;
+    const [w, h] = [b.thumbnail_width, b.thumbnail_height];
+    const frames: Uint8Array[] = [];
+    for (let sheet = 0; sheet < Math.min(4, b.storyboard_count); sheet++) {
+      const img = await createImageBitmap(await (await httpFetch(b.template_url.replace("$M", String(sheet)))).blob());
+      const g = new OffscreenCanvas(img.width, img.height).getContext("2d", { willReadFrequently: true })!;
+      g.drawImage(img, 0, 0);
+      for (let k = 0; k < b.columns * b.rows && frames.length < b.thumbnail_count; k++) {
+        const [x, y] = [(k % b.columns) * w, Math.floor(k / b.columns) * h];
+        if (x + w > img.width || y + h > img.height) continue;
+        const px = g.getImageData(x, y, w, h).data;
+        frames.push(Uint8Array.from({ length: w * h }, (_, i) => (px[i * 4] * 3 + px[i * 4 + 1] * 6 + px[i * 4 + 2]) / 10));
+      }
+      img.close();
+    }
+    return (movement(frames) ?? 1) < STILL;
+  } catch {
+    return false;
+  }
+}
+
+/** Uploads that could be this song's video: YouTube Music's video search and YouTube's own, together. `sure` is false when one of them failed. */
+export async function videoHits(yt: Innertube, track: Track): Promise<{ hits: VideoHit[]; sure: boolean }> {
+  const q = `${coreTitle(track.title)} ${track.artists[0]?.name ?? ""}`.trim();
+  const [music, plain] = await Promise.allSettled([
+    searchOne(yt, q, "video").then((list) =>
+      list.map((i): VideoHit | null => {
+        const t = trackFromRow({ ...i, item_type: "song" }); // "Hide video songs" is about lists, not about this
+        return t && { id: t.id, title: t.title, by: t.artists.map((a) => a.name).join(", "), duration: t.duration, views: viewCount(text(i.views)), thumb: t.thumb };
+      }),
+    ),
+    yt.search(q, { type: "video" }).then((r: Node) =>
+      [...(r.videos ?? [])].map((v: Node): VideoHit | null => {
+        const id = v.video_id ?? v.id;
+        return id ? { id, title: text(v.title), by: text(v.author?.name), duration: v.duration?.seconds || undefined, views: viewCount(text(v.view_count ?? v.short_view_count)), thumb: `https://i.ytimg.com/vi/${id}/mqdefault.jpg` } : null;
+      }),
+    ),
+  ]);
+  if (music.status === "rejected" && plain.status === "rejected") throw music.reason;
+  const seen = new Set([track.id]); // the song's own upload is its sound
+  const hits = [music, plain].flatMap((r) => (r.status === "fulfilled" ? r.value : [])).filter((h): h is VideoHit => !!h && !seen.has(h.id) && !!seen.add(h.id));
+  return { hits, sure: music.status === "fulfilled" && plain.status === "fulfilled" };
+}
+
+/** The hits with the likely ones first, for picking a video by hand. */
+export function likelyVideos(track: Track, hits: VideoHit[]): VideoHit[] {
+  const song = { title: track.title, artist: track.artists[0]?.name ?? "", duration: track.duration };
+  const strict = rankVideos(song, hits);
+  return strict.length ? strict : rankVideos(song, hits, true);
+}
+
+/**
+ * The id of a song's music video, or null when it has none. Throws when it couldn't be worked out,
+ * which isn't the same as "none" and must not be remembered.
+ */
+export async function findVideo(yt: Innertube, track: Track, client: AudioClient): Promise<string | null> {
+  const moves = async (id: string, song?: string) => !(await isStill(yt, id, client, song));
+  let unsure = false;
+  const ask = (id: string) => kindOf(yt, id).catch((): Kind => ((unsure = true), {}));
+  const own = await ask(track.id);
+  // YouTube Music's own Song / Video switch knows it.
+  if (own.counterpart && (await moves(own.counterpart))) return own.counterpart;
+  // A song picked from the Videos results is its own video, unless it's a lyric video or a still picture.
+  if (own.type && own.type !== "ATV" && !NOT_A_VIDEO.test(track.title) && (await moves(track.id))) return track.id;
+  const { hits, sure } = await videoHits(yt, track);
+  // A matching title alone proves little: only what YouTube Music marks as an official video counts.
+  // Lyric videos go out first, or they'd use up the few checks.
+  const likely = likelyVideos(track, hits.filter((x) => !NOT_A_VIDEO.test(x.title)));
+  for (const h of likely.slice(0, 5)) if ((await ask(h.id)).type === "OMV" && (await moves(h.id, track.title))) return h.id;
+  for (const h of likely.filter(wellKnown).slice(0, 2)) if ((await ask(h.id)).type !== "ATV" && (await moves(h.id, track.title))) return h.id;
+  if (unsure || !sure) throw new Error("Couldn't find out if this song has a video.");
+  return null;
 }

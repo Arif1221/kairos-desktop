@@ -12,14 +12,16 @@
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { usePlayer } from "./store";
 import { yt } from "../yt/client";
-import { AUDIO_CLIENTS, otherUpload, resolveAudio, resolveVideo, upNext, videoCounterpart } from "../yt/music";
+import { AUDIO_CLIENTS, findVideo, forgetInfo, likelyVideos, otherUpload, resolveAudio, resolveVideo, searchVideos, upNext, videoHits } from "../yt/music";
+import type { VideoHit } from "../lib/videoMatch";
+import { lyricsPlan } from "../lib/lyricsLoad";
 import type { AudioSource, Track } from "../yt/types";
 import { inTauri, OFFLINE } from "../lib/http";
 import { useLibrary } from "../library/store";
 import { toast } from "../ui/toast";
 import { create } from "zustand";
-import { useSettings } from "../theme/settings";
-import { isSaved, keepForOffline } from "../library/offline";
+import { useSettings, type Quality } from "../theme/settings";
+import { isSaved, keepForOffline, savedVideo } from "../library/offline";
 import { isLocalId, localUrl } from "../library/localFiles";
 
 // Two elements take turns: while one plays, the other loads the next song,
@@ -36,12 +38,21 @@ let audio: HTMLAudioElement = players[0];
 /** Listens on both elements, but only acts for the one that is playing. */
 function on<K extends keyof HTMLMediaElementEventMap>(type: K, fn: (e: HTMLMediaElementEventMap[K]) => void) {
   for (const el of players) el.addEventListener(type, (e) => {
-    if (el === audio) fn(e);
+    // While the next song is on its way, this element still holds the last one: what it says is about that song.
+    if (el === audio && (!target || target.live)) fn(e);
   });
 }
 
+/** The song being loaded, until its sound is in the element. `live`: the same song goes on playing meanwhile, from another source. */
+type Target = { id: string; playId: string; at: number; play: boolean; live: boolean };
+let target: Target | null = null;
+const between = () => !!target && !target.live;
+
+/** True once the element really holds this song, so its time is this song's time. */
+export const isSounding = (id: string) => !between() && loadedId === id;
+
 const LINK_TTL = 5 * 3600 * 1000; // reuse a link for 5 h (YouTube's last ~6 h)
-const links = new Map<string, { src: AudioSource; at: number; quality: string }>(); // key: client:id
+const links = new Map<string, { src: AudioSource; at: number }>(); // key: client:id:quality
 let loadedId: string | null = null;
 let loadedClient = 0; // index into AUDIO_CLIENTS of the link now playing
 let loadToken = 0;
@@ -58,19 +69,29 @@ const store = usePlayer;
 const PREF_KEY = "kairos.audioClient";
 let preferred = Math.max(0, AUDIO_CLIENTS.indexOf(localStorage.getItem(PREF_KEY) as never));
 
-async function link(id: string, client: number): Promise<AudioSource> {
-  const quality = useSettings.getState().quality;
-  const key = `${AUDIO_CLIENTS[client]}:${id}`;
+async function link(id: string, client: number, quality: Quality = useSettings.getState().quality): Promise<AudioSource> {
+  const key = `${AUDIO_CLIENTS[client]}:${id}:${quality}`;
   const hit = links.get(key);
-  if (hit && Date.now() - hit.at < LINK_TTL && hit.quality === quality) return hit.src;
+  if (hit && Date.now() - hit.at < LINK_TTL) return hit.src;
   const src = await resolveAudio(await yt(), id, AUDIO_CLIENTS[client], quality);
-  links.set(key, { src, at: Date.now(), quality });
+  links.set(key, { src, at: Date.now() });
   return src;
 }
 
-/** Gets a working link for a song into Rust, for a download. Returns false if none works. */
-export async function ensureRegistered(track: Track): Promise<void> {
-  await registerWorking(track, preferred, null);
+function forgetLink(id: string, client: number) {
+  for (const q of ["high", "normal", "low"]) links.delete(`${AUDIO_CLIENTS[client]}:${id}:${q}`);
+  forgetInfo(id, AUDIO_CLIENTS[client]);
+}
+
+/** Gets a working link for a download's sound into Rust and says what type it is. `skip` starts at a later client, after one failed. */
+export async function soundFor(track: Track, playId: string, quality: Quality, skip = 0): Promise<string> {
+  const got = await registerWorking({ ...track, id: playId }, (preferred + skip) % AUDIO_CLIENTS.length, null, { quality, slot: "dl", as: track.id });
+  return got!.mime;
+}
+
+/** The same for a download's picture. */
+export async function pictureFor(track: Track, videoId: string, maxHeight: number, skip = 0): Promise<void> {
+  await registerPicture(videoId, maxHeight, skip, "dlv", track.id, true);
 }
 
 // Seen on 23 Dec 2026: YouTube cut its own song tracks off after about a minute, for every client
@@ -94,25 +115,27 @@ function other(track: Track): Promise<string | undefined> {
 }
 
 /** Finds a link YouTube serves in full, trying each client from `first`, and hands it to Rust. */
-async function registerWorking(track: Track, first: number, token: number | null): Promise<number | null> {
+type Register = { quality?: Quality; slot?: "dl"; as?: string };
+async function registerWorking(track: Track, first: number, token: number | null, opt: Register = {}): Promise<{ client: number; mime: string } | null> {
   if (useSettings.getState().offline) throw new Error(OFFLINE);
   const errors: string[] = [];
   const attempt = async (id: string, clients: number) => {
     for (let k = 0; k < clients; k++) {
       const client = (first + k) % AUDIO_CLIENTS.length;
       try {
-        const src = await link(id, client);
+        const src = await link(id, client, opt.quality);
         if (token !== null && token !== loadToken) return null;
         await invoke("stream_register", {
-          id: track.id,
+          id: opt.as ?? track.id,
+          slot: opt.slot,
           url: src.url,
           mime: src.mime,
           length: src.length,
           userAgent: src.userAgent,
         });
-        return client;
+        return { client, mime: src.mime };
       } catch (e) {
-        links.delete(`${AUDIO_CLIENTS[client]}:${id}`);
+        forgetLink(id, client);
         if (BLOCKED.test(String(e))) throw e;
         errors.push(e instanceof Error ? e.message : String(e));
         console.warn("[kairos] audio client failed", AUDIO_CLIENTS[client], errors[errors.length - 1]);
@@ -141,64 +164,181 @@ async function registerWorking(track: Track, first: number, token: number | null
 // element. For a song with an official music video, the sound comes from that
 // video too, so the two stay in step.
 
-export const useVideo = create<{ on: boolean; map: Record<string, string>; error: string | null }>(() => ({ on: false, map: {}, error: null }));
+type VideoMode = {
+  on: boolean; // the user's choice; it stays on while a song without a video plays its sound
+  map: Record<string, string>; // song id -> its video's id, "" when it has none
+  looking: string | null; // the song whose video is being looked for
+  failed: Record<string, true>; // songs whose video wouldn't play
+  cap: number | null; // a lower quality for now, when the connection can't keep up
+  theater: boolean; // the video over the whole player, instead of inside its layout
+};
 
-function playIdOf(t: Track): string {
-  const v = useVideo.getState();
-  return (v.on && v.map[t.id]) || t.id;
+const FOUND_KEY = "kairos.videos.v1"; // found videos are remembered; "none" only until the app closes
+const found = (): Record<string, string> => {
+  try {
+    return (JSON.parse(localStorage.getItem(FOUND_KEY) ?? "{}") as Record<string, string>) ?? {};
+  } catch {
+    return {};
+  }
+};
+export const useVideo = create<VideoMode>(() => ({ on: false, map: found(), looking: null, failed: {}, cap: null, theater: false }));
+
+function rememberVideo(song: string, video: string) {
+  const map = { ...useVideo.getState().map };
+  delete map[song]; // to the end, so the oldest go first
+  map[song] = video;
+  useVideo.setState({ map });
+  const keep = Object.entries(map).filter(([, v]) => v).slice(-600);
+  localStorage.setItem(FOUND_KEY, JSON.stringify(Object.fromEntries(keep)));
 }
 
-/** The YouTube id whose picture to show for this song in Video mode. */
-export const videoIdOf = (t: Track) => useVideo.getState().map[t.id];
-
-function reloadAtPosition(t: Track) {
-  void load(t, audio.currentTime || store.getState().position, !audio.paused);
+/** Adds the videos a backup knows, where there is none yet. */
+export function mergeVideos(more: Record<string, unknown>) {
+  const map = { ...useVideo.getState().map };
+  for (const [song, v] of Object.entries(more)) if (typeof v === "string" && /^[\w-]{11}$/.test(v) && !map[song]) map[song] = v;
+  useVideo.setState({ map });
+  localStorage.setItem(FOUND_KEY, JSON.stringify(Object.fromEntries(Object.entries(map).filter(([, v]) => v).slice(-600))));
 }
+
+/** The YouTube id whose picture shows for this song now, or null while it plays as sound. */
+export const shownVideo = (song: string | undefined) => (v: VideoMode): string | null => (v.on && song && !v.failed[song] && v.map[song]) || null;
+
+const playIdOf = (t: Track): string => shownVideo(t.id)(useVideo.getState()) ?? t.id;
+
+/** What this song plays from, or is about to. */
+const sourceOf = (t: Track) => (target?.id === t.id ? target.playId : loadedId === t.id ? loadedPlayId : null);
+
+/** Plays the same song from its other source (its video, or its own sound), from the second it is at. */
+function changeSource(t: Track) {
+  // Still on its way: start again with the new source. The element's time is still the last song's here.
+  if (between()) void load(t, target!.at, target!.play);
+  else if (loadedId === t.id) void load(t, audio.currentTime, !audio.paused, preferred, true);
+  else void load(t, store.getState().position, store.getState().playing);
+}
+
+const finding = new Map<string, Promise<string>>();
+/** A song's video id ("" for none), looked up once however many ask. */
+export function videoFor(t: Track): Promise<string> {
+  const known = useVideo.getState().map[t.id];
+  if (known !== undefined) return Promise.resolve(known);
+  let p = finding.get(t.id);
+  if (!p) {
+    p = yt()
+      .then((y) => findVideo(y, t, AUDIO_CLIENTS[preferred]))
+      .then((id) => (rememberVideo(t.id, id ?? ""), id ?? ""))
+      .finally(() => finding.delete(t.id));
+    finding.set(t.id, p);
+  }
+  return p;
+}
+
+const isCurrent = (t: Track) => useVideo.getState().on && store.getState().current()?.id === t.id;
 
 async function ensureVideo(t: Track) {
-  if (isLocalId(t.id)) {
-    useVideo.setState({ error: "Files from your PC have no video." });
-    return;
+  if (isLocalId(t.id)) return;
+  useVideo.setState({ looking: t.id });
+  let vid = "";
+  try {
+    vid = await videoFor(t);
+    if (!isCurrent(t)) return;
+    if (!vid) return toast("No video for this song, so just the sound plays.");
+    if (sourceOf(t) === vid) return;
+    // The sound of the video is fetched first, so the song only stops for a moment.
+    if (vid !== t.id) await link(vid, preferred).catch(() => undefined);
+    if (isCurrent(t) && playIdOf(t) === vid && sourceOf(t) !== vid) changeSource(t);
+  } catch (e) {
+    console.warn("[kairos] video lookup failed", e);
+    if (isCurrent(t))
+      toast(BLOCKED.test(String(e)) ? "YouTube is turning this connection away for now, so videos can't be looked up." : "Couldn't look for a video just now.", { label: "Try again", run: () => void ensureVideo(t) });
+  } finally {
+    if (useVideo.getState().looking === t.id) useVideo.setState({ looking: null });
   }
-  useVideo.setState({ error: null });
-  let vid = useVideo.getState().map[t.id];
-  if (!vid) {
-    vid = await videoCounterpart(await yt(), t).catch(() => t.id);
-    useVideo.setState((s) => ({ map: { ...s.map, [t.id]: vid! } }));
-  }
-  const s = useVideo.getState();
-  if (s.on && store.getState().current()?.id === t.id && loadedPlayId !== vid && vid !== t.id) reloadAtPosition(t);
+}
+
+/** The video wouldn't play: the song goes on as sound. */
+export function videoFailed(t: Track, why = "The video didn't load, so just the sound plays.") {
+  if (useVideo.getState().failed[t.id]) return;
+  useVideo.setState((s) => ({ failed: { ...s.failed, [t.id]: true } }));
+  toast(why, { label: "Try again", run: () => retryVideo(t) });
+}
+
+/** Looks again for a song that has no video, or whose video didn't play. */
+export function retryVideo(t: Track) {
+  useVideo.setState((s) => {
+    const failed = { ...s.failed };
+    delete failed[t.id];
+    const map = { ...s.map };
+    if (!map[t.id]) delete map[t.id];
+    return { on: true, failed, map };
+  });
+  void ensureVideo(t);
+}
+
+/** Uploads to pick a song's video from by hand, the likely ones first; or what a search of your own finds. */
+export async function videoChoices(t: Track, q = ""): Promise<VideoHit[]> {
+  if (q) return (await searchVideos(await yt(), q)).map((v) => ({ id: v.id, title: v.title, by: v.artists.map((a) => a.name).join(", "), duration: v.duration, thumb: v.thumb })).slice(0, 20);
+  const { hits } = await videoHits(await yt(), t);
+  const likely = likelyVideos(t, hits);
+  return [...likely, ...hits.filter((h) => !likely.includes(h))].slice(0, 20);
+}
+
+export function chooseVideo(t: Track, id: string) {
+  rememberVideo(t.id, id);
+  retryVideo(t);
 }
 
 export async function setVideoMode(on: boolean) {
-  useVideo.setState({ on, error: null });
+  useVideo.setState({ on, failed: {}, cap: null });
   const cur = store.getState().current();
   if (!cur) return;
   if (on) await ensureVideo(cur);
-  else if (loadedPlayId && loadedPlayId !== cur.id && loadedId === cur.id) reloadAtPosition(cur);
+  else if ((sourceOf(cur) ?? cur.id) !== cur.id) changeSource(cur);
 }
 
-/** Registers the video stream (no sound) with Rust and returns its address. */
-export async function videoUrlFor(videoId: string): Promise<string> {
-  const max = useSettings.getState().videoHeight;
+/** Hands a video's picture (no sound) to Rust, trying each client. Returns the address part that plays it. */
+async function registerPicture(videoId: string, max: number, skip: number, slot: "video" | "pre" | "dlv", as = videoId, plain = false): Promise<string> {
+  if (useSettings.getState().offline) throw new Error(OFFLINE);
   const errors: string[] = [];
   for (let k = 0; k < AUDIO_CLIENTS.length; k++) {
-    const client = (preferred + k) % AUDIO_CLIENTS.length;
+    const client = (preferred + skip + k) % AUDIO_CLIENTS.length;
     try {
-      const src = await resolveVideo(await yt(), videoId, AUDIO_CLIENTS[client], max);
-      await invoke("stream_register", { id: videoId, url: src.url, mime: src.mime, length: src.length, userAgent: src.userAgent, video: true });
-      return `${convertFileSrc("", "stream")}video/${videoId}?c=${client}&n=${src.length}`;
+      const src = await resolveVideo(await yt(), videoId, AUDIO_CLIENTS[client], max, plain);
+      await invoke("stream_register", { id: as, url: src.url, mime: src.mime, length: src.length, userAgent: src.userAgent, slot });
+      return `${slot}/${as}?c=${client}&n=${src.length}`;
     } catch (e) {
       if (BLOCKED.test(String(e))) throw e;
+      if (REFUSED.test(String(e))) forgetLink(videoId, client);
       errors.push(e instanceof Error ? e.message : String(e));
     }
   }
   throw new Error(errors[0] || "No video for this song.");
 }
 
+const streamRoot = () => convertFileSrc("", "stream");
+const pictures = new Map<string, { at: number; url: Promise<string> }>(); // the next song's picture, found early
+
+/** The address of a song's picture. `skip` starts at a later client, after one failed. */
+export function videoUrlFor(videoId: string, skip = 0, song?: string): Promise<string> {
+  if (!skip && song && savedVideo(song) === videoId) return Promise.resolve(`${streamRoot()}file/${song}`);
+  const { videoHeight } = useSettings.getState();
+  const max = Math.min(videoHeight, useVideo.getState().cap ?? videoHeight);
+  const key = `${videoId}:${max}`;
+  const hit = pictures.get(key);
+  if (hit && !skip && Date.now() - hit.at < LINK_TTL) return hit.url;
+  const url = registerPicture(videoId, max, skip, "video").then((p) => streamRoot() + p);
+  if (pictures.size > 20) pictures.clear();
+  pictures.set(key, { at: Date.now(), url });
+  url.catch(() => pictures.delete(key));
+  return url;
+}
+
+/** A small picture to look at a video before picking it. */
+export const previewUrl = async (videoId: string) => streamRoot() + (await registerPicture(videoId, 480, 0, "pre"));
+
 // ---- gapless: the next song waits ready in the other element -----------------
 
-type Prepared = { id: string; el: HTMLAudioElement; client: number; kind: "file" | "saved" | "stream" };
+type Source = { src: string; client: number; kind: "file" | "saved" | "stream" };
+type Prepared = Source & { id: string; playId: string; el: HTMLAudioElement };
 let prepared: Prepared | null = null;
 let preparing = false;
 
@@ -209,37 +349,45 @@ function upcoming(): Track | undefined {
   return s.queue[s.index + 1] ?? (s.repeat === "all" ? s.queue[0] : undefined);
 }
 
+/** Where a song's sound comes from now: a file on this PC when there is one, else YouTube. Null when the user moved on meanwhile. */
+async function findSource(track: Track, playId: string, first: number, token: number | null): Promise<Source | null> {
+  if (isLocalId(track.id)) return { src: localUrl("local", track.id), client: first, kind: "file" };
+  if (!skipLocal.has(track.id)) {
+    if (playId === track.id && isSaved(track.id)) return { src: `${convertFileSrc(track.id, "stream")}?local=1`, client: first, kind: "saved" };
+    const video = savedVideo(track.id);
+    if (video && (playId === video || playId === track.id)) return { src: `${streamRoot()}file/${track.id}`, client: first, kind: "saved" };
+  }
+  const got = await registerWorking(playId === track.id ? track : { ...track, id: playId }, first, token);
+  // A new query string makes <audio> drop its old buffer when we switch client.
+  return got && { src: `${convertFileSrc(playId, "stream")}?c=${got.client}${token === null ? "&next=1" : ""}`, client: got.client, kind: "stream" };
+}
+
+const isReady = (t: Track | undefined) => !!t && prepared?.id === t.id && prepared.playId === playIdOf(t);
+let givenUp = { id: "", until: 0 }; // a next song that couldn't be prepared isn't asked for again and again
+
 async function prepareNext() {
-  if (preparing || !inTauri || !useSettings.getState().gapless || useVideo.getState().on) return;
+  const { gapless, prefetch } = useSettings.getState();
+  if (preparing || !inTauri || !(gapless || prefetch)) return;
   const nxt = upcoming();
   const cur = store.getState().current();
-  if (!nxt || !cur || nxt.id === cur.id || prepared?.id === nxt.id) return;
+  if (!nxt || !cur || nxt.id === cur.id || isReady(nxt) || (givenUp.id === nxt.id && Date.now() < givenUp.until)) return;
   preparing = true;
   try {
     const el = players[0] === audio ? players[1] : players[0];
-    let src: string;
-    let kind: Prepared["kind"];
-    let client = loadedClient;
-    if (isLocalId(nxt.id)) {
-      src = localUrl("local", nxt.id);
-      kind = "file";
-    } else if (isSaved(nxt.id) && !skipLocal.has(nxt.id)) {
-      src = `${convertFileSrc(nxt.id, "stream")}?local=1`;
-      kind = "saved";
-    } else {
-      const c = await registerWorking(nxt, preferred, null);
-      if (c === null) return;
-      client = c;
-      src = `${convertFileSrc(nxt.id, "stream")}?c=${client}&next=1`;
-      kind = "stream";
+    if (useVideo.getState().on && !isLocalId(nxt.id)) {
+      const vid = await videoFor(nxt).catch(() => "");
+      if (vid) void videoUrlFor(vid, 0, nxt.id).catch(() => undefined);
     }
-    if (upcoming()?.id !== nxt.id || el === audio) return; // the queue moved on meanwhile
-    el.src = src;
+    const playId = playIdOf(nxt);
+    const source = await findSource(nxt, playId, preferred, null);
+    if (!source || upcoming()?.id !== nxt.id || playIdOf(nxt) !== playId || el === audio) return; // the queue moved on meanwhile
+    el.src = source.src;
     el.playbackRate = useSpeed.getState().rate;
     el.load(); // starts buffering the first bytes
-    prepared = { id: nxt.id, el, client, kind };
+    prepared = { ...source, id: nxt.id, playId, el };
   } catch {
     // Not ready in time just means a normal load, with its short pause.
+    givenUp = { id: nxt.id, until: Date.now() + 60_000 };
   } finally {
     preparing = false;
   }
@@ -252,27 +400,34 @@ function dropPrepared() {
   prepared = null;
 }
 
+function took(track: Track, playId: string, s: Source) {
+  loadedId = track.id;
+  loadedPlayId = playId;
+  loadedClient = s.client;
+  playingFile = s.kind === "file";
+  playingLocal = s.kind !== "stream";
+}
+
 /** Starts the prepared element if it holds this song; true when it did. */
-async function swapToPrepared(track: Track, startAt: number, autoplay: boolean, token: number): Promise<boolean> {
+async function swapToPrepared(track: Track, aim: Target, token: number): Promise<boolean> {
   const p = prepared;
-  if (!p || p.id !== track.id || p.el.error || startAt > 0) return false;
+  if (!p || p.id !== track.id || p.playId !== aim.playId || p.el.error || aim.at > 0) return false;
   prepared = null;
   const old = audio;
   audio = p.el;
+  target = null;
   old.pause();
   old.removeAttribute("src");
   old.load();
-  loadedId = track.id;
-  loadedPlayId = track.id;
-  loadedClient = p.client;
-  playingFile = p.kind === "file";
-  playingLocal = p.kind !== "stream";
+  took(track, p.playId, p);
   applyVolume();
-  if (autoplay) {
+  if (aim.play) {
     try {
       await audio.play();
     } catch {
-      if (token !== loadToken) return true;
+      if (token !== loadToken || audio.paused) return true;
+      target = aim;
+      loadedId = null;
       return false; // fall back to a normal load
     }
   }
@@ -281,59 +436,58 @@ async function swapToPrepared(track: Track, startAt: number, autoplay: boolean, 
   return true;
 }
 
-async function load(track: Track, startAt = 0, autoplay = true, firstClient = preferred) {
+let lastLoad = 0;
+async function load(track: Track, startAt = 0, autoplay = true, firstClient = preferred, live = false) {
   const token = ++loadToken;
-  store.getState().patch({ buffering: true, error: null, duration: track.duration ?? 0 });
+  const playId = playIdOf(track);
+  const aim: Target = { id: track.id, playId, at: startAt, play: autoplay, live };
+  target = aim;
+  store.getState().patch({ buffering: true, error: null, position: startAt, playing: autoplay, ...(live ? {} : { duration: track.duration ?? 0 }) });
   try {
     if (!inTauri) throw new Error("Playback needs the Kairos app (run it with `npm run tauri dev`).");
-    const playId = playIdOf(track);
-    if (playId === track.id && (await swapToPrepared(track, startAt, autoplay, token))) return;
-    dropPrepared();
-    if (isLocalId(track.id)) {
-      // A music file from the user's own folders.
-      loadedId = track.id;
-      playingLocal = true;
-      playingFile = true;
-      loadedPlayId = track.id;
-      audio.src = localUrl("local", track.id);
-      audio.playbackRate = useSpeed.getState().rate;
-      if (startAt > 0) audio.currentTime = startAt;
-      if (autoplay) await audio.play();
-      failures = 0;
-      return;
+    if (!live) {
+      if (await swapToPrepared(track, aim, token)) return;
+      audio.pause(); // the last song stops now, not when this one is found
+      loadedId = null;
+      // Pressing Next several times quickly shouldn't ask YouTube about every song on the way.
+      const quick = Date.now() - lastLoad < 700;
+      lastLoad = Date.now();
+      if (quick) await new Promise((r) => setTimeout(r, 300));
+      if (token !== loadToken) return;
     }
-    playingFile = false;
-    if (playId === track.id && isSaved(track.id) && !skipLocal.has(track.id)) {
-      // Saved on this PC: Rust plays the file, no link needed.
-      loadedId = track.id;
-      playingLocal = true;
-      audio.src = `${convertFileSrc(track.id, "stream")}?local=1`;
-      loadedPlayId = track.id;
-      audio.playbackRate = useSpeed.getState().rate;
-      if (startAt > 0) audio.currentTime = startAt;
-      if (autoplay) await audio.play();
-      failures = 0;
-      return;
+    if (prepared && !isReady(upcoming())) dropPrepared();
+    let source: Source | null;
+    try {
+      source = await findSource(track, playId, firstClient, token);
+    } catch (e) {
+      if (playId === track.id || BLOCKED.test(String(e)) || token !== loadToken) throw e;
+      videoFailed(track);
+      if (live && !audio.error) {
+        // The song itself never stopped, so it just goes on.
+        target = null;
+        return store.getState().patch({ buffering: false, playing: !audio.paused });
+      }
+      return void load(track, aim.at, aim.play, firstClient);
     }
-    playingLocal = false;
-    // In Video mode a song may play from its music video instead (see useVideo).
-    const client = await registerWorking(playId === track.id ? track : { ...track, id: playId }, firstClient, token);
-    if (client === null || token !== loadToken) return; // the user already picked another song
-    loadedId = track.id;
-    loadedClient = client;
-    if (client !== preferred) {
-      preferred = client;
-      localStorage.setItem(PREF_KEY, AUDIO_CLIENTS[client]);
+    if (!source || token !== loadToken) return; // the user already picked another song
+    if (source.kind === "stream" && source.client !== preferred) {
+      preferred = source.client;
+      localStorage.setItem(PREF_KEY, AUDIO_CLIENTS[source.client]);
     }
-    // A new query string makes <audio> drop its old buffer when we switch client.
-    audio.src = `${convertFileSrc(playId, "stream")}?c=${client}`;
-    loadedPlayId = playId;
+    const going = live && !audio.error;
+    const at = going ? audio.currentTime : aim.at;
+    const play = going ? !audio.paused : aim.play;
+    target = null;
+    took(track, playId, source);
+    audio.src = source.src;
     audio.playbackRate = useSpeed.getState().rate;
-    if (startAt > 0) audio.currentTime = startAt;
-    if (autoplay) await audio.play();
+    if (at > 0) audio.currentTime = at;
+    if (play) await audio.play();
     failures = 0;
   } catch (e) {
     if (token !== loadToken) return;
+    if ((e as Error)?.name === "AbortError") return; // paused before the first sound
+    target = null;
     let msg = e instanceof Error ? e.message : String(e);
     // This is about the internet connection, not this song, so skipping ahead would only fail again.
     const botCheck = BLOCKED.test(msg);
@@ -341,7 +495,7 @@ async function load(track: Track, startAt = 0, autoplay = true, firstClient = pr
     store.getState().patch({ error: msg, buffering: false, playing: false });
     toast(botCheck ? msg : `Couldn't play "${track.title}": ${msg}`);
     // Skip a broken song, but stop after 3 in a row so we don't race through the queue.
-    if (autoplay && !botCheck && ++failures < 3) setTimeout(() => store.getState().next(true), 1500);
+    if (aim.play && !botCheck && ++failures < 3) setTimeout(() => token === loadToken && store.getState().next(true), 1500);
   }
 }
 
@@ -351,6 +505,11 @@ export function toggle() {
   const s = store.getState();
   const cur = s.current();
   if (!cur) return;
+  // Still on its way: it starts, or waits, when it's here.
+  if (target && !target.live) {
+    target.play = !target.play;
+    return s.patch({ playing: target.play });
+  }
   // Reload if nothing is loaded yet, or the last attempt ended in an error
   // (an <audio> element in an error state ignores play()).
   if (loadedId !== cur.id || audio.error) {
@@ -361,15 +520,23 @@ export function toggle() {
   else audio.pause();
 }
 
+function pauseNow() {
+  if (target && !target.live) {
+    target.play = false;
+    store.getState().patch({ playing: false });
+  } else audio.pause();
+}
+
 export function seek(t: number) {
   if (!isFinite(t)) return;
-  const dur = audio.duration || store.getState().duration;
+  const dur = (between() ? 0 : audio.duration) || store.getState().duration;
   const to = Math.max(0, Math.min(t, dur ? dur - 0.25 : t));
-  if (loadedId) audio.currentTime = to;
+  if (target && !target.live) target.at = to;
+  else if (loadedId) audio.currentTime = to;
   store.getState().patch({ position: to });
 }
 
-export const seekBy = (d: number) => seek((loadedId ? audio.currentTime : store.getState().position) + d);
+export const seekBy = (d: number) => seek((loadedId && !between() ? audio.currentTime : store.getState().position) + d);
 
 export function next() {
   if (!store.getState().next()) toast("That's the end of the queue.");
@@ -401,7 +568,7 @@ function checkSleep() {
   if (!at) return;
   const left = at - Date.now();
   if (left <= 0) {
-    audio.pause();
+    pauseNow();
     useSleep.setState({ at: null });
     applyVolume();
     toast("Sleep timer: paused");
@@ -466,7 +633,12 @@ async function topUpRadio() {
 function prefetchNext() {
   const s = store.getState();
   const nxt = s.queue[s.index + 1];
-  if (nxt && !isLocalId(nxt.id) && !isSaved(nxt.id)) void link(nxt.id, preferred).catch(() => undefined);
+  if (!nxt || isLocalId(nxt.id)) return;
+  void lyricsPlan(nxt).load().catch(() => undefined); // so its lyrics are there from the first line
+  if (nxt.thumb) new Image().src = nxt.thumb.replace(/=w\d+-h\d+/, "=w1080-h1080"); // and its cover
+  // In Video mode the next song's video is found now, so it starts as a video.
+  if (useVideo.getState().on) void videoFor(nxt).then((id) => link(id || nxt.id, preferred)).catch(() => undefined);
+  else if (!isSaved(nxt.id)) void link(nxt.id, preferred).catch(() => undefined);
 }
 
 let mutePaused = false; // paused by the mute, so turning the sound up plays again
@@ -491,7 +663,11 @@ store.subscribe((s, prev) => {
       void load(cur, 0);
       if (useVideo.getState().on) void ensureVideo(cur);
     }
-    else audio.pause();
+    else {
+      loadToken++;
+      target = null;
+      audio.pause();
+    }
   }
   if (s.volume !== prev.volume || s.muted !== prev.muted) {
     applyVolume();
@@ -504,11 +680,18 @@ store.subscribe((s, prev) => {
 
 // ---- audio element events --------------------------------------------------
 
+/** Seconds of sound already here after `t`; plenty when it reaches the end. */
+function loadedAhead(t: number): number {
+  const b = audio.buffered;
+  for (let i = 0; i < b.length; i++) if (b.start(i) <= t + 0.5 && b.end(i) >= t) return b.end(i) >= audio.duration - 1 ? Infinity : b.end(i) - t;
+  return 0;
+}
+
 let lastPos = 0;
 on("timeupdate", () => {
   const t = audio.currentTime;
-  // 20 s before the end, get the next song ready in the other element.
-  if (audio.duration - t < 20 && audio.duration > 25 && prepared?.id !== upcoming()?.id) void prepareNext();
+  // Get the next song ready in the other element: as soon as this one has enough loaded, or 20 s before its end.
+  if (!isReady(upcoming()) && ((audio.duration - t < 20 && audio.duration > 25) || (useSettings.getState().prefetch && t > 5 && loadedAhead(t) > 25))) void prepareNext();
   if (Math.abs(t - lastPos) < 0.2) return; // ~5 updates a second is plenty for the UI
   lastPos = t;
   store.getState().patch({ position: t });
@@ -555,7 +738,7 @@ on("ended", () => {
 });
 on("error", () => {
   const cur = store.getState().current();
-  if (!cur || !loadedId) return;
+  if (!cur || !loadedId || target) return;
   if (playingFile) {
     store.getState().patch({ error: "This file couldn't be played. It may have been moved, or its format isn't supported.", playing: false, buffering: false });
     toast(`Couldn't play "${cur.title}" from your music folder`);
@@ -575,7 +758,7 @@ on("error", () => {
   // client and continue from the same second, once per client.
   if (switches < AUDIO_CLIENTS.length - 1) {
     switches++;
-    links.delete(`${AUDIO_CLIENTS[loadedClient]}:${cur.id}`);
+    forgetLink(loadedPlayId ?? cur.id, loadedClient);
     const at = audio.currentTime || store.getState().position;
     void load(cur, at, true, (loadedClient + 1) % AUDIO_CLIENTS.length);
     return;
@@ -600,7 +783,7 @@ function updateMediaSession(t: Track) {
 if ("mediaSession" in navigator) {
   const ms = navigator.mediaSession;
   ms.setActionHandler("play", () => toggle());
-  ms.setActionHandler("pause", () => audio.pause());
+  ms.setActionHandler("pause", () => pauseNow());
   ms.setActionHandler("nexttrack", () => next());
   ms.setActionHandler("previoustrack", () => prev());
   ms.setActionHandler("seekto", (d) => d.seekTime != null && seek(d.seekTime));

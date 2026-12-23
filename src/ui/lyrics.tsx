@@ -1,30 +1,23 @@
 // Lyrics: where they come from, the scrolling list, the one-line styles and the editor.
 
-import { createContext, Fragment, useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { isLocalId } from "../library/localFiles";
+import { createContext, Fragment, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { usePlayer } from "../player/store";
-import { audioElement, seek, toggle } from "../player/engine";
-import { CHOICES, useSettings } from "../theme/settings";
+import { audioElement, seek, shownVideo, toggle, useVideo } from "../player/engine";
+import { useSettings } from "../theme/settings";
 import { useAsync } from "../lib/useAsync";
-import { activeLine, lrclib, netease, parseLrc, toLrc, translateLines, type LyricLine, type Lyrics, type SourceId, type Word } from "../lib/lyrics";
-import { hash, useLyricsPrefs, type LyricsStyle } from "../lib/lyricsPrefs";
-import { yt } from "../yt/client";
-import { plainLyrics } from "../yt/music";
+import { activeLine, toLrc, translateLines, type LyricLine, type SourceId, type Word } from "../lib/lyrics";
+import { lyricsPlan } from "../lib/lyricsLoad";
+import { useLyricsPrefs, type LyricsStyle } from "../lib/lyricsPrefs";
 import type { Track } from "../yt/types";
 import { toast } from "./toast";
-import { useMenu } from "./common";
+import { useMenu, type MenuItem } from "./common";
 import { useBeat } from "./effects";
 import { isKinetic, KINETIC, KineticStage } from "./kinetic";
-import { CLUSTERS } from "./lyricsWords";
 
 export const MODES: [LyricsStyle, string][] = [
   ["list", "Scroll"],
   ["kinetic", "Big words"],
   ["karaoke", "Karaoke"],
-  ["spotlight", "Spotlight"],
-  ["word", "One word"],
-  ["type", "Typewriter"],
-  ["bounce", "Bounce"],
   ...(Object.entries(KINETIC) as [LyricsStyle, string][]),
 ];
 export const NOW_SIZES = { same: "Same", bit: "A bit bigger", big: "Bigger", huge: "Huge" } as const;
@@ -35,47 +28,14 @@ export const useLyricsLook = () =>
   useSettings((s) => `size-${s.lyricsSize} al-${s.lyricsAlign} sp-${s.lyricsSpacing} now-${s.lyricsNow} word-${s.lyricsWord} dim-${s.lyricsDim}`);
 export const MOTIONS = { grow: "Grow", wave: "Wave", slide: "Slide", glow: "Glow", fade: "Fade" } as const;
 
-const Row = ({ label, children }: { label: string; children: ReactNode }) => (
-  <div className="lyr-row"><span className="lyr-label">{label}</span>{children}</div>
-);
 
 const SOURCES: [SourceId, string][] = [
   ["auto", "Best match"],
+  ["youtube", "YouTube Music"],
   ["lrclib", "LRCLIB"],
   ["netease", "NetEase"],
-  ["youtube", "YouTube Music"],
   ["custom", "Your lyrics"],
 ];
-
-function fromText(text: string, source: string): Lyrics {
-  const synced = parseLrc(text);
-  return synced.length ? { synced, plain: null, source } : { synced: null, plain: text, source };
-}
-
-async function ytPlain(t: Track): Promise<Lyrics | null> {
-  const plain = await plainLyrics(await yt(), t.id);
-  return plain ? { synced: null, plain, source: "YouTube Music" } : null;
-}
-
-export async function loadLyrics(t: Track, source: SourceId, custom: string | undefined, words: boolean): Promise<Lyrics | null> {
-  if (source === "custom") return custom ? fromText(custom, "your edit") : null;
-  if (source === "lrclib") return lrclib(t);
-  if (source === "netease") return netease(t);
-  if (source === "youtube") return isLocalId(t.id) ? null : ytPlain(t);
-  if (custom) return fromText(custom, "your edit");
-  // Best match: both timed sources at once; word timing wins when it is wanted.
-  // Some networks can't reach NetEase and only find out after 20 s, so it gets a limit.
-  const { fromLrclib, fromNetease, fromYoutube } = useSettings.getState();
-  const late = fromNetease ? netease(t).catch(() => null) : null;
-  const lr = fromLrclib ? await lrclib(t).catch(() => null) : null;
-  if (lr?.synced && !words) return lr;
-  const ne = await Promise.race([late, new Promise<null>((done) => setTimeout(done, lr?.synced ? 1500 : 5000, null))]);
-  const neWords = !!ne?.synced?.some((l) => l.words);
-  if (words && neWords) return ne;
-  if (lr?.synced) return lr;
-  if (ne?.synced) return ne;
-  return (isLocalId(t.id) || !fromYoutube ? null : await ytPlain(t)) ?? lr ?? ne;
-}
 
 // A spring that never overshoots, as in the Android app.
 const SPRING = `linear(${Array.from({ length: 25 }, (_, i) => (1 - (1 + (i / 24) * 10.5) * Math.exp((-i / 24) * 10.5)).toFixed(4))})`;
@@ -83,12 +43,14 @@ const SPRING = `linear(${Array.from({ length: 25 }, (_, i) => (1 - (1 + (i / 24)
 /** Where the list has to scroll to for this line to sit in the middle. */
 const middle = (list: HTMLElement, line: HTMLElement) => line.offsetTop - list.offsetTop - (list.clientHeight - line.offsetHeight) / 2;
 
-/** The list jumps to the line at once, and every line glides over from where it was, each a little after the one above it. */
-function waveTo(list: HTMLElement, line: HTMLElement, cur: number) {
+const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/** The list jumps to the line at once, and every line glides over from where it was. With a gap, each starts a little after the one above it. */
+function glideTo(list: HTMLElement, line: HTMLElement, cur: number, gap: number) {
   const from = list.scrollTop;
   list.scrollTop = middle(list, line);
   const moved = list.scrollTop - from;
-  if (Math.abs(moved) < 1) return;
+  if (Math.abs(moved) < 1 || still()) return;
   const top = list.scrollTop - Math.abs(moved) - 100;
   const bottom = list.scrollTop + list.clientHeight + Math.abs(moved) + 100;
   let i = 0;
@@ -98,7 +60,7 @@ function waveTo(list: HTMLElement, line: HTMLElement, cur: number) {
     if (y + el.offsetHeight < top || y > bottom) continue;
     const behind = moved > 0 ? i - cur : cur - i;
     // "add": a new line while the last wave still moves carries on from where each line is.
-    el.animate([{ translate: `0 ${moved}px` }, { translate: "0 0" }], { duration: 1000, delay: Math.min(10, Math.max(0, behind)) * 45, easing: SPRING, fill: "backwards", composite: "add" });
+    el.animate([{ translate: `0 ${moved}px` }, { translate: "0 0" }], { duration: 1000, delay: Math.min(10, Math.max(0, behind)) * gap, easing: SPRING, fill: "backwards", composite: "add" });
   }
 }
 
@@ -107,26 +69,24 @@ function useExtraLines(key: string, texts: string[] | null) {
   return useAsync(extra !== "off" && texts?.length ? `tr:${key}:${to}` : null, () => translateLines(texts ?? [], to));
 }
 
-export function LyricsView({ track, focus, tools }: { track: Track; focus: boolean; tools: boolean }) {
+/** `page` switches between the cover and full-page lyrics; `settings` opens Settings, Lyrics. Both sit in the Aa menu. */
+type ViewProps = { track: Track; focus: boolean; page: { label: string; onClick: () => void }; settings: () => void };
+export function LyricsView({ track, focus, page, settings }: ViewProps) {
   const prefs = useLyricsPrefs();
   const pref = prefs.songs[track.id] ?? {};
-  const source = pref.source ?? "auto";
   const offset = pref.offset ?? 0;
-  const custom = prefs.custom[track.id];
-  const from = useSettings((s) => [s.fromLrclib, s.fromNetease, s.fromYoutube].map(Number).join(""));
   const follow = useSettings((s) => s.lyricsFollow);
-  const key = `${track.id}:${source}:${custom ? hash(custom) : ""}:${prefs.words ? "w" : ""}${from}`;
-  const res = useAsync(`lyrics:${key}`, () => loadLyrics(track, source, custom, prefs.words));
+  const { res, key, source, custom } = useLyricsOf(track);
   const size = useSettings((s) => s.lyricsSize);
   const align = useSettings((s) => s.lyricsAlign);
   const motion = useSettings((s) => s.lyricsMotion);
   const nowSize = useSettings((s) => s.lyricsNow);
-  const wordMotion = useSettings((s) => s.lyricsWord);
   const dim = useSettings((s) => s.lyricsDim);
   const shape = useLyricsLook();
   const beatOn = useSettings((s) => s.beatLyrics);
   const showMenu = useMenu((s) => s.show);
   const [editing, setEditing] = useState(false);
+  const [timing, setTiming] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const userScrolled = useRef(0);
   const placed = useRef(false);
@@ -144,10 +104,16 @@ export function LyricsView({ track, focus, tools }: { track: Track; focus: boole
     const el = box.current?.querySelector<HTMLElement>(`[data-i="${cur}"]`);
     if (!el) return;
     // Start on the line; only glide between lines. Gliding from the top while the player opens dropped frames.
-    if (placed.current && motion === "wave") waveTo(box.current!, el, cur);
-    else el.scrollIntoView({ block: "center", behavior: placed.current ? "smooth" : "instant" });
+    if (placed.current) glideTo(box.current!, el, cur, motion === "wave" ? 45 : 0);
+    else box.current!.scrollTop = middle(box.current!, el);
     placed.current = true;
-  }, [cur, focus, tools, size, nowSize, motion, follow]);
+  }, [cur, focus, timing, size, nowSize, motion, follow]);
+
+  // The sung line grows without taking more room, so the lines above and below step aside by what it gains.
+  useLayoutEffect(() => {
+    const el = box.current?.querySelector<HTMLElement>(`[data-i="${cur}"]`);
+    if (el) box.current!.style.setProperty("--room", `${((Number(getComputedStyle(el).getPropertyValue("--big")) || 1) - 1) * el.offsetHeight * 0.42}px`);
+  }, [cur, focus, size, nowSize, align]);
 
   // Words wait until the player has slid open; animating both at once dropped frames.
   const [settled, setSettled] = useState(false);
@@ -180,80 +146,35 @@ export function LyricsView({ track, focus, tools }: { track: Track; focus: boole
   };
   const shift = (d: number) => prefs.setSong(track.id, { offset: Math.round((offset + d) * 10) / 10 });
 
-  const s = useSettings.getState();
-  const bar = (
-    <div className="lyr-panel">
-      <Row label="Style">
-        {MODES.map(([id, label]) => (
-          <button key={id} className={`pill sm ${prefs.style === id ? "on" : ""}`} aria-pressed={prefs.style === id} disabled={!lines && id !== "list"} onClick={() => prefs.set({ style: id })}>
-            {label}
-          </button>
-        ))}
-      </Row>
-      <Row label="Look">
-        <span className="seg small" role="group" aria-label="Alignment">
-          {(["left", "center", "right"] as const).map((a) => (
-            <button key={a} className={align === a ? "on" : ""} aria-pressed={align === a} title={a === "left" ? "Align left" : a === "center" ? "Centre" : "Align right"} onClick={() => s.set({ lyricsAlign: a })}>
-              <svg width="16" height="16" viewBox="0 0 16 16" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d={a === "left" ? "M2 3h12M2 8h7M2 13h10" : a === "center" ? "M2 3h12M4.5 8h7M3 13h10" : "M2 3h12M7 8h7M4 13h10"} /></svg>
-            </button>
-          ))}
-        </span>
-        <span className="seg small" role="group" aria-label="Size">
-          {CHOICES.lyricsSize.map((z) => (
-            <button key={z} className={size === z ? "on" : ""} aria-pressed={size === z} onClick={() => s.set({ lyricsSize: z })}>{z.toUpperCase()}</button>
-          ))}
-        </span>
-        {lines && prefs.style === "list" && (
-          <span className="seg small" role="group" aria-label="Animation">
-            {CHOICES.lyricsMotion.map((m) => (
-              <button key={m} className={motion === m ? "on" : ""} aria-pressed={motion === m} onClick={() => s.set({ lyricsMotion: m })}>{MOTIONS[m]}</button>
-            ))}
-          </span>
-        )}
-      </Row>
-      {lines && prefs.style === "list" && (
-        <Row label="Sung line">
-          <span className="seg small" role="group" aria-label="Size of the sung line">
-            {CHOICES.lyricsNow.map((n) => (
-              <button key={n} className={nowSize === n ? "on" : ""} aria-pressed={nowSize === n} onClick={() => s.set({ lyricsNow: n })}>{NOW_SIZES[n]}</button>
-            ))}
-          </span>
-          {prefs.words && (
-            <span className="seg small" role="group" aria-label="Word animation">
-              {CHOICES.lyricsWord.map((w) => (
-                <button key={w} className={wordMotion === w ? "on" : ""} aria-pressed={wordMotion === w} onClick={() => s.set({ lyricsWord: w })}>{WORD_MOTIONS[w]}</button>
-              ))}
-            </span>
-          )}
-          <button className={`pill sm ${prefs.words ? "on" : ""}`} aria-pressed={prefs.words} onClick={() => prefs.set({ words: !prefs.words })}>Word by word</button>
-        </Row>
-      )}
-      <Row label="Words">
-        <button
-          className="pill sm"
-          onClick={(e) =>
-            showMenu(e, SOURCES.filter(([id]) => id !== "custom" || custom).map(([id, label]) => ({
-              label: `${id === source ? "✓ " : ""}${label}`,
-              onClick: () => prefs.setSong(track.id, { source: id }),
-            })))
-          }
-        >
-          From: {SOURCES.find(([id]) => id === source)?.[1]}
-        </button>
-        {lines && (
-          <span className="lyr-timing" title="Lyrics early or late? Move them here.">
-            <button className="pill sm" onClick={() => shift(-0.5)} aria-label="Show lyrics earlier">−</button>
-            <button className="lyr-shift" title="Back to in time" onClick={() => shift(-offset)}>{offset === 0 ? "In time" : `${offset > 0 ? "+" : ""}${offset.toFixed(1)} s`}</button>
-            <button className="pill sm" onClick={() => shift(0.5)} aria-label="Show lyrics later">+</button>
-          </span>
-        )}
-        <button className={`pill sm ${prefs.extra === "translate" ? "on" : ""}`} onClick={() => prefs.set({ extra: prefs.extra === "translate" ? "off" : "translate" })}>Translate</button>
-        <button className={`pill sm ${prefs.extra === "romanize" ? "on" : ""}`} onClick={() => prefs.set({ extra: prefs.extra === "romanize" ? "off" : "romanize" })}>Romanize</button>
-        <button className="pill sm" onClick={() => setEditing(true)}>Edit</button>
-      </Row>
+  const set = useSettings.getState().set;
+  const tick = (on: boolean) => (on ? "✓ " : "");
+  const sources = (): MenuItem[] => SOURCES.filter(([id]) => id !== "custom" || custom).map(([id, label]) => ({ label: tick(id === source) + label, onClick: () => prefs.setSong(track.id, { source: id }) }));
+  // Everything about the lyrics is behind one button; the looks and animations are in Settings.
+  const menu = (): MenuItem[] => [
+    page,
+    "sep",
+    ...(lines ? [{ label: "Style", sub: MODES.map(([id, label]) => ({ label: tick(prefs.style === id) + label, onClick: () => prefs.set({ style: id }) })) }] : []),
+    { label: "Size", sub: ([["s", "Small"], ["m", "Medium"], ["l", "Large"], ["xl", "Huge"]] as const).map(([id, label]) => ({ label: tick(size === id) + label, onClick: () => set({ lyricsSize: id }) })) },
+    { label: "Align", sub: ([["left", "Left"], ["center", "Centre"], ["right", "Right"]] as const).map(([id, label]) => ({ label: tick(align === id) + label, onClick: () => set({ lyricsAlign: id }) })) },
+    { label: "Second line", sub: ([["off", "None"], ["translate", "Translation"], ["romanize", "In Latin letters"]] as const).map(([id, label]) => ({ label: tick(prefs.extra === id) + label, onClick: () => prefs.set({ extra: id }) })) },
+    "sep",
+    ...(lines ? [{ label: "Early or late? Fix timing", onClick: () => setTiming(true) }] : []),
+    { label: "Wrong words? Other source", sub: sources() },
+    { label: "Edit the words", onClick: () => setEditing(true) },
+    "sep",
+    { label: "All lyrics settings", onClick: settings },
+  ];
+  const button = (
+    <button className="icon-btn lyr-menu" title="Lyrics options" aria-label="Lyrics options" onClick={(e) => showMenu(e, menu())}>Aa</button>
+  );
+  const nudge = timing && lines && (
+    <div className="lyr-nudge" role="group" aria-label="Lyrics timing">
+      <button className="pill sm" onClick={() => shift(-0.5)}>Earlier</button>
+      <button className="lyr-shift" title="Back to in time" onClick={() => shift(-offset)}>{offset === 0 ? "In time" : `${offset > 0 ? "+" : ""}${offset.toFixed(1)} s`}</button>
+      <button className="pill sm" onClick={() => shift(0.5)}>Later</button>
+      <button className="pill sm on" onClick={() => setTiming(false)}>Done</button>
     </div>
   );
-
 
   if (editing) {
     return (
@@ -265,13 +186,24 @@ export function LyricsView({ track, focus, tools }: { track: Track; focus: boole
       />
     );
   }
-  if (res.loading && !res.data) return <div className="lyr-wrap">{tools && bar}<div className="lyrics-msg">Looking for lyrics…</div></div>;
+  if (res.loading && !res.data) return <div className="lyr-wrap"><div className="lyrics-msg">Looking for lyrics…</div></div>;
+  if (!res.data && res.error) {
+    return (
+      <div className="lyr-wrap">
+        <div className="lyrics-msg">
+          <p>Couldn't reach the lyrics services just now.</p>
+          <button className="pill" onClick={res.reload}>Try again</button>
+        </div>
+      </div>
+    );
+  }
   if (!res.data) {
     return (
       <div className="lyr-wrap">
-        {bar}
         <div className="lyrics-msg">
-          No lyrics found{source === "auto" ? "" : ` on ${SOURCES.find(([id]) => id === source)?.[1]}`}. Try another source, or add them with Edit.
+          <p>No lyrics found{source === "auto" ? "" : ` on ${SOURCES.find(([id]) => id === source)?.[1]}`}.</p>
+          <button className="pill" onClick={(e) => showMenu(e, sources())}>Try another source</button>
+          <button className="pill" onClick={() => setEditing(true)}>Write them</button>
         </div>
       </div>
     );
@@ -279,7 +211,7 @@ export function LyricsView({ track, focus, tools }: { track: Track; focus: boole
   if (!lines) {
     return (
       <div className="lyr-wrap">
-        {tools && bar}
+        {button}
         {extraNote && <div className="lyr-note">{extraNote}</div>}
         <div className={`lyrics plain ${shape}`} ref={box}>
           {plainLines?.map((l, i) => (
@@ -296,7 +228,8 @@ export function LyricsView({ track, focus, tools }: { track: Track; focus: boole
   if (prefs.style !== "list") {
     return (
       <div className="lyr-wrap">
-        {tools && bar}
+        {button}
+        {nudge}
         {extraNote && <div className="lyr-note">{extraNote}</div>}
         <Stage mode={prefs.style} shape={shape} lines={lines} cur={cur} offset={offset} sub={cur >= 0 && lines[cur].text ? sub(cur) : undefined} />
       </div>
@@ -304,30 +237,32 @@ export function LyricsView({ track, focus, tools }: { track: Track; focus: boole
   }
   return (
     <div className="lyr-wrap">
-      {tools && bar}
+      {button}
+      {nudge}
       {extraNote && <div className="lyr-note">{extraNote}</div>}
       <div className={`lyrics synced mo-${motion} ${shape} ${settled ? "" : "opening"}`} ref={box} onWheel={read}>
         <div className="lyrics-pad">{lines[0].time > 3 && cur < 0 && <Dots start={0} end={lines[0].time + offset} />}</div>
         {lines.map((l, i) => {
           const now = i === cur;
           const extraLine = l.text ? sub(i) : undefined;
+          const side = cur < 0 ? 0 : Math.sign(i - cur);
           return (
             <Fragment key={i}>
             <button
               data-i={i}
-              className={`lyric ${now ? "now" : ""} ${l.text ? "" : "gap"} ${dim === "blur" ? `far-${Math.min(4, Math.abs(i - cur))}` : ""}`}
+              style={{ "--side": side } as CSSProperties}
+              className={`lyric ${now ? "now" : ""} ${l.text ? "" : "gap"} ${dim === "blur" ? `far-${Math.min(4, Math.abs(i - cur))}` : ""} ${cur >= 0 ? `away-${Math.min(4, Math.abs(i - cur))}` : ""}`}
               onClick={() => seek(Math.max(0, l.time + offset))}
             >
               {now && prefs.words && l.text ? <SungWords line={l} end={lines[i + 1]?.time ?? l.time + 5} offset={offset} /> : l.text || (now ? <Dots start={l.time + offset} end={(lines[i + 1]?.time ?? l.time + 5) + offset} /> : "♪")}
             </button>
-            {extraLine && <div className={`lyr-sub ${now ? "now" : ""}`}>{extraLine}</div>}
+            {extraLine && <div style={{ "--side": side || 1 } as CSSProperties} className={`lyr-sub ${now ? "now" : ""} ${cur >= 0 ? `away-${Math.min(4, Math.abs(i - cur))}` : ""}`}>{extraLine}</div>}
             </Fragment>
           );
         })}
         <div className="lyrics-pad" />
         <div className="lyrics-source">
           Lyrics from {res.data.source}
-          {lines.some((l) => l.words) ? " · word by word" : ""} · click a line to jump there
         </div>
       </div>
     </div>
@@ -353,15 +288,25 @@ const songClock = () => {
 /** The time the words follow: the song, or the preview's own clock in Settings. */
 const Clock = createContext(songClock);
 
+/** A song's lyrics under the user's choices. While its video plays, lyrics timed to the video, when there are any. */
+function useLyricsOf(track: Track) {
+  const prefs = useLyricsPrefs();
+  useSettings((s) => [s.fromLrclib, s.fromNetease, s.fromYoutube].map(Number).join("")); // part of the key
+  const vid = useVideo(shownVideo(track.id));
+  const plan = lyricsPlan(track, prefs);
+  const other = vid && vid !== track.id && plan.source === "auto" && !plan.custom ? vid : null;
+  // The video can have an intro the song hasn't, so its own lyrics are looked for, by its own length.
+  const length = usePlayer((s) => (other ? Math.round(s.duration) : 0));
+  const film = useAsync(other && length ? `lyrics:${other}:${length}:${prefs.words}` : null, () => lyricsPlan({ ...track, id: other!, album: undefined, duration: length }, prefs).load());
+  const song = useAsync(`lyrics:${plan.key}`, plan.load);
+  const res = other && film.data?.synced ? film : song;
+  return { ...plan, res, key: res === film ? `${other}:${length}` : plan.key };
+}
+
 /** The song's timed lines and the one being sung, for things outside the lyrics view. */
 export function useSungLine(track: Track) {
-  const prefs = useLyricsPrefs();
-  const pref = prefs.songs[track.id] ?? {};
-  const source = pref.source ?? "auto";
-  const custom = prefs.custom[track.id];
-  const offset = pref.offset ?? 0;
-  const key = `${track.id}:${source}:${custom ? hash(custom) : ""}:${prefs.words ? "w" : ""}`;
-  const lines = useAsync(`lyrics:${key}`, () => loadLyrics(track, source, custom, prefs.words)).data?.synced;
+  const offset = useLyricsPrefs((p) => p.songs[track.id]?.offset ?? 0);
+  const lines = useLyricsOf(track).res.data?.synced;
   const i = usePlayer((s) => (lines ? activeLine(lines, s.position + 0.15 - offset) : -1));
   return { lines, i, offset };
 }
@@ -387,16 +332,44 @@ export function useSung(words: Word[], offset: number): number {
 function SungWords({ line, end, offset }: { line: LyricLine; end: number; offset: number }) {
   const words = useMemo(() => wordsOf(line, end), [line, end]);
   const sung = useSung(words, offset);
+  return <TimedWords words={words} sung={sung} />;
+}
+
+/** Words that light up over the time they're sung. A word held for long also swells. */
+function TimedWords({ words, sung }: { words: Word[]; sung: number }) {
   return words.map((w, j) => {
     const text = w.text.trimEnd();
+    const long = w.end - w.time;
     // The space stays outside the moving word, so the line wraps exactly as it does when it isn't sung.
     return (
       <Fragment key={j}>
-        <span className={`w ${j < sung ? "on" : ""} ${j === sung - 1 ? "at" : ""}`} style={{ "--d": `${Math.min(1.2, Math.max(0.18, w.end - w.time)).toFixed(2)}s` } as CSSProperties}>{text}</span>
+        <span className={`w ${j < sung ? "on" : ""} ${j === sung - 1 ? "at" : ""} ${long >= 0.9 ? "held" : ""}`} style={{ "--d": `${Math.min(2.5, Math.max(0.18, long)).toFixed(2)}s` } as CSSProperties}>{text}</span>
         {w.text.slice(text.length)}
       </Fragment>
     );
   });
+}
+
+/** Shows its content, and for a moment the content it replaced, so one leaves while the other arrives. */
+function Swap({ id, children }: { id: string; children: ReactNode }) {
+  const shown = useRef({ id, children });
+  const [last, setLast] = useState<{ id: string; children: ReactNode } | null>(null);
+  useLayoutEffect(() => {
+    const before = shown.current;
+    shown.current = { id, children };
+    if (before.id !== id) setLast(before);
+  });
+  useEffect(() => {
+    if (!last) return;
+    const t = setTimeout(() => setLast(null), 380);
+    return () => clearTimeout(t);
+  }, [last]);
+  return (
+    <div className="swap">
+      {last && last.id !== id && <div key={last.id} className="swap-out" aria-hidden="true">{last.children}</div>}
+      <div key={id} className="swap-in">{children}</div>
+    </div>
+  );
 }
 
 /** Words with times: the source's own, or the line's time shared out by word length. */
@@ -408,15 +381,6 @@ export function wordsOf(l: LyricLine, end: number): Word[] {
   const share = span / parts.reduce((n, p) => n + p.length + 2, 0);
   let time = l.time;
   return parts.map((text) => ({ text, time, end: (time += (text.length + 2) * share) }));
-}
-
-/** The words split into letters, each with its share of the word's time. Keeps joined letters (Hindi, emoji) whole. */
-function lettersOf(words: Word[]): Word[] {
-  return words.flatMap((w) => {
-    const parts = [...CLUSTERS.segment(w.text)];
-    const step = Math.min(0.5, Math.max(0, w.end - w.time)) / Math.max(1, parts.length);
-    return parts.map((p, i) => ({ time: w.time + i * step, end: w.time + (i + 1) * step, text: p.segment }));
-  });
 }
 
 /** Timed pieces joined into whole words: some sources time each syllable. Chinese and Japanese stay as they are. */
@@ -452,8 +416,7 @@ export function LyricsPreview() {
   useEffect(() => {
     const line = box.current?.querySelector<HTMLElement>(`[data-i="${cur}"]`);
     if (!line) return;
-    if (motion === "wave") waveTo(box.current!, line, cur);
-    else box.current!.scrollTo({ top: middle(box.current!, line), behavior: "smooth" });
+    glideTo(box.current!, line, cur, motion === "wave" ? 45 : 0);
   }, [cur, style, motion, shape]);
   return (
     <Clock.Provider value={clock}>
@@ -488,64 +451,40 @@ function Stage({ mode, shape, lines, cur, offset, sub }: StageProps) {
   const at = kinetic && (cur < 0 || !line.text) ? lines.findIndex((l, k) => k >= i && l.text) : i;
   const words = useMemo(() => {
     if (kinetic) return at < 0 ? [] : spaced(wordsOf(lines[at], lines[at + 1]?.time ?? lines[at].time + 5));
-    const w = line.text ? wordsOf(line, lines[i + 1]?.time ?? line.time + 5) : [];
-    return mode === "type" ? lettersOf(w) : w;
-  }, [lines, line, i, mode, at, kinetic]);
+    return line.text ? wordsOf(line, lines[i + 1]?.time ?? line.time + 5) : [];
+  }, [lines, line, i, at, kinetic]);
   const sung = useSung(words, offset);
   const beatOn = useSettings((s) => s.beatLyrics);
   useBeat(".stage .st-now", beatOn, 0.03);
   const silent = cur < 0 || !line.text;
-  const note = <span className="kw on">♪</span>;
-  const each = (cls: string) => words.map((w, j) => <span key={j} className={`${cls} ${j < sung ? "on" : ""}`}>{w.text}</span>);
-
   let body: ReactNode;
   if (mode === "karaoke") {
     // Two lines share the screen; when both are sung, the next two take their place.
     const top = i - (i % 2);
     body = (
-      <div key={top} className="st-pair">
+      <Swap id={`${top}`}>
         {[top, top + 1].filter((k) => lines[k]).map((k) => (
-          <div key={k} className={`k-line ${k === i ? "st-now" : ""}`}>
-            {k === i && !silent ? each("sing") : <span className={`sing ${k < i ? "on" : ""}`}>{lines[k].text || "♪"}</span>}
+          <div key={k} className={`k-line ${k === i ? "st-now" : k < i ? "past" : ""}`}>
+            {k === i && !silent ? <TimedWords words={words} sung={sung} /> : lines[k].text || "♪"}
           </div>
         ))}
-      </div>
+      </Swap>
     );
-  } else if (mode === "spotlight") {
-    body = (
-      <>
-        <div className="st-side">{lines[i - 1]?.text || "\u00a0"}</div>
-        <div key={i} className="k-line st-now st-rise">{silent ? "♪" : line.text}</div>
-        {sub && <div className="lyr-sub now">{sub}</div>}
-        <div className="st-side">{lines[i + 1]?.text || "\u00a0"}</div>
-      </>
-    );
-  } else if (mode === "word") {
-    const at = Math.max(0, sung - 1);
-    body = <div key={`${i}:${at}`} className="k-line st-one st-now">{silent || !sung ? "♪" : words[at]?.text}</div>;
-  } else if (mode === "type") {
-    body = <div className="k-line st-type st-now">{silent ? note : words.slice(0, sung).map((w) => w.text).join("")}<i className="caret" /></div>;
   } else if (isKinetic(mode)) {
     body = <KineticStage key={mode} look={mode} id={`${at}${silent ? "w" : ""}`} words={words} sung={sung} waiting={silent} />;
-  } else if (mode === "bounce") {
-    let n = 0;
-    body = (
-      <div key={i} className="k-line st-now">
-        {silent ? note : line.text.split(/(?<=\s)/).map((word, j) => (
-          <span key={j} className="st-word">
-            {[...CLUSTERS.segment(word)].map((c) => <span key={c.index} className="st-letter" style={{ animationDelay: `${Math.min(n++, 40) * 16}ms` }}>{c.segment}</span>)}
-          </span>
-        ))}
-      </div>
-    );
   } else {
-    body = <div key={i} className="k-line st-now st-enter">{silent ? note : each("kw")}</div>;
+    body = (
+      <Swap id={`${i}`}>
+        <div className="k-line st-now">{silent ? "♪" : <TimedWords words={words} sung={sung} />}</div>
+        {sub && <div className="lyr-sub now">{sub}</div>}
+        {next && <div className="k-next">{next.text}</div>}
+      </Swap>
+    );
   }
   return (
     <div className={`stage st-${mode} ${shape}`} onClick={() => seek(Math.max(0, line.time + offset))}>
       {body}
-      {mode !== "spotlight" && sub && <div className="lyr-sub now">{sub}</div>}
-      {(mode === "kinetic" || mode === "type" || mode === "bounce") && next && <div className="k-next">{next.text}</div>}
+      {mode !== "kinetic" && sub && <div className="lyr-sub now">{sub}</div>}
     </div>
   );
 }

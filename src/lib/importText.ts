@@ -5,13 +5,20 @@
 export type Wanted = { title: string; artist: string; seconds?: number; spotify?: string };
 export type Service = "youtube" | "spotify" | "apple" | "deezer";
 export type Link = { service: Service; url: string; id: string };
-export type Listing = { name: string; songs: Wanted[] };
+/** `total` is how many songs the service says the list has, when it says. */
+export type Listing = { name: string; songs: Wanted[]; total?: number };
 
 const MAX_SONGS = 5000;
 
-/** The playlist or album a link points to, if the text is one we can read. */
+/** Links from the phone apps' Share button, which lead to the real one. */
+const SHORT = /https?:\/\/(?:link\.deezer\.com\/s\/|deezer\.page\.link\/|spotify\.link\/|spotify\.app\.link\/)[\w-]+/i;
+export const shortLink = (text: string): string | null => text.match(SHORT)?.[0] ?? null;
+
+/** The playlist or album a link points to, if the text is one we can read. Words around the link are fine ("Listen to … https://…"). */
 export function linkFrom(text: string): Link | null {
-  const t = text.trim();
+  const links = text.match(/https?:\/\/[^\s<>"']+/gi);
+  if (links && links.length > 1) return null; // a list of songs copied from Spotify
+  const t = links ? links[0] : text.trim();
   const uri = t.match(/^spotify:(playlist|album):([A-Za-z0-9]{10,40})$/);
   if (uri) return { service: "spotify", id: uri[2], url: `https://open.spotify.com/embed/${uri[1]}/${uri[2]}` };
   let u: URL;
@@ -22,7 +29,9 @@ export function linkFrom(text: string): Link | null {
   }
   const host = u.hostname.replace(/^www\./, "");
   if (/(^|\.)youtube\.com$|^youtu\.be$/.test(host)) {
-    const id = u.searchParams.get("list");
+    // An album page of YouTube Music has its id in the path.
+    const page = u.pathname.match(/\/browse\/(MPREb_[\w-]+|VL[\w-]+)/)?.[1];
+    const id = page?.replace(/^VL/, "") ?? u.searchParams.get("list")?.replace(/^VL/, "");
     return id && /^[A-Za-z0-9_-]{10,}$/.test(id) ? { service: "youtube", id, url: t } : null;
   }
   if (host === "open.spotify.com") {
@@ -33,7 +42,7 @@ export function linkFrom(text: string): Link | null {
     const m = u.pathname.match(/^\/[a-z]{2}\/(?:playlist|album)\/(?:[^/]+\/)?((?:pl\.)?[A-Za-z0-9.-]+)$/);
     return m && { service: "apple", id: m[1], url: `https://music.apple.com${u.pathname}` };
   }
-  if (host === "deezer.com") {
+  if (host === "deezer.com" || host.endsWith(".deezer.com")) {
     const m = u.pathname.match(/\/(playlist|album)\/(\d+)/);
     return m && { service: "deezer", id: m[2], url: `https://api.deezer.com/${m[1]}/${m[2]}` };
   }
@@ -90,14 +99,15 @@ export function appleSongs(html: string): Listing {
     const ms = num(t.duration);
     return { title: str(t.title), artist: str(t.artistName) || by, seconds: ms && ms / 1000 };
   });
-  return { name: str(top?.title), songs };
+  return { name: str(top?.title), songs, total: Number(top?.trackCount) || undefined };
 }
 
-export function deezerSongs(json: Json): Listing {
-  const d = (json ?? {}) as { title?: Json; error?: Json; tracks?: { data?: Record<string, Json>[] } };
-  if (d.error || !Array.isArray(d.tracks?.data)) throw new Error("That playlist is private or doesn't exist.");
-  const songs = d.tracks.data.map((t) => ({ title: str(t.title), artist: str((t.artist as Record<string, Json>)?.name), seconds: num(t.duration) }));
-  return { name: str(d.title), songs: songs.filter((s) => s.title) };
+/** One page of a Deezer playlist's or album's songs. */
+export function deezerSongs(json: Json): { songs: Wanted[]; total?: number; more: boolean } {
+  const d = (json ?? {}) as { error?: Json; data?: Record<string, Json>[]; total?: Json; next?: Json };
+  if (d.error || !Array.isArray(d.data)) throw new Error("That playlist is private or doesn't exist.");
+  const songs = d.data.map((t) => ({ title: str(t.title), artist: str((t.artist as Record<string, Json>)?.name), seconds: num(t.duration) }));
+  return { songs: songs.filter((s) => s.title), total: num(d.total), more: !!d.next };
 }
 
 /** Rows of a CSV or TSV file. Quoted cells may hold commas, quotes and line breaks. */

@@ -14,7 +14,7 @@ import { useLocalFiles } from "../library/localFiles";
 import { resetYt } from "../yt/client";
 import { IClose, IGlobe, IHeadphones, IInfo, ILayout, IMusic, ILyrics, IPalette, IPaw, ISearch, ISettings, ISliders, IWave } from "./icons";
 import { clearCache, sizeText, useOffline } from "../library/offline";
-import { backUp, restore } from "../library/backup";
+import { backUp, lastAuto } from "../library/backup";
 import { DEFAULTS, LOOKS, useSettings, values, type Template, type Theme, type Values } from "../theme/settings";
 import { confirmed } from "./common";
 import { DIMS, LyricsPreview, MODES, MOTIONS, NOW_SIZES, WORD_MOTIONS } from "./lyrics";
@@ -22,10 +22,12 @@ import { useNav } from "./nav";
 import { PetArt } from "./petArt";
 import { PET_NAMES, PET_PLACES } from "./pets";
 import { SEEK_SCENES, SeekArt, SIMPLE_SEEKS } from "./seek";
+import { HEIGHTS, pickFolder, restoreSheet, SOUNDS, useFolder } from "./sheets";
 import { toast } from "./toast";
 
 type Choice<K extends keyof Values> = readonly (readonly [Values[K], string])[];
 export const COVERS: Choice<"coverShape"> = [["cover", "Plain"], ["framed", "Framed"], ["record", "Spinning record"]];
+export const LAYOUTS: Choice<"playerLayout"> = [["stage", "Stage"], ["cover", "Big cover"], ["centre", "Centre"]];
 export const BEATS: Choice<"beat"> = [["off", "Off"], ["gentle", "Gentle"], ["normal", "Normal"], ["strong", "Strong"]];
 export const VISUALS: Choice<"visual"> = [["off", "No visualiser"], ["bars", "Bars"], ["wave", "Wave"], ["dots", "Dots"]];
 
@@ -46,15 +48,15 @@ export type Section = keyof typeof SECTIONS;
 /** What sits together in the menu: online, how it looks, how it plays, your music. */
 const MENU_GROUPS: Section[][] = [["online"], ["templates", "look", "player", "lyrics", "effects"], ["playback", "sound", "general"], ["library", "about"]];
 const TABS: Partial<Record<Section, readonly string[]>> = {
-  online: ["Streaming", "Storage", "Filters"],
+  online: ["Streaming", "Downloads", "Filters"],
   player: ["Seek bar", "Cover and video"],
   lyrics: ["Style", "Words and sources", "Translation"],
 };
 
 const useSection = create<{ at: Section; tab: number; find: string | null }>(() => ({ at: "online", tab: 0, find: null }));
 
-export function openSettings(at: Section) {
-  useSection.setState({ at, tab: 0, find: null });
+export function openSettings(at: Section, tab = 0) {
+  useSection.setState({ at, tab, find: null });
   usePlayer.getState().patch({ nowOpen: false }); // also when Settings is already the page behind
   useNav.getState().go({ name: "settings" });
 }
@@ -65,12 +67,16 @@ const INDEX: [string, Section, number, string][] = [
   ["Audio quality", "online", 0, "kbps bitrate streaming data saver"],
   ["Video quality", "online", 0, "720p 1080p 1440p 4k resolution hd"],
   ["Keep songs you play", "online", 1, "cache space storage offline"],
-  ["Downloads", "online", 1, "offline saved space"],
+  ["Downloads", "online", 1, "offline saved space folder location"],
+  ["Ask me each time", "online", 1, "download sheet audio video choices"],
+  ["Downloads at a time", "online", 1, "concurrent parallel simultaneous"],
+  ["Put in the file", "online", 1, "embed cover lyrics tags metadata"],
+  ["Download folder", "online", 1, "location save path"],
   ["Hide explicit songs", "online", 2, "filter clean swear"],
   ["Hide video songs", "online", 2, "filter youtube videos"],
   ["Country", "online", 2, "region charts trends location"],
   ["Layout", "templates", 0, "sleeve studio gallery look whole app"],
-  ["Theme", "look", 0, "dark light black night day amoled"],
+  ["Theme", "look", 0, "dark light black night day amoled system windows auto"],
   ["Accent colour", "look", 0, "color swatch album cover custom"],
   ["Blurred cover", "look", 0, "background blur wallpaper"],
   ["Font", "look", 0, "typeface text urbanist serif mono"],
@@ -80,6 +86,7 @@ const INDEX: [string, Section, number, string][] = [
   ["Picture seek bars", "player", 0, "progress scene starry waves sunset"],
   ["Movement", "player", 0, "animation motion speed still"],
   ["Show the time left", "player", 0, "remaining length duration"],
+  ["Player layout", "player", 1, "stage big cover centre now playing design style"],
   ["Cover", "player", 1, "artwork record framed vinyl"],
   ["Picture", "player", 1, "video fit fill crop"],
   ["Lyrics as subtitles", "player", 1, "video captions"],
@@ -99,21 +106,24 @@ const INDEX: [string, Section, number, string][] = [
   ["Translate into", "lyrics", 2, "language translation"],
   ["Beat effects", "effects", 0, "bass pulse reactive glow"],
   ["Visualiser", "effects", 0, "visualizer bars wave spectrum"],
-  ["Pet", "effects", 0, "kai record cat dog bunny fox panda penguin ghost robot sings along treat"],
+  ["Pet", "effects", 0, "nova ren lumi nemu kage anime character dj guitar idol lofi ninja cat ghost friend duet sings along treat throw"],
   ["Autoplay", "playback", 0, "radio similar keep playing end of queue"],
   ["Smart shuffle", "playback", 0, "random spread"],
   ["Carry on where you left off", "playback", 0, "resume queue start"],
+  ["Load the next song early", "playback", 0, "prefetch preload buffer data"],
   ["Gapless", "playback", 0, "gap pause between songs"],
   ["Fade between songs", "playback", 0, "crossfade transition"],
   ["Pause when muted", "playback", 0, "mute volume"],
   ["Equaliser", "sound", 0, "equalizer eq bands bass boost presets"],
   ["Even out loud and quiet songs", "sound", 0, "normalise volume replaygain loudness"],
+  ["Desktop widget", "general", 0, "mini player small window floating always on top"],
   ["Start page", "general", 0, "open home library startup"],
   ["Menu items", "general", 0, "sidebar hide show navigation tabs"],
   ["Keep the screen on", "general", 0, "sleep display awake"],
-  ["Reset settings", "general", 0, "default start over"],
+  ["Reset settings", "general", 0, "default start over factory restore defaults"],
   ["Your music", "library", 0, "folders local files songs playlists import spotify"],
   ["Backup", "library", 0, "restore export file move"],
+  ["Back up by itself", "library", 0, "automatic auto backup daily weekly"],
   ["Listening history", "library", 0, "clear stats plays privacy"],
   ["Updates", "about", 0, "version new release"],
   ["Keyboard shortcuts", "about", 0, "keys hotkeys"],
@@ -186,20 +196,39 @@ const countryName = new Intl.DisplayNames(["en"], { type: "region" });
 function OnlineSettings({ tab }: { tab: number }) {
   const s = useSettings();
   const saved = useOffline((x) => x.saved);
+  const videos = useOffline((x) => x.videos);
+  const folder = useFolder();
   const size = (kind: "cache" | "download") => Object.values(saved).filter((v) => (v.kind === "cache") === (kind === "cache")).reduce((n, v) => n + v.size, 0);
   if (tab === 1)
     return (
-      <Card title="Downloads and storage">
-        <Item title="Downloads" note={`${sizeText(size("download"))} on this PC`}>
-          <button className="btn sm" onClick={() => useNav.getState().go({ name: "downloads" })}>Manage downloads</button>
-        </Item>
-        <Item title="Keep songs you play" note="Saved on this PC up to this size, so they start at once and play offline.">
-          <Pick of="cacheMb" label="Space to use" list={[[0, "Off"], [512, "512 MB"], [1024, "1 GB"], [2048, "2 GB"], [5120, "5 GB"]]} />
-        </Item>
-        <Item title="Clear those songs" note={`Now using ${sizeText(size("cache"))}. Downloads stay.`}>
-          <button className="btn sm" onClick={() => void clearCache().then(() => toast("Cache cleared"))}>Clear</button>
-        </Item>
-      </Card>
+      <>
+        <Card title="Downloads" note="Normal music and video files, with the title, artist and album inside, so they play in any app.">
+          <Switch of="dlAsk" title="Ask me each time" note={s.dlAsk ? "Download opens a sheet to pick audio or video" : "Download starts at once with the choices below"} />
+          <Item title="Download"><Pick of="dlVideo" label="Download" list={[[false, "Audio"], [true, "Video"]]} /></Item>
+          <Item title="Sound" note={SOUNDS.find(([v]) => v === s.dlSound)![2]}><Pick of="dlSound" label="Sound" list={SOUNDS.map(([v, l]) => [v, l] as const)} /></Item>
+          <Item title="Picture, up to" note="For videos"><Pick of="dlHeight" label="Picture" list={HEIGHTS} /></Item>
+          <Switch of="dlCover" title="Put the cover in the file" />
+          <Switch of="dlLyrics" title="Put the lyrics in the file" note="With their times, when there are some" />
+          <Item title="Downloads at a time" note={s.dlAtOnce > 3 ? "Many at once can make YouTube turn this connection away for a while" : "How many run side by side"}><Pick of="dlAtOnce" label="Downloads at a time" list={[[1, "1"], [2, "2"], [3, "3"], [4, "4"], [5, "5"]]} /></Item>
+          <Item title="Download folder" note={folder}>
+            <div className="s-btns">
+              {s.dlFolder && <button className="btn sm" onClick={() => s.set({ dlFolder: "" })}>Use Music</button>}
+              <button className="btn sm" onClick={() => void pickFolder()}>Change…</button>
+            </div>
+          </Item>
+        </Card>
+        <Card title="Space">
+          <Item title="Downloads" note={`${sizeText(size("download") + Object.values(videos).reduce((n, v) => n + v.size, 0))} on this PC`}>
+            <button className="btn sm" onClick={() => useNav.getState().go({ name: "downloads" })}>Manage downloads</button>
+          </Item>
+          <Item title="Keep songs you play" note="Saved on this PC up to this size, so they start at once and play offline.">
+            <Pick of="cacheMb" label="Space to use" list={[[0, "Off"], [512, "512 MB"], [1024, "1 GB"], [2048, "2 GB"], [5120, "5 GB"]]} />
+          </Item>
+          <Item title="Clear those songs" note={`Now using ${sizeText(size("cache"))}. Downloads stay.`}>
+            <button className="btn sm" onClick={() => void clearCache().then(() => toast("Cache cleared"))}>Clear</button>
+          </Item>
+        </Card>
+      </>
     );
   if (tab === 2)
     return (
@@ -224,8 +253,8 @@ function OnlineSettings({ tab }: { tab: number }) {
         <Switch of="offline" title="Offline mode" note={s.offline ? "On: only downloads, songs you played before and files on this PC." : "Stops all streaming, searching and lyrics lookups. Your downloads still play."} />
       </Card>
       <Card title="Streaming">
-        <Item title="Audio quality" note="From the next song. Downloads use it too.">
-          <Pick of="quality" label="Audio quality" list={[["high", "High (160 kbps)"], ["normal", "Normal (128 kbps)"], ["low", "Data saver (~50 kbps)"]]} />
+        <Item title="Audio quality" note="160, 128 or about 50 kbps. Counts from the next song.">
+          <Pick of="quality" label="Audio quality" list={[["high", "High"], ["normal", "Normal"], ["low", "Data saver"]]} />
         </Item>
         <Item title="Video quality" note="The best up to this, when the video has it"><Pick of="videoHeight" label="Video quality" list={[[480, "480p"], [720, "720p"], [1080, "1080p"], [1440, "1440p"], [2160, "4K"]]} /></Item>
       </Card>
@@ -248,7 +277,7 @@ function TemplateSettings() {
     <Card title="Layout" note="The whole look in one tap: where things sit, corners, type and theme.">
       <div className="looks">
         {LOOKS.map((id) => (
-          <button key={id} className={`look ${s.template === id ? "on" : ""}`} aria-pressed={s.template === id} onClick={() => s.set({ template: id, theme: LOOK_INFO[id].theme ?? s.theme })}>
+          <button key={id} className={`look ${s.template === id ? "on" : ""}`} aria-pressed={s.template === id} onClick={() => s.set({ template: id, theme: s.theme === "system" ? "system" : LOOK_INFO[id].theme ?? s.theme })}>
             <span className={`sw sw-${id}`} aria-hidden="true"><i /><i /><i /></span>
             <b>{LOOK_INFO[id].label}</b>
             <span className="fine">{LOOK_INFO[id].about}</span>
@@ -264,7 +293,7 @@ function LookSettings() {
   return (
     <>
       <Card title="Colours">
-        <Item title="Theme"><Pick of="theme" label="Theme" list={[["light", "Light"], ["dark", "Dark"], ["black", "Pure black"]]} /></Item>
+        <Item title="Theme" note="System follows the light or dark setting in Windows"><Pick of="theme" label="Theme" list={[["system", "System"], ["light", "Light"], ["dark", "Dark"], ["black", "Pure black"]]} /></Item>
         <Switch of="followArt" title="Accent colour" note="Take it from the cover of the song that's playing" />
         {!s.followArt && (
           <div className="swatches" role="group" aria-label="Accent colour">
@@ -314,22 +343,15 @@ function GeneralSettings() {
           </div>
         </Item>
       </Card>
+      <Card title="Desktop widget" note="A small player that stays on your desktop while you use other apps. Drag it anywhere. Your pet comes along. It closes together with Kairos.">
+        <Switch of="widget" title="Show the widget" />
+        {s.widget && <Switch of="widgetTop" title="Keep it above other windows" />}
+      </Card>
       <Card title="Behaviour">
         <Item title="Keep the screen on" note="While music plays. Windows won't dim or lock the screen by itself.">
           <Pick of="awake" label="Keep the screen on" list={[["off", "Never"], ["lyrics", "With lyrics open"], ["playing", "Always"]]} />
         </Item>
-        <Item title="Reset settings" note="Your music, playlists and downloads stay.">
-          <button
-            className="btn sm"
-            onClick={() => {
-              const old = values();
-              useSettings.getState().set(DEFAULTS);
-              toast("Settings are back to how they came", { label: "Undo", run: () => useSettings.getState().set(old) });
-            }}
-          >
-            Reset
-          </button>
-        </Item>
+        <Item title="Reset settings" note="Every page goes back to how it came. Your music, playlists and downloads stay."><button className="btn sm" onClick={resetAll}>Reset all…</button></Item>
       </Card>
     </>
   );
@@ -344,6 +366,7 @@ function PlaybackSettings() {
         <Switch of="resume" title="Carry on where you left off" note="Kairos opens with your last queue, song and position" />
       </Card>
       <Card title="Between songs">
+        <Switch of="prefetch" title="Load the next song early" note="It starts loading once this one is ready, with its lyrics, cover and video, so Next is instant. Uses a little more data when you skip." />
         <Switch of="gapless" title="Gapless" note="The next song is ready before this one ends, so it starts at once" />
         <Item title="Fade between songs" note="One song fades out, then the next fades in. Songs of the same album are left alone.">
           <Pick of="fade" label="Fade between songs" list={[[0, "Off"], [2, "2 s"], [4, "4 s"], [6, "6 s"], [8, "8 s"]]} />
@@ -374,6 +397,7 @@ function PlayerSettings({ tab }: { tab: number }) {
     return (
       <>
         <Card title="Player">
+          <Item title="Player layout" note="Stage: cover and lyrics side by side. Big cover: the artwork fills the left. Centre: the covers of your queue. For the Studio and Gallery looks."><Pick of="playerLayout" label="Player layout" list={LAYOUTS} /></Item>
           <Item title="Cover"><Pick of="coverShape" label="Cover" list={COVERS} /></Item>
         </Card>
         <Card title="Video">
@@ -431,9 +455,9 @@ function LyricsSettings({ tab }: { tab: number }) {
           {ly.words && <Item title="Word animation" note="For the Scroll style"><Pick of="lyricsWord" label="Word animation" list={named(WORD_MOTIONS)} /></Item>}
         </Card>
         <Card title="Lyrics sources" note="Kairos asks these for you. You can still pick any of them for one song, in the player.">
-          <Switch of="fromLrclib" title="LRCLIB" note="Timed lines for most songs" />
-          <Switch of="fromNetease" title="NetEase" note="Has the timing of each word for many songs" />
-          <Switch of="fromYoutube" title="YouTube Music" note="Plain text, when the others have nothing" />
+          <Switch of="fromYoutube" title="YouTube Music" note="Timed to the exact recording that plays, for most songs" />
+          <Switch of="fromLrclib" title="LRCLIB" note="Timed lines, also for files on this PC" />
+          <Switch of="fromNetease" title="NetEase" note="Has the timing of each word for many songs. Some networks can't reach it; Kairos then skips it." />
         </Card>
       </>
     );
@@ -477,7 +501,7 @@ function EffectSettings() {
         )}
         <Item title="Visualiser" note="Drawn behind the full player"><Pick of="visual" label="Visualiser" list={VISUALS} /></Item>
       </Card>
-      <Card title="Pet" note="Click it, stroke it, or pick it up and drop it. It acts out words like love, jump and dance. Right-click it for a treat and its menu.">
+      <Card title="Pet" note="Click it, stroke it, or pick it up and throw it. It acts out words like love, jump and dance. Right-click it for a treat and its menu.">
         <div className="pet-pick">
           {(Object.keys(PET_NAMES) as (keyof typeof PET_NAMES)[]).map((p) => (
             <button key={p} className={s.pet === p ? "on" : ""} aria-pressed={s.pet === p} onClick={() => s.set({ pet: p })}>
@@ -488,6 +512,7 @@ function EffectSettings() {
         </div>
         {s.pet !== "off" && (
           <>
+            <Item title="A friend" note="Moves in too. They take turns singing the lines."><Pick of="pet2" label="A friend" list={(Object.keys(PET_NAMES) as (keyof typeof PET_NAMES)[]).map((p) => [p, PET_NAMES[p]] as const)} /></Item>
             <Item title="Where it lives"><Pick of="petPlace" label="Where it lives" list={PET_PLACES} /></Item>
             <Item title="Sings along" note="Looks up the words of each song, also while the lyrics are closed"><Pick of="petSing" label="Sings along" list={[["words", "With the words"], ["mouth", "Just its mouth"], ["off", "Off"]]} /></Item>
             <Item title="Pet size"><Pick of="petSize" label="Pet size" list={[["s", "Small"], ["m", "Medium"], ["l", "Large"]]} /></Item>
@@ -555,6 +580,7 @@ function SoundSettings() {
 function LibrarySettings() {
   const { liked, playlists, plays, forgetPlays } = useLibrary();
   const files = useLocalFiles((x) => x.songs.length);
+  const last = lastAuto();
   const go = useNav((n) => n.go);
   return (
     <>
@@ -564,21 +590,15 @@ function LibrarySettings() {
           <button className="btn" onClick={() => go({ name: "import" })}>Import a playlist</button>
         </div>
       </Card>
-      <Card title="Backup" note="One file with your liked songs, playlists, saved albums and artists, listening history, lyrics you edited and settings. Restoring only adds; it never removes anything.">
+      <Card title="Backup" note="One file with your liked songs, playlists, saved albums and artists, listening history, lyrics you edited, picked videos and settings. Restoring only adds; it never removes anything.">
+        <Item title="Back up by itself" note={`${last ? `Last one ${new Date(last).toLocaleDateString(undefined, { day: "numeric", month: "long" })}. ` : ""}Kept in Documents, Kairos backups: the newest 10.`}>
+          <Pick of="autoBackup" label="Back up by itself" list={[["off", "Off"], ["daily", "Every day"], ["weekly", "Every week"]]} />
+        </Item>
         <div className="tabs">
           <button className="btn" onClick={() => backUp().then((p) => p && toast("Backup saved")).catch((e) => toast(`Couldn't save the backup: ${e}`))}>
             Back up to a file
           </button>
-          <button
-            className="btn"
-            onClick={() =>
-              restore(() => confirmed("Restore the settings too?", "The backup also holds how the app looked and behaved. Your library is restored either way.", "Restore settings", "Only my library"))
-                .then((r) => r && toast(`Restored ${r.liked} liked songs, ${r.playlists} playlists, ${r.saved} saved items and ${r.plays} plays`))
-                .catch((e) => toast(e instanceof Error ? e.message : `Couldn't restore: ${e}`))
-            }
-          >
-            Restore from a file
-          </button>
+          <button className="btn" onClick={restoreSheet}>Restore…</button>
         </div>
       </Card>
       <Card title="Listening history" note={`${plays.length} plays. Clearing them empties Stats, Recently played and what Home learned from you. Liked songs and playlists stay.`}>
@@ -606,7 +626,9 @@ const KEYS = [
   ["M", "Mute"],
   ["L", "Lyrics"],
   ["Q", "Up next"],
+  ["F11", "Full screen"],
   ["F", "Full screen, in the player"],
+  ["Alt + ←", "Back a page"],
   ["Ctrl + K", "Search"],
   ["Esc", "Close Now Playing"],
 ];
@@ -691,33 +713,45 @@ const PAGES: Record<Section, [typeof ISettings, (p: { tab: number }) => ReactNod
   general: [ISettings, GeneralSettings], library: [IMusic, LibrarySettings], about: [IInfo, AboutSettings],
 };
 
-const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
-/** The current choices, in a few words, under each page's name. */
-function useSummaries(): Record<Section, string> {
-  const s = useSettings();
-  const style = useLyricsPrefs((l) => l.style);
-  const eq = useSound((x) => (x.on ? x.preset : "Off"));
-  const lists = useLibrary((l) => l.playlists.length);
-  const update = useUpdate((u) => u.update);
-  return {
-    online: s.offline ? "Offline mode is on" : `${cap(s.quality)} quality, storage, filters`,
-    templates: LOOK_INFO[s.template].label,
-    look: `${s.theme === "black" ? "Pure black" : cap(s.theme)}, ${s.followArt ? "album colours" : "your colour"}`,
-    player: `${cap(s.seekScene)} seek bar, video`,
-    lyrics: `${MODES.find(([id]) => id === style)?.[1]}, sources, translation`,
-    effects: s.pet === "off" ? "Beat effects, visualiser, pet" : `${s.petName || PET_NAMES[s.pet]} is here`,
-    playback: `${s.fade ? `${s.fade} s fade` : "Autoplay, fades"}, shuffle`,
-    sound: eq,
-    general: "Start page, menu, screen",
-    library: `${lists} playlist${lists === 1 ? "" : "s"}, backup, history`,
-    about: update ? `Kairos ${update.version} is out` : "Updates, shortcuts, credit",
-  };
+// Which settings each page holds, for resetting one page.
+const PAGE_KEYS: Partial<Record<Section, (keyof Values)[]>> = {
+  online: ["offline", "quality", "videoHeight", "cacheMb", "hideExplicit", "hideVideos", "country", "dlAsk", "dlVideo", "dlSound", "dlHeight", "dlCover", "dlLyrics", "dlAtOnce", "dlFolder"],
+  templates: ["template"],
+  look: ["theme", "followArt", "accent", "blur", "blurDepth", "uiSize", "font", "corners"],
+  player: ["seekScene", "motion", "timeLeft", "playerLayout", "coverShape", "videoFit", "videoSubs", "subSize", "subPlace", "subBox", "videoMini"],
+  lyrics: ["lyricsSize", "lyricsAlign", "lyricsMotion", "lyricsSpacing", "lyricsNow", "lyricsWord", "lyricsDim", "lyricsFollow", "fromLrclib", "fromNetease", "fromYoutube"],
+  effects: ["beat", "beatCover", "beatBack", "beatLyrics", "visual", "pet", "pet2", "petName", "petPlace", "petSize", "petSing", "petX", "petY", "pet2X", "pet2Y"],
+  playback: ["autoplay", "smartShuffle", "resume", "gapless", "prefetch", "fade", "pauseMuted"],
+  general: ["startPage", "hidden", "widget", "widgetTop", "awake"],
+  library: ["autoBackup"],
+};
+const SOUND0 = { on: false, preset: "Flat", gains: PRESETS.Flat, bass: 0, level: false };
+const LYRICS0 = { extra: "off", to: "en", words: true, style: "list" } as const;
+
+/** Puts one page's settings back to how they came, or all of them, and offers to undo it. */
+function reset(page?: Section) {
+  const old = values();
+  const { on, preset, gains, bass, level } = useSound.getState();
+  const { extra, to, words, style } = useLyricsPrefs.getState();
+  const keys = page ? PAGE_KEYS[page] ?? [] : (Object.keys(DEFAULTS) as (keyof Values)[]);
+  useSettings.getState().set(Object.fromEntries(keys.map((k) => [k, DEFAULTS[k]])));
+  if (!page || page === "sound") useSound.getState().set(SOUND0);
+  if (!page || page === "lyrics") useLyricsPrefs.getState().set(LYRICS0);
+  toast(page ? `${SECTIONS[page]}: back to how it came` : "All settings are back to how they came", {
+    label: "Undo",
+    run: () => {
+      useSettings.getState().set(old);
+      useSound.getState().set({ on, preset, gains, bass, level });
+      useLyricsPrefs.getState().set({ extra, to, words, style });
+    },
+  });
 }
+const resetAll = () => void confirmed("Reset all settings?", "The look, player, lyrics, downloads and equaliser go back to how they came. Your music, playlists, history and downloaded files stay.", "Reset all").then((yes) => yes && reset());
 
 export function Settings() {
   const { at, tab, find } = useSection();
   const [q, setQ] = useState("");
-  const summary = useSummaries();
+  const update = useUpdate((u) => u.update);
   const [, Body] = PAGES[at];
   const top = useRef<HTMLDivElement>(null);
   const found = q.trim() ? findSettings(q) : null;
@@ -742,32 +776,32 @@ export function Settings() {
   const tabs = TABS[at];
   return (
     <div className="page settings" ref={top}>
-      <div className="set-head">
-        <h1 className="greeting">Make it <b>yours</b></h1>
-        <label className="search">
-          <ISearch size={16} />
-          <input value={q} placeholder="Search settings" aria-label="Search settings" onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => {
-            if (e.key === "Enter" && found?.length) open(found[0][1], found[0][2], found[0][0]);
-            if (e.key === "Escape") setQ("");
-          }} />
-          {q && <button className="icon-btn" aria-label="Clear the search" onClick={() => setQ("")}><IClose size={14} /></button>}
-        </label>
-      </div>
       <div className="set-cols">
         <nav className="set-nav" aria-label="Settings sections">
+          <h1>Settings</h1>
+          <label className="search">
+            <ISearch size={16} />
+            <input value={q} placeholder="Search settings" aria-label="Search settings" onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => {
+              if (e.key === "Enter" && found?.length) open(found[0][1], found[0][2], found[0][0]);
+              if (e.key === "Escape") setQ("");
+            }} />
+            {q && <button className="icon-btn" aria-label="Clear the search" onClick={() => setQ("")}><IClose size={14} /></button>}
+          </label>
           {MENU_GROUPS.map((group) => (
             <div key={group[0]} className="set-group">
               {group.map((id) => {
                 const Icon = PAGES[id][0];
                 return (
                   <button key={id} className={at === id && !found ? "on" : ""} aria-current={at === id && !found ? "page" : undefined} onClick={() => open(id)}>
-                    <span className="set-icon"><Icon size={18} /></span>
-                    <span><b>{SECTIONS[id]}</b><small>{summary[id]}</small></span>
+                    <Icon size={18} />
+                    {SECTIONS[id]}
+                    {id === "about" && update && <i className="set-dot" title={`Kairos ${update.version} is out`} />}
                   </button>
                 );
               })}
             </div>
           ))}
+          <button className="set-reset-all" onClick={resetAll}>Reset all settings</button>
         </nav>
         {found ? (
           <div className="set-body">
@@ -784,12 +818,16 @@ export function Settings() {
           </div>
         ) : (
           <div className="set-body" key={`${at}${tab}`}>
-            {tabs && (
-              <div className="seg set-tabs" role="group" aria-label={`${SECTIONS[at]} pages`}>
-                {tabs.map((label, i) => <button key={label} className={tab === i ? "on" : ""} aria-pressed={tab === i} onClick={() => open(at, i)}>{label}</button>)}
-              </div>
-            )}
+            <div className="set-title">
+              <h2>{SECTIONS[at]}</h2>
+              {tabs && (
+                <div className="seg set-tabs" role="group" aria-label={`${SECTIONS[at]} pages`}>
+                  {tabs.map((label, i) => <button key={label} className={tab === i ? "on" : ""} aria-pressed={tab === i} onClick={() => open(at, i)}>{label}</button>)}
+                </div>
+              )}
+            </div>
             <Body tab={tab} />
+            {at !== "about" && at !== "templates" && <button className="btn sm set-reset" onClick={() => reset(at)}>Reset this page</button>}
           </div>
         )}
       </div>

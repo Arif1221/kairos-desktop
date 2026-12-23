@@ -37,7 +37,7 @@ export const IHeart = make("M19.5 12.6 12 20l-7.5-7.4A5 5 0 1 1 12 6a5 5 0 1 1 7
 export const IHeartFill = make("M19.5 12.6 12 20l-7.5-7.4A5 5 0 1 1 12 6a5 5 0 1 1 7.5 6.6z");
 export const IVolume = make(["M11 5 6 9H2v6h4l5 4z", "M15.5 8.5a5 5 0 0 1 0 7", "M19 5a10 10 0 0 1 0 14"], false);
 export const IMute = make(["M11 5 6 9H2v6h4l5 4z", "M22 9l-6 6", "M16 9l6 6"], false);
-export const ILyrics = make(["M4 6h16", "M4 12h10", "M4 18h7", "M17 14v6", "M17 14a2 2 0 1 0 4 0"], false);
+export const ILyrics = make(["M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3z", "M5.5 11a6.5 6.5 0 0 0 13 0", "M12 17.5V21"], false);
 export const IQueue = make(["M3 6h13", "M3 12h13", "M3 18h9", "M17 15l4 3-4 3z"], false);
 export const IExpand = make(["M15 3h6v6", "M9 21H3v-6", "M21 3l-7 7", "M3 21l7-7"], false);
 export const IDown = make("M6 9l6 6 6-6", false);
@@ -63,6 +63,8 @@ export const ISettings = make([
 ], false);
 export const IClose = make(["M18 6 6 18", "M6 6l12 12"], false);
 export const IRadio = make(["M4.9 19.1a10 10 0 0 1 0-14.2", "M7.8 16.2a6 6 0 0 1 0-8.4", "M16.2 7.8a6 6 0 0 1 0 8.4", "M19.1 4.9a10 10 0 0 1 0 14.2", "M12 13a1 1 0 1 0 0-2 1 1 0 0 0 0 2z"], false);
+export const IVideo = make(["M4 6h10a1.5 1.5 0 0 1 1.5 1.5v9A1.5 1.5 0 0 1 14 18H4a1.5 1.5 0 0 1-1.5-1.5v-9A1.5 1.5 0 0 1 4 6z", "M15.5 10.5l6-3.5v10l-6-3.5"], false);
+export const IVideoOff = make(["M7 6h7a1.5 1.5 0 0 1 1.5 1.5V12", "M15.5 16.5A1.5 1.5 0 0 1 14 18H4a1.5 1.5 0 0 1-1.5-1.5v-9A1.5 1.5 0 0 1 3.5 6.1", "M15.5 10.5l6-3.5v10l-3-1.7", "M2.5 3l18 18"], false);
 export const IMusic = make(["M9 18V5l12-2v13", "M6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6z", "M18 19a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"], false);
 export const ITrash = make(["M3 6h18", "M8 6V4h8v2", "M6 6l1 14h10l1-14"], false);
 export const IEdit = make(["M12 20h9", "M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"], false);

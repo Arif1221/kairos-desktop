@@ -1,15 +1,17 @@
 // The music video: a muted picture that follows the audio element, with its own controls.
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { isLocalId } from "../library/localFiles";
 import { usePlayer } from "../player/store";
-import { audioElement, BLOCKED, next, prev, seekBy, setVideoMode, toggle, useVideo, videoUrlFor } from "../player/engine";
+import { audioElement, BLOCKED, isSounding, next, prev, seekBy, setVideoMode, shownVideo, toggle, useVideo, videoFailed, videoUrlFor } from "../player/engine";
+import { toast } from "./toast";
 import { useSettings, type Values } from "../theme/settings";
 import type { Track } from "../yt/types";
 import { useSungLine } from "./lyrics";
 import { useMenu, type MenuItem } from "./common";
 import { Seek } from "./seek";
+import { downloadSheet, pickVideo } from "./sheets";
 import { IClose, IExpand, INext, IPause, IPlay, IPrev, ISettings } from "./icons";
 
 /** The current line of the song's lyrics, as a subtitle over the video. */
@@ -20,42 +22,51 @@ function VideoSubtitle({ track }: { track: Track }) {
   return text ? <div className={`video-sub sub-${subSize} sub-${subPlace} ${subBox ? "boxed" : ""}`}><span key={i}>{text}</span></div> : null;
 }
 
-/** Fills the whole screen. The window itself goes full screen too, which a plain browser can't do. */
-export async function wholeScreen(on: boolean) {
+const holding = new Set<string>();
+/** Takes the window full screen while anything wants it: the app (F11) or a video. */
+export async function wholeScreen(who: "app" | "video", on: boolean) {
+  if (on) holding.add(who);
+  else holding.delete(who);
   try {
-    await getCurrentWindow().setFullscreen(on);
+    await getCurrentWindow().setFullscreen(holding.size > 0);
   } catch {
     /* in a browser the video just fills the page */
   }
 }
 
-type Props = { track: Track; mini?: boolean; theater?: boolean; setTheater?: (b: boolean) => void };
+const HEIGHTS = [480, 720, 1080, 1440, 2160];
 
-export function VideoView({ track, mini = false, theater = false, setTheater }: Props) {
-  const vid = useVideo((s) => s.map[track.id]);
-  const problem = useVideo((s) => s.error);
+/** `bare` leaves out the play buttons, as the player around it has them. `chip` goes in the top corner. `subs` is off where the
+ * lyrics are already beside it. */
+type Props = { track: Track; mini?: boolean; bare?: boolean; subs?: boolean; chip?: ReactNode };
+
+export function VideoView({ track, mini = false, bare = false, subs = true, chip }: Props) {
+  const theater = useVideo((s) => s.theater);
+  const setTheater = (on: boolean) => useVideo.setState({ theater: on });
+  const vid = useVideo(shownVideo(track.id));
+  const cap = useVideo((s) => s.cap);
   const { videoSubs, videoFit, videoHeight, set } = useSettings();
   const playing = usePlayer((s) => s.playing);
   const el = useRef<HTMLVideoElement>(null);
-  const [state, setState] = useState<"wait" | "ready" | "error">("wait");
-  const [msg, setMsg] = useState("");
+  const [state, setState] = useState<"wait" | "ready">("wait");
+  const [tries, setTries] = useState(0); // links that stopped working; each try starts at the next app client
   const [full, setFull] = useState(false);
   const [awake, setAwake] = useState(true); // controls showing
   const idle = useRef(0);
 
+  useEffect(() => setTries(0), [vid]);
   useEffect(() => {
     if (!vid) return;
     let live = true;
     setState("wait");
-    videoUrlFor(vid)
+    videoUrlFor(vid, tries, track.id)
       .then((url) => {
         if (live && el.current) el.current.src = url;
       })
       .catch((e: unknown) => {
         if (!live) return;
         console.warn("[kairos] video failed", e);
-        setState("error");
-        setMsg(BLOCKED.test(String(e)) ? "YouTube is turning this internet connection away for now. Try again in an hour or so." : "This video couldn't load.");
+        videoFailed(track, BLOCKED.test(String(e)) ? "YouTube is turning this connection away for now, so just the sound plays." : undefined);
       });
     const v = el.current;
     return () => {
@@ -65,21 +76,45 @@ export function VideoView({ track, mini = false, theater = false, setTheater }: 
         v.load();
       }
     };
-  }, [vid, videoHeight]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [vid, videoHeight, cap, tries]);
 
+  const jumped = useRef(0); // when the picture last jumped, as a jump also stalls for a moment
   useEffect(() => {
-    // Keep the picture on the sound: same play state, speed and time (within 0.35 s).
+    // Keep the picture on the sound: same play state and time. A small gap is closed by running a
+    // little faster or slower, which you don't see; only a big one needs a jump.
     const t = setInterval(() => {
       const v = el.current;
       const a = audioElement();
       if (!v || !v.currentSrc || v.readyState < 1) return;
-      if (Math.abs(v.playbackRate - a.playbackRate) > 0.01) v.playbackRate = a.playbackRate;
-      if (Math.abs(v.currentTime - a.currentTime) > 0.35) v.currentTime = a.currentTime;
+      if (!isSounding(track.id)) return v.pause(); // the sound of this song isn't here yet, only the last one's
+      const gap = a.currentTime - v.currentTime;
+      const far = Math.abs(gap) > 0.5 || (a.paused && Math.abs(gap) > 0.05);
+      if (far && !v.seeking) {
+        jumped.current = Date.now();
+        v.currentTime = a.currentTime;
+      }
+      const rate = a.playbackRate * (far || Math.abs(gap) < 0.05 ? 1 : gap > 0 ? 1.06 : 0.94);
+      if (Math.abs(v.playbackRate - rate) > 0.005) v.playbackRate = rate;
       if (a.paused && !v.paused) v.pause();
       else if (!a.paused && v.paused && !v.ended) void v.play().catch(() => undefined);
     }, 200);
     return () => clearInterval(t);
-  }, []);
+  }, [track.id]);
+
+  // A picture that keeps stopping to load is too heavy for this connection: go one quality down for now.
+  const stalls = useRef<number[]>([]);
+  const stalled = () => {
+    const now = Date.now();
+    if (state !== "ready" || audioElement().paused || now - jumped.current < 3000) return;
+    stalls.current = [...stalls.current.filter((x) => now - x < 45_000), now];
+    if (stalls.current.length < 3) return;
+    stalls.current = [];
+    const lower = HEIGHTS.filter((h) => h < Math.min(videoHeight, cap ?? videoHeight, el.current?.videoHeight || Infinity)).pop();
+    if (!lower) return;
+    useVideo.setState({ cap: lower });
+    toast(`The connection is slow, so the video is ${lower}p for now.`);
+  };
 
   const wake = useCallback(() => {
     setAwake(true);
@@ -106,33 +141,65 @@ export function VideoView({ track, mini = false, theater = false, setTheater }: 
   }, [full, mini]);
   useEffect(() => {
     if (!full) return;
-    void wholeScreen(true);
-    return () => void wholeScreen(false);
+    void wholeScreen("video", true);
+    return () => void wholeScreen("video", false);
   }, [full]);
 
   const pick = <K extends keyof Values>(key: K, list: [Values[K], string][]): MenuItem[] =>
-    list.map(([v, label]) => ({ label: `${useSettings.getState()[key] === v ? "✓ " : ""}${label}`, onClick: () => set({ [key]: v } as Partial<Values>) }));
-  const bad = problem || state === "error";
+    list.map(([v, label]) => ({ label: `${useSettings.getState()[key] === v ? "✓ " : ""}${label}`, onClick: () => {
+      if (key === "videoHeight") useVideo.setState({ cap: null }); // a quality picked by hand wins
+      set({ [key]: v } as Partial<Values>);
+    } }));
+  const tools = (
+    <>
+      {(subs || full) && <button className={`tool ${videoSubs ? "on" : ""}`} aria-pressed={videoSubs} title="Lyrics as subtitles" onClick={() => set({ videoSubs: !videoSubs })}>CC</button>}
+      <button
+        className="tool"
+        title="Video settings"
+        onClick={(e) =>
+          useMenu.getState().show(e, [
+            { label: `Quality${el.current?.videoHeight ? ` (now ${el.current.videoWidth} × ${el.current.videoHeight})` : ""}`, sub: pick("videoHeight", [[480, "Up to 480p"], [720, "Up to 720p"], [1080, "Up to 1080p"], [1440, "Up to 1440p"], [2160, "Up to 4K"]]) },
+            { label: "Wrong video? Pick another", onClick: () => pickVideo(track) },
+            { label: "Download…", onClick: () => downloadSheet(track) },
+            "sep",
+            { label: "Picture", sub: pick("videoFit", [["contain", "Whole picture"], ["cover", "Fill the frame"]]) },
+            { label: "Subtitle size", sub: pick("subSize", [["s", "Small"], ["m", "Medium"], ["l", "Large"]]) },
+            { label: "Subtitle place", sub: pick("subPlace", [["bottom", "Bottom"], ["top", "Top"]]) },
+            { label: "Subtitle background", sub: pick("subBox", [[true, "Dark box"], [false, "None"]]) },
+          ])
+        }
+      >
+        <ISettings size={18} />
+      </button>
+      {!full && <button className="tool" onClick={() => setTheater(!theater)}>{theater ? "Smaller" : "Bigger"}</button>}
+      <button className="tool" title={full ? "Leave full screen (F)" : "Full screen (F)"} onClick={() => setFull(!full)}><IExpand size={18} /></button>
+    </>
+  );
   return (
-    <div className={`np-video ${full ? "full" : ""} ${mini ? "mini" : ""} ${awake || !playing ? "awake" : ""} fit-${videoFit}`} onPointerMove={wake} onPointerLeave={() => setAwake(false)} onFocus={wake}>
+    <div className={`np-video ${full ? "full" : ""} ${mini ? "mini" : ""} ${bare && !full ? "bare" : ""} ${awake || !playing ? "awake" : ""} fit-${videoFit}`} onPointerMove={wake} onPointerLeave={() => setAwake(false)} onFocus={wake}>
       <video
         ref={el}
         muted
         playsInline
         onLoadedData={() => setState("ready")}
-        onError={() => (setState("error"), setMsg("The video didn't load."))}
+        onWaiting={stalled}
+        onError={() => el.current?.currentSrc && (tries < 2 ? setTries(tries + 1) : videoFailed(track))}
         onClick={() => (mini ? usePlayer.getState().patch({ nowOpen: true }) : toggle())}
         onDoubleClick={() => !mini && setFull(!full)}
       />
-      {state === "wait" && !problem && <div className="video-msg"><span className="spinner" /><span>Loading the video…</span></div>}
-      {bad && <div className="video-msg">{problem ?? msg} The song keeps playing.</div>}
-      {videoSubs && !mini && state === "ready" && <VideoSubtitle track={track} />}
+      {/* The cover, blurred, until the first picture is there, so nothing flashes black. */}
+      <div className={`video-cover ${state === "ready" ? "gone" : ""}`} style={{ backgroundImage: track.thumb ? `url("${track.thumb}")` : undefined }} aria-hidden="true" />
+      {state === "wait" && <div className="video-msg"><span className="spinner" /></div>}
+      {videoSubs && (subs || full) && !mini && state === "ready" && <VideoSubtitle track={track} />}
+      {!full && chip}
       {mini ? (
         <div className="video-tools">
           <button className="icon-btn" title={playing ? "Pause" : "Play"} onClick={toggle}>{playing ? <IPause size={18} /> : <IPlay size={18} />}</button>
           <button className="icon-btn" title="Back to the player" onClick={() => usePlayer.getState().patch({ nowOpen: true })}><IExpand size={16} /></button>
           <button className="icon-btn" title="Close the video" onClick={() => void setVideoMode(false)}><IClose size={18} /></button>
         </div>
+      ) : bare && !full ? (
+        <div className="video-tools">{tools}</div>
       ) : (
         <div className="video-bar">
           <Seek />
@@ -144,24 +211,7 @@ export function VideoView({ track, mini = false, theater = false, setTheater }: 
             <button className="tool" title="Forward 10 seconds" onClick={() => seekBy(10)}>+10</button>
             {(full || theater) && <span className="video-title ellipsis">{track.title}</span>}
             <span className="grow" />
-            <button className={`tool ${videoSubs ? "on" : ""}`} aria-pressed={videoSubs} title="Lyrics as subtitles" onClick={() => set({ videoSubs: !videoSubs })}>CC</button>
-            <button
-              className="tool"
-              title="Video settings"
-              onClick={(e) =>
-                useMenu.getState().show(e, [
-                  { label: `Quality${el.current?.videoHeight ? ` (now ${el.current.videoWidth} × ${el.current.videoHeight})` : ""}`, sub: pick("videoHeight", [[480, "Up to 480p"], [720, "Up to 720p"], [1080, "Up to 1080p"], [1440, "Up to 1440p"], [2160, "Up to 4K"]]) },
-                  { label: "Picture", sub: pick("videoFit", [["contain", "Whole picture"], ["cover", "Fill the frame"]]) },
-                  { label: "Subtitle size", sub: pick("subSize", [["s", "Small"], ["m", "Medium"], ["l", "Large"]]) },
-                  { label: "Subtitle place", sub: pick("subPlace", [["bottom", "Bottom"], ["top", "Top"]]) },
-                  { label: "Subtitle background", sub: pick("subBox", [[true, "Dark box"], [false, "None"]]) },
-                ])
-              }
-            >
-              <ISettings size={18} />
-            </button>
-            {!full && setTheater && <button className="tool" onClick={() => setTheater(!theater)}>{theater ? "Smaller" : "Bigger"}</button>}
-            <button className="tool" title={full ? "Leave full screen (F)" : "Full screen (F)"} onClick={() => setFull(!full)}><IExpand size={18} /></button>
+            {tools}
           </div>
         </div>
       )}
@@ -172,7 +222,7 @@ export function VideoView({ track, mini = false, theater = false, setTheater }: 
 /** The video in a corner while you look at other pages. */
 export function MiniVideo() {
   const track = usePlayer((s) => s.queue[s.index]);
-  const on = useVideo((s) => s.on);
+  const on = useVideo((s) => !!shownVideo(track?.id)(s));
   const want = useSettings((s) => s.videoMini);
   const nowOpen = usePlayer((s) => s.nowOpen);
   if (!track || !on || !want || nowOpen || isLocalId(track.id)) return null;

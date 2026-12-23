@@ -9,6 +9,8 @@
     "core:window:allow-toggle-maximize",
     "core:window:allow-close",
     "core:window:allow-set-fullscreen",
+    "core:window:allow-unminimize",
+    "core:window:allow-set-focus",
     "core:window:allow-start-dragging",
     "core:webview:allow-set-webview-zoom",
     "dialog:allow-save",
@@ -35,6 +37,11 @@
         { "url": "https://open.spotify.com/embed/*" },
         { "url": "https://music.apple.com/*" },
         { "url": "https://api.deezer.com/*" },
+        { "url": "https://link.deezer.com/*" },
+        { "url": "https://deezer.page.link/*" },
+        { "url": "https://*.deezer.com/*" },
+        { "url": "https://spotify.link/*" },
+        { "url": "https://spotify.app.link/*" },
         { "url": "https://api.github.com/repos/Arif1221/kairos-desktop/*" }
       ]
     }

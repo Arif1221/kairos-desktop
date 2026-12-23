@@ -1,17 +1,19 @@
 // Downloads: what is downloading now, what failed, and the songs kept on this PC.
 
 import { useMemo, useState } from "react";
-import { cancelDownloads, clearCache, pauseDownloads, removeSaved, retryDownloads, sizeText, useOffline, type Saved } from "../library/offline";
+import { cancelDownloads, clearCache, download, pauseDownloads, removeSaved, removeVideos, retryDownloads, sizeText, useOffline, type Job, type Saved, type SavedVideo, wantNow } from "../library/offline";
 import { useSettings } from "../theme/settings";
 import { Art, confirmed } from "./common";
 import { ManagedList } from "./lists";
-import { useNav } from "./nav";
 import { Hero, PlayButtons } from "./pages";
+import { openSettings } from "./settings";
+import { setVideoMode } from "../player/engine";
 import { toast } from "./toast";
 import type { Track } from "../yt/types";
 
 type Sort = "new" | "old" | "name" | "artist" | "size";
-const ORDER: Record<Sort, (a: Saved, b: Saved) => number> = {
+type File = Saved | SavedVideo;
+const ORDER: Record<Sort, (a: File, b: File) => number> = {
   new: (a, b) => b.at - a.at,
   old: (a, b) => a.at - b.at,
   name: (a, b) => a.track.title.localeCompare(b.track.title),
@@ -19,26 +21,28 @@ const ORDER: Record<Sort, (a: Saved, b: Saved) => number> = {
   size: (a, b) => b.size - a.size,
 };
 const songs = (n: number) => (n === 1 ? "1 song" : `${n} songs`);
-const bytes = (list: Saved[]) => list.reduce((n, x) => n + x.size, 0);
+const bytes = (list: File[]) => list.reduce((n, x) => n + x.size, 0);
 
 export function Downloads() {
   const saved = useOffline((s) => s.saved);
-  const [tab, setTab] = useState<Saved["kind"]>("download");
+  const videos = useOffline((s) => s.videos);
+  const [tab, setTab] = useState<Saved["kind"] | "video">("download");
   const [sort, setSort] = useState<Sort>("new");
   const cacheMb = useSettings((s) => s.cacheMb);
-  const go = useNav((s) => s.go);
-  const [downloads, cached] = useMemo(() => {
+  const [downloads, films, cached] = useMemo(() => {
     const all = Object.values(saved).sort(ORDER[sort]);
-    return [all.filter((x) => x.kind === "download"), all.filter((x) => x.kind === "cache")];
-  }, [saved, sort]);
-  const list = tab === "download" ? downloads : cached;
+    return [all.filter((x) => x.kind === "download"), Object.values(videos).sort(ORDER[sort]), all.filter((x) => x.kind === "cache")];
+  }, [saved, videos, sort]);
+  const list: File[] = tab === "download" ? downloads : tab === "video" ? films : cached;
   const tracks = useMemo(() => list.map((x) => x.track), [list]);
-  const [a, b] = [bytes(downloads), bytes(cached)];
+  const [a, v, b] = [bytes(downloads), bytes(films), bytes(cached)];
 
   const remove = async (gone: Track[]) => {
     if (gone.length > 1 && !(await confirmed(`Remove ${songs(gone.length)}?`, "The files will be deleted from this PC. You can download them again.", "Remove"))) return false;
-    await removeSaved(gone.map((t) => t.id));
-    toast(`Removed ${songs(gone.length)} from this PC`, tab === "download" ? { label: "Download again", run: () => retryDownloads(gone) } : undefined);
+    const ids = gone.map((t) => t.id);
+    if (tab === "video") await removeVideos(ids);
+    else if ((await removeSaved(ids)).length) return true;
+    toast(`Removed ${tab === "video" ? (gone.length === 1 ? "1 video" : `${gone.length} videos`) : songs(gone.length)} from this PC`, tab === "download" ? { label: "Download again", run: () => download(gone, { ...wantNow(), video: false }) } : undefined);
     return true;
   };
 
@@ -49,18 +53,20 @@ export function Downloads() {
       </Hero>
       <Running />
       <Failed />
-      {a + b > 0 && (
+      {a + v + b > 0 && (
         <section className="space" aria-label="Space used">
-          <div className="space-bar" aria-hidden="true"><i style={{ flexGrow: a }} /><i className="cache" style={{ flexGrow: b }} /></div>
+          <div className="space-bar" aria-hidden="true"><i style={{ flexGrow: a }} /><i className="film" style={{ flexGrow: v }} /><i className="cache" style={{ flexGrow: b }} /></div>
           <div className="space-key">
-            <span><i /> Downloads {sizeText(a)}</span>
+            <span><i /> Songs {sizeText(a)}</span>
+            {v > 0 && <span><i className="film" /> Videos {sizeText(v)}</span>}
             <span><i className="cache" /> Cache {sizeText(b)}{cacheMb > 0 && ` of ${sizeText(cacheMb * 1024 ** 2)}`}</span>
-            <button className="link" onClick={() => go({ name: "settings" })}>Change the cache size</button>
+            <button className="link" onClick={() => openSettings("online", 1)}>Download settings</button>
           </div>
         </section>
       )}
       <div className="tabs dl-tabs">
-        <button className={`chip ${tab === "download" ? "on" : ""}`} aria-pressed={tab === "download"} onClick={() => setTab("download")}>Downloaded {downloads.length}</button>
+        <button className={`chip ${tab === "download" ? "on" : ""}`} aria-pressed={tab === "download"} onClick={() => setTab("download")}>Songs {downloads.length}</button>
+        <button className={`chip ${tab === "video" ? "on" : ""}`} aria-pressed={tab === "video"} onClick={() => setTab("video")}>Videos {films.length}</button>
         <button className={`chip ${tab === "cache" ? "on" : ""}`} aria-pressed={tab === "cache"} onClick={() => setTab("cache")}>Cached {cached.length}</button>
         {list.length > 0 && (
           <>
@@ -71,7 +77,7 @@ export function Downloads() {
               <option value="artist">By artist</option>
               <option value="size">Largest first</option>
             </select>
-            {tab === "download" ? (
+            {tab !== "cache" ? (
               <button className="btn ghost" onClick={() => void remove(tracks)}>Remove all</button>
             ) : (
               <button className="btn ghost" onClick={() => void clearCache().then(() => toast("Cache cleared"))}>Clear the cache</button>
@@ -80,10 +86,10 @@ export function Downloads() {
         )}
       </div>
       {list.length ? (
-        <ManagedList key={tab} tracks={tracks} removeLabel="Remove from this PC" onRemove={remove} note={(t) => sizeText(saved[t.id]?.size ?? 0)} />
+        <ManagedList key={tab} tracks={tracks} removeLabel="Remove from this PC" onRemove={remove} note={(t) => sizeText((tab === "video" ? videos : saved)[t.id]?.size ?? 0)} onPlay={tab === "video" ? () => void setVideoMode(true) : undefined} />
       ) : (
         <p className="center-msg">
-          {tab === "cache" ? "Songs you play are kept here for a while, so they start at once and play offline." : "Right-click a song, or press Download on an album or playlist, to keep it here."}
+          {tab === "cache" ? "Songs you play are kept here for a while, so they start at once and play offline." : tab === "video" ? "Right-click a song, press Download, and pick Video to keep it here." : "Right-click a song, or press Download on an album or playlist, to keep it here."}
         </p>
       )}
     </div>
@@ -100,34 +106,44 @@ const Song = ({ t, sub }: { t: Track; sub?: string }) => (
   </>
 );
 
+const what = (j: Job) => `${j.track.artists.map((a) => a.name).join(", ")}${j.want.video ? " · Video" : ""}`;
+
 function Running() {
   const { queue, paused, progress } = useOffline();
   const [all, setAll] = useState(false);
   if (!queue.length) return null;
-  const [now, ...next] = queue;
-  const p = progress[now.id];
+  const now = queue.filter((j) => progress[j.key] !== undefined);
+  const next = queue.filter((j) => progress[j.key] === undefined);
+  const count = queue.length === 1 ? "1" : `${queue.length}`;
   const stop = async () => {
-    if (await confirmed("Cancel these downloads?", `${songs(queue.length)} won't be downloaded. Songs already on this PC stay.`, "Cancel downloads", "Keep going")) cancelDownloads(queue.map((t) => t.id));
+    if (await confirmed("Cancel these downloads?", `${count} won't be downloaded. What's already on this PC stays.`, "Cancel downloads", "Keep going")) cancelDownloads(queue.map((j) => j.key));
   };
   return (
     <section className="dl-panel" aria-label="Downloading now">
       <div className="import-top">
-        <h2>{paused ? "Paused" : "Downloading"} · {songs(queue.length)} left</h2>
+        <h2>{paused ? "Paused" : "Downloading"} · {count} left</h2>
         <div className="tabs">
           <button className="btn sm" onClick={() => pauseDownloads(!paused)}>{paused ? "Resume" : "Pause"}</button>
           <button className="btn sm ghost" onClick={() => void stop()}>Cancel all</button>
         </div>
       </div>
-      <div className="dl-row">
-        <Song t={now} />
-        <span className="muted">{p === undefined ? "Waiting" : p > 0 ? `${Math.round(p * 100)}%` : "Starting"}</span>
-        <button className="btn sm ghost" onClick={() => cancelDownloads([now.id])}>Cancel</button>
-      </div>
-      <div className="meter" role="progressbar" aria-label={now.title} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round((p ?? 0) * 100)}><i style={{ transform: `scaleX(${p ?? 0})` }} /></div>
-      {(all ? next : next.slice(0, 3)).map((t) => (
-        <div key={t.id} className="dl-row">
-          <Song t={t} />
-          <button className="btn sm ghost" onClick={() => cancelDownloads([t.id])}>Cancel</button>
+      {now.map((j) => {
+        const p = progress[j.key];
+        return (
+          <div key={j.key} className="dl-now">
+            <div className="dl-row">
+              <Song t={j.track} sub={what(j)} />
+              <span className="muted">{p >= 0.95 || (!j.want.video && p >= 0.92) ? "Finishing" : p > 0 ? `${Math.round(p * 100)}%` : "Starting"}</span>
+              <button className="btn sm ghost" onClick={() => cancelDownloads([j.key])}>Cancel</button>
+            </div>
+            <div className="meter" role="progressbar" aria-label={j.track.title} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(p * 100)}><i style={{ transform: `scaleX(${p})` }} /></div>
+          </div>
+        );
+      })}
+      {(all ? next : next.slice(0, 3)).map((j) => (
+        <div key={j.key} className="dl-row">
+          <Song t={j.track} sub={what(j)} />
+          <button className="btn sm ghost" onClick={() => cancelDownloads([j.key])}>Cancel</button>
         </div>
       ))}
       {next.length > 3 && <button className="link more-link" onClick={() => setAll(!all)}>{all ? "Show less" : `Show ${next.length - 3} more`}</button>}
@@ -138,22 +154,22 @@ function Running() {
 function Failed() {
   const failed = useOffline((s) => s.failed);
   if (!failed.length) return null;
-  const drop = (id?: string) => useOffline.setState((s) => ({ failed: id ? s.failed.filter((f) => f.track.id !== id) : [] }));
+  const drop = (key?: string) => useOffline.setState((s) => ({ failed: key ? s.failed.filter((f) => f.job.key !== key) : [] }));
   return (
     <section className="dl-panel" aria-label="Couldn't download">
       <div className="import-top">
-        <h2>Couldn't download {songs(failed.length)}</h2>
+        <h2>Couldn't download {failed.length === 1 ? "this one" : `these ${failed.length}`}</h2>
         <div className="tabs">
-          <button className="btn sm" onClick={() => retryDownloads(failed.map((f) => f.track))}>Try all again</button>
+          <button className="btn sm" onClick={() => retryDownloads(failed.map((f) => f.job))}>Try all again</button>
           <button className="btn sm ghost" onClick={() => drop()}>Dismiss</button>
         </div>
       </div>
       <div className="dl-failed">
-        {failed.map(({ track, why }) => (
-          <div key={track.id} className="dl-row">
-            <Song t={track} sub={why} />
-            <button className="btn sm" onClick={() => retryDownloads([track])}>Try again</button>
-            <button className="btn sm ghost" onClick={() => drop(track.id)}>Dismiss</button>
+        {failed.map(({ job, why }) => (
+          <div key={job.key} className="dl-row">
+            <Song t={job.track} sub={why} />
+            <button className="btn sm" onClick={() => retryDownloads([job])}>Try again</button>
+            <button className="btn sm ghost" onClick={() => drop(job.key)}>Dismiss</button>
           </div>
         ))}
       </div>

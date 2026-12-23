@@ -11,8 +11,9 @@ import { httpFetch } from "../lib/http";
 
 export type RGB = [number, number, number];
 type Mode = "dark" | "light" | "black";
-/** bright and dark: the lightest and darkest spots of the blurred copy, the hardest places to read text on. */
-export type Cover = { accent: RGB; tone: RGB; blur: string; bright: RGB; dark: RGB };
+/** A blurred copy to lie behind text. `spot` is its hardest place to read on: the lightest of a dark one, the darkest of a light one. */
+export type Backdrop = { url: string; spot: RGB };
+export type Cover = { accent: RGB; tone: RGB; deep: Backdrop; pale?: Backdrop };
 
 const cache = new Map<string, Cover>();
 const MAX_COVERS = 60;
@@ -68,10 +69,11 @@ export function tune(rgb: RGB, on: RGB, theme: Mode): RGB {
   const [h, s, l0] = rgbToHsl(rgb);
   const step = theme === "light" ? -0.03 : 0.03;
   let l = theme === "light" ? Math.min(l0, 0.45) : Math.max(l0, 0.58);
-  let out = hslToRgb(h, lift(s, 0.45), l);
+  const full = lift(s, theme === "light" ? 0.68 : 0.45); // dark colours look dull sooner than light ones
+  let out = hslToRgb(h, full, l);
   while (contrast(out, on) < 4.5 && l > 0 && l < 1) {
     l = Math.min(1, Math.max(0, l + step));
-    out = hslToRgb(h, lift(s, 0.45), l);
+    out = hslToRgb(h, full, l);
   }
   return out;
 }
@@ -91,8 +93,63 @@ export function cover(over: RGB, spot: RGB, text: RGB, least: number, ratio: num
   return Math.min(share, 1);
 }
 
-export async function readCover(url: string, blur: number): Promise<Cover | null> {
-  const key = `${blur}|${url}`;
+const LINEAR = Float32Array.from({ length: 256 }, (_, v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4));
+const toByte = (l: number) => Math.round(255 * (l <= 0.0031308 ? l * 12.92 : 1.055 * Math.min(1, l) ** (1 / 2.4) - 0.055));
+
+/** The brightness (0 to 1, as light) that a dark backdrop reaches at most, and that a light one keeps at least. */
+const DEEPEST = 0.15;
+const PALEST = 0.62;
+
+/**
+ * Darkens or lightens a picture for text by changing only how much light it gives, not its hue.
+ * Laying grey over a bright cover, as before, is what made the background look dull.
+ */
+export function regrade(px: Uint8ClampedArray, size: number, pale: boolean): RGB {
+  let spot: RGB = [0, 0, 0];
+  let hardest = pale ? 2 : -1;
+  for (let i = 0; i < px.length; i += 4) {
+    let [r, g, b] = [LINEAR[px[i]], LINEAR[px[i + 1]], LINEAR[px[i + 2]]];
+    const y = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    if (pale) {
+      // Stronger colour first, as white takes most of it away; then mixed with white until it's light enough.
+      [r, g, b] = [r, g, b].map((v) => Math.min(1, Math.max(0, y + (v - y) * 1.7)));
+      const k = (1 - (PALEST + (1 - PALEST) * y * 0.8)) / (1 - Math.min(y, 0.98));
+      [r, g, b] = [r, g, b].map((v) => 1 - (1 - v) * Math.min(1, k));
+    } else {
+      // The curve keeps light and dark parts apart; the lower edge is a little darker, for depth.
+      const down = 1 - 0.4 * (Math.floor(i / 4 / size) / size);
+      const k = (DEEPEST * down * y ** 0.5) / Math.max(y, 0.0004);
+      [r, g, b] = [r * k, g * k, b * k];
+    }
+    px[i] = toByte(r);
+    px[i + 1] = toByte(g);
+    px[i + 2] = toByte(b);
+    const now = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    if (pale ? now < hardest : now > hardest) {
+      hardest = now;
+      spot = [px[i], px[i + 1], px[i + 2]];
+    }
+  }
+  return spot;
+}
+
+/** Fine noise over the backdrop, so its soft gradients show no bands. Made once. */
+export function grain(): string {
+  const c = document.createElement("canvas");
+  c.width = c.height = 128;
+  const g = c.getContext("2d");
+  if (!g) return "none";
+  const img = g.createImageData(128, 128);
+  for (let i = 0; i < img.data.length; i += 4) {
+    img.data.fill(Math.random() < 0.5 ? 0 : 255, i, i + 3);
+    img.data[i + 3] = Math.random() * 5;
+  }
+  g.putImageData(img, 0, 0);
+  return `url(${c.toDataURL()})`;
+}
+
+export async function readCover(url: string, blur: number, pale: boolean): Promise<Cover | null> {
+  const key = `${blur}|${pale}|${url}`;
   const hit = cache.get(key);
   if (hit) return hit;
   try {
@@ -135,18 +192,34 @@ export async function readCover(url: string, blur: number): Promise<Cover | null
       soft.width = soft.height = 256;
       const sctx = soft.getContext("2d");
       if (!sctx) return null;
-      sctx.filter = `blur(${blur}px) saturate(1.25)`;
+      sctx.filter = `blur(${blur}px) saturate(1.6)`;
       const edge = blur * 2.5;
       sctx.drawImage(img, -edge, -edge, 256 + edge * 2, 256 + edge * 2); // bigger than the canvas, so the blur has no see-through edges
-      const bp = sctx.getImageData(0, 0, 256, 256).data;
-      let bright: RGB = [0, 0, 0];
-      let dark: RGB = [255, 255, 255];
-      for (let i = 0; i < bp.length; i += 64) {
-        const c: RGB = [bp[i], bp[i + 1], bp[i + 2]];
-        if (luminance(c) > luminance(bright)) bright = c;
-        if (luminance(c) < luminance(dark)) dark = c;
+      sctx.filter = "none";
+      // A soft light in the cover's strongest colour, from two corners.
+      for (const [x, y, r, a] of [[30, 10, 170, 0.5], [250, 230, 150, 0.34]]) {
+        const light = sctx.createRadialGradient(x, y, 0, x, y, r);
+        light.addColorStop(0, `rgb(${avg.join(" ")} / ${a})`);
+        light.addColorStop(1, `rgb(${avg.join(" ")} / 0)`);
+        sctx.fillStyle = light;
+        sctx.fillRect(0, 0, 256, 256);
       }
-      const cover: Cover = { accent: avg, tone: all.map((v) => Math.round(v / n)) as RGB, blur: soft.toDataURL("image/jpeg", 0.9), bright, dark };
+      const plain = sctx.getImageData(0, 0, 256, 256);
+      const backdrop = (light: boolean): Backdrop => {
+        if (light) {
+          // Black made lighter is only grey, so dark parts take some of the cover's colour first.
+          sctx.putImageData(plain, 0, 0);
+          sctx.globalCompositeOperation = "lighten";
+          sctx.fillStyle = `rgb(${avg.join(" ")} / 0.5)`;
+          sctx.fillRect(0, 0, 256, 256);
+          sctx.globalCompositeOperation = "source-over";
+        }
+        const out = new ImageData(new Uint8ClampedArray(light ? sctx.getImageData(0, 0, 256, 256).data : plain.data), 256, 256);
+        const spot = regrade(out.data, 256, light);
+        sctx.putImageData(out, 0, 0);
+        return { url: soft.toDataURL("image/jpeg", 0.92), spot };
+      };
+      const cover: Cover = { accent: avg, tone: all.map((v) => Math.round(v / n)) as RGB, deep: backdrop(false), ...(pale && { pale: backdrop(true) }) };
       if (cache.size >= MAX_COVERS) cache.delete(cache.keys().next().value!);
       cache.set(key, cover);
       return cover;

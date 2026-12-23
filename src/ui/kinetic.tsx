@@ -52,12 +52,12 @@ export function KineticLine({ look, words, sung, state }: Props) {
       {words.map((w, i) => {
         const text = w.text.trim();
         const on = state !== "now" || i < sung;
-        const cls = `kbw ${on ? "on" : ""} ${state === "now" && i < sung - 1 ? "done" : ""} ${i === sung - 1 ? "at" : ""} ${i === key ? "key" : ""} ${letters(text) <= 3 && /^[\p{Script=Latin}\p{P}]+$/u.test(text) ? "small" : ""}`;
+        const cls = `kbw ${on ? "on" : ""} ${state === "now" && i < sung - 1 ? "done" : ""} ${i === sung - 1 ? "at" : ""} ${i === sung - 2 ? "was" : ""} ${i === key ? "key" : ""} ${letters(text) <= 3 && /^[\p{Script=Latin}\p{P}]+$/u.test(text) ? "small" : ""}`;
         const parts = look === "drop" && !whole(text) ? [...CLUSTERS.segment(text)].map((c) => c.segment) : null;
         const step = parts ? Math.min(35, (Math.max(0, w.end - w.time) * 600) / Math.max(1, parts.length - 1)) : 0;
         return (
-          <span key={i} className={cls} data-t={text}>
-            {parts ? parts.map((p, j) => <span key={j} className="kbl" style={{ animationDelay: `${j * step}ms`, "--turn": j % 2 ? "28deg" : "-28deg" } as CSSProperties}>{p}</span>) : look === "drop" ? <span className="kbl">{text}</span> : text}
+          <span key={i} className={cls} style={{ "--d": `${Math.min(3, Math.max(0.3, w.end - w.time)).toFixed(2)}s`, "--side": i % 2 ? 1 : -1 } as CSSProperties}>
+            {parts ? parts.map((p, j) => <span key={j} className="kbl" style={{ animationDelay: `${j * step}ms`, "--turn": j % 2 ? "14deg" : "-14deg" } as CSSProperties}>{p}</span>) : look === "drop" ? <span className="kbl">{text}</span> : text}
           </span>
         );
       })}
@@ -73,7 +73,7 @@ export function KineticStage({ look, id, words, sung, waiting }: { look: Kinetic
     if (shown.current.id === id) return;
     setLast(shown.current);
     shown.current = { id, words };
-    const t = setTimeout(() => setLast(null), 260);
+    const t = setTimeout(() => setLast(null), 380);
     return () => clearTimeout(t);
   }, [id, words]);
   return (

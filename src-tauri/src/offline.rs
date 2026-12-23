@@ -4,6 +4,8 @@
 //! Files live in the app's data folder:
 //!   offline/downloads/<id>.audio   offline/downloads/<id>.mime
 //!   offline/cache/<id>.audio       offline/cache/<id>.mime
+//!   offline/downloads/<id>.link    the path of a file in the user's own folder (files.rs);
+//!                                  <id>.v.link for a song's video
 //! The stream:// handler (stream.rs) plays these before going online.
 
 use std::{
@@ -43,7 +45,7 @@ impl Kind {
     }
 }
 
-fn root<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
+pub fn root<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
     app.path()
         .app_data_dir()
         .map(|d| d.join("offline"))
@@ -62,6 +64,10 @@ pub fn local_file<R: Runtime>(app: &AppHandle<R>, id: &str) -> Option<(PathBuf, 
         return None;
     }
     let root = root(app).ok()?;
+    if let Some(path) = linked(app, id).filter(|p| p.is_file()) {
+        let mime = mime_of(&path).to_string();
+        return Some((path, mime));
+    }
     for kind in [Kind::Downloads, Kind::Cache] {
         let dir = root.join(kind.folder());
         let audio = dir.join(format!("{id}.audio"));
@@ -71,6 +77,39 @@ pub fn local_file<R: Runtime>(app: &AppHandle<R>, id: &str) -> Option<(PathBuf, 
         }
     }
     None
+}
+
+/// The downloaded file for "<id>" or "<id>.v", wherever the user keeps it.
+pub fn linked<R: Runtime>(app: &AppHandle<R>, stem: &str) -> Option<PathBuf> {
+    let text = fs::read_to_string(root(app).ok()?.join("downloads").join(format!("{stem}.link"))).ok()?;
+    let path = PathBuf::from(text.trim());
+    is_ours(&path).then_some(path)
+}
+
+/// Only the kinds of file Kairos writes are played, or deleted, through a link.
+fn is_ours(path: &Path) -> bool {
+    path.is_absolute() && matches!(path.extension().and_then(|e| e.to_str()), Some("opus" | "m4a" | "mp4"))
+}
+
+fn mime_of(path: &Path) -> &'static str {
+    match path.extension().and_then(|e| e.to_str()) {
+        Some("opus") => "audio/ogg",
+        Some("m4a") => "audio/mp4",
+        _ => "video/mp4",
+    }
+}
+
+/// Remembers where a finished download is.
+pub fn remember<R: Runtime>(app: &AppHandle<R>, stem: &str, path: &Path) -> Result<(), String> {
+    fs::write(folder(app, Kind::Downloads)?.join(format!("{stem}.link")), path.display().to_string()).map_err(|e| e.to_string())
+}
+
+/// The copy of a song kept from playing it.
+pub fn kept_file<R: Runtime>(app: &AppHandle<R>, id: &str) -> Option<(PathBuf, String)> {
+    let dir = root(app).ok()?.join("cache");
+    let path = dir.join(format!("{id}.audio"));
+    let mime = fs::read_to_string(dir.join(format!("{id}.mime"))).ok()?;
+    path.is_file().then(|| (path, mime.trim().to_string()))
 }
 
 /// Reads bytes [start, end] of a file, at most `max` of them.
@@ -211,13 +250,37 @@ pub fn offline_list<R: Runtime>(app: AppHandle<R>) -> Result<Vec<Saved>, String>
             out.push(Saved { id, kind: name, size });
         }
     }
+    let dir = folder(&app, Kind::Downloads)?;
+    for f in fs::read_dir(&dir).map_err(|e| e.to_string())?.flatten() {
+        let Some(stem) = f.file_name().into_string().ok().and_then(|n| n.strip_suffix(".link").map(str::to_string)) else { continue };
+        let Some(path) = linked(&app, &stem) else { continue };
+        let size = fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
+        // Gone from its folder: the user deleted it. If the whole folder is gone, a drive may just be unplugged.
+        if size == 0 && path.parent().is_some_and(Path::is_dir) {
+            let _ = fs::remove_file(f.path());
+            continue;
+        }
+        let (id, kind) = stem.strip_suffix(".v").map_or((stem.as_str(), "download"), |id| (id, "video"));
+        out.push(Saved { id: id.to_string(), kind, size });
+    }
     Ok(out)
 }
 
 #[tauri::command]
-pub fn offline_remove<R: Runtime>(app: AppHandle<R>, id: String) -> Result<(), String> {
+pub fn offline_remove<R: Runtime>(app: AppHandle<R>, id: String, video: Option<bool>) -> Result<(), String> {
     if !stream::valid_id(&id) {
         return Err("bad video id".into());
+    }
+    let video = video == Some(true);
+    let stem = format!("{id}{}", if video { ".v" } else { "" });
+    if let Some(path) = linked(&app, &stem) {
+        if path.is_file() {
+            fs::remove_file(&path).map_err(|e| format!("Couldn't delete {}: {e}", path.display()))?;
+        }
+        let _ = fs::remove_file(folder(&app, Kind::Downloads)?.join(format!("{stem}.link")));
+    }
+    if video {
+        return Ok(());
     }
     for kind in [Kind::Downloads, Kind::Cache] {
         let dir = folder(&app, kind)?;
@@ -242,6 +305,14 @@ mod tests {
         assert!(Kind::parse("download").is_ok());
         assert!(Kind::parse("cache").is_ok());
         assert!(Kind::parse("../x").is_err());
+    }
+
+    #[test]
+    fn links_only_to_our_files() {
+        let abs = std::env::temp_dir();
+        assert!(is_ours(&abs.join("a.m4a")));
+        assert!(!is_ours(&abs.join("a.exe")));
+        assert!(!is_ours(Path::new("a.m4a")));
     }
 
     #[test]

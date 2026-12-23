@@ -9,5 +9,5 @@ export default defineConfig({
   clearScreen: false,
   server: { port: 1420, strictPort: true, watch: { ignored: ["**/src-tauri/**"] } },
   envPrefix: ["VITE_", "TAURI_ENV_"],
-  build: { target: "chrome120", sourcemap: false, chunkSizeWarningLimit: 1500 },
+  build: { rollupOptions: { input: ["index.html", "widget.html"] }, target: "chrome120", sourcemap: false, chunkSizeWarningLimit: 1500 },
 });

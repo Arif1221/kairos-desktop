@@ -1,5 +1,9 @@
+import { best, readings } from "../src/lib/lyricsMatch.ts";
+import { coreTitle, movement, NOT_A_VIDEO, otherVersion, rankVideos, viewCount, wellKnown, type VideoHit } from "../src/lib/videoMatch.ts";
+import { fly } from "../src/lib/toss.ts";
 import { pickUpload } from "../src/lib/uploads.ts";
 import { cueFor } from "../src/lib/petCues.ts";
+import { rowsNear } from "../src/lib/rowsNear.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { beatFinder } from "../src/player/beatFinder.ts";
@@ -13,6 +17,9 @@ function play(every: number, floor = -45) {
   for (let t = 0; t < 10_000; t += FRAME) if (find(Math.max(floor, -20 - (t % every) * 0.1), t)) beats.push(t);
   return beats;
 }
+
+import { fileName, kindOfFile } from "../src/library/mux.ts";
+import { linkId } from "../src/lib/videoMatch.ts";
 
 test("finds each kick once", () => {
   const beats = play(500);
@@ -48,4 +55,130 @@ test("another upload of a song: same song, right length, the artist's own first"
   assert.equal(pickUpload(song, [live, long, fan, own])?.id, "d");
   assert.equal(pickUpload(song, [live, long, fan])?.id, "c");
   assert.equal(pickUpload(song, [live, long]), undefined);
+});
+
+test("long lists draw the rows on screen, at the start, middle and end", () => {
+  assert.deepEqual(rowsNear(-200, 800, 50, 1000), { from: 0, to: 32 });
+  const mid = rowsNear(20_000, 800, 50, 1000);
+  assert.ok(mid.from <= 400 && mid.to >= 416 && mid.to - mid.from < 80);
+  assert.equal(rowsNear(49_200, 800, 50, 1000).to, 1000);
+  const past = rowsNear(90_000, 800, 50, 1000); // the list got shorter while scrolled down
+  assert.ok(past.from < past.to && past.to <= 1000);
+});
+
+test("a thrown pet always comes to rest inside the window", () => {
+  const floor = () => 800;
+  for (const [vx, vy] of [[2600, -2600], [-2600, -900], [0, 2600], [900, 0]]) {
+    const f = { x: 600, y: 700, vx, vy };
+    let steps = 0;
+    while (!fly(f, 1 / 60, { left: 40, right: 1200, top: 60, floor })) {
+      assert.ok(++steps < 300, "still flying after 5 s");
+      assert.ok(f.x >= 40 && f.x <= 1200 && f.y >= 60 && f.y <= 800);
+    }
+    assert.equal(f.y, 800);
+  }
+});
+
+test("pets that left are replaced, and unknown ones dropped", () => {
+  assert.equal(clean({ pet: "panda" }).pet, "dj");
+  assert.equal(clean({ pet: "cat" }).pet, "cat");
+  assert.equal(clean({ pet: "dragon" }).pet, undefined);
+});
+
+// ---- which upload is the song's video (the Android app's own cases) ----------
+const hit = (title: string, by: string, duration: number, views?: number): VideoHit => ({ id: title, title, by, duration, views });
+const video = (title: string, artist: string, duration: number, hits: VideoHit[], relaxed = false) => {
+  const best = rankVideos({ title, artist, duration }, hits, relaxed)[0];
+  return best ? hits.indexOf(best) : null;
+};
+
+test("picks the official video, not the audio over a cover", () => {
+  assert.equal(video("Kesariya", "Arijit Singh", 268, [hit("Kesariya (Audio)", "Arijit Singh - Topic", 268, 5e6), hit("Kesariya - Official Video | Brahmastra", "Sony Music India", 288, 4e8)]), 1);
+  assert.equal(video("Sorry", "Justin Bieber", 200, [hit("Sorry", "Justin Bieber - Topic", 200, 9e7), hit("Justin Bieber - Sorry (PURPOSE : The Movement)", "JustinBieberVEVO", 205, 3e9)]), 1);
+  const audio = [hit("Sorry", "Justin Bieber - Topic", 200, 9e7), hit("Justin Bieber - Sorry (Official Audio)", "JustinBieberVEVO", 200, 1e7), hit("Sorry (Audio)", "Justin Bieber", 200, 1e6)];
+  assert.equal(video("Sorry", "Justin Bieber", 200, audio), null);
+  assert.equal(video("Sorry", "Justin Bieber", 200, audio, true), null);
+});
+
+test("turns down covers, live takes, edits, other songs and other artists", () => {
+  assert.equal(video("Kesariya", "Arijit Singh", 268, [hit("Kesariya cover by someone", "Some Singer", 270), hit("Kesariya | Live at a concert", "Arijit Singh", 270)]), null);
+  assert.equal(video("Shape of You", "Ed Sheeran", 233, [hit("Shape of You (Slowed + Reverb)", "Ed Sheeran", 233)]), null);
+  assert.equal(video("Tum Hi Ho", "Arijit Singh", 262, [hit("Tum Hi Ho Full Video", "T-Series", 600)]), null);
+  assert.equal(video("Hello", "Adele", 250, [hit("Lionel Richie - Hello (Official Music Video)", "LionelRichieVEVO", 255, 5e8)]), null);
+  assert.equal(video("কে", "শিল্পী", 200, [hit("কী", "শিল্পী", 200)]), null);
+});
+
+test("allows intros, film names, featured artists and one-letter titles", () => {
+  assert.equal(video("Hello", "Adele", 250, [hit("Hello (Official Music Video)", "AdeleVEVO", 290, 3e9)]), 0);
+  assert.equal(video("Tum Hi Ho", "Arijit Singh", 262, [hit("Tum Hi Ho - Official Video", "T-Series", 320)]), 0);
+  assert.equal(video("Live Forever", "Oasis", 276, [hit("Oasis - Live Forever (Official Video)", "Oasis", 280)]), 0);
+  assert.equal(video('Kesariya (From "Brahmastra")', "Arijit Singh", 268, [hit("Kesariya - Official Video | Ranbir Kapoor, Alia Bhatt", "Sony Music India", 285, 4e8)]), 0);
+  assert.equal(video("আমার সোনার বাংলা", "রবীন্দ্রনাথ", 200, [hit("আমার সোনার বাংলা | Official Video", "Channel", 202)]), 0);
+  assert.equal(video("7", "Prince", 300, [hit("Prince - 7 (Official Music Video)", "Prince", 305)]), 0);
+  assert.equal(coreTitle("Song - From the film X"), "Song");
+});
+
+test("the relaxed look finds a slightly different title", () => {
+  const long = "Tum Hi Ho Aashiqui Remastered Version";
+  const hits = [hit("Tum Hi Ho Aashiqui 2 Official Video", "T-Series", 262, 1e6)];
+  assert.equal(video(long, "Arijit Singh", 262, hits), null);
+  assert.equal(video(long, "Arijit Singh", 262, hits, true), 0);
+});
+
+test("tells a still picture from a video by its preview frames", () => {
+  const frames = (moves: number) => Array.from({ length: 40 }, (_, f) => Uint8Array.from({ length: 200 }, (_, i) => (i < 200 * moves ? (f % 2) * 200 : 90)));
+  assert.equal(movement(frames(0)), 0);
+  assert.ok(movement(frames(0.15))! > 0.1);
+  assert.equal(movement(frames(0.15).slice(0, 4)), undefined);
+  assert.ok(NOT_A_VIDEO.test("Song (Lyric Video)") && NOT_A_VIDEO.test("Song [Visualizer]") && !NOT_A_VIDEO.test("Song (Official Video)"));
+  assert.deepEqual(["1.2B views", "12,345 views", "987K"].map(viewCount), [1.2e9, 12345, 987e3]);
+});
+
+test("trusts a label's upload only when it's well known and says what it is", () => {
+  assert.ok(wellKnown(hit("Aashiqui 2: Tum Hi Ho 8K Full Song | Aditya Roy Kapur", "T-Series", 300, 2.6e7)));
+  assert.ok(wellKnown(hit("Patar Bashori | Coke Studio Bangla | Season 4", "Coke Studio Bangla", 235, 8.3e7)));
+  assert.ok(!wellKnown(hit("Ruth B - Dandelions (OFFICIAL VIDEO)", "Videos", 226, 690512)));
+  assert.ok(!wellKnown(hit("Ravyn Lenae - Love Me Not", "Minimal Sounds", 214, 1.8e7)));
+  assert.ok(!wellKnown(hit("Kesariya (Lyrics) Full Song - Brahmastra", "7clouds", 266, 2.8e7)));
+});
+
+test("knows another version by its full title", () => {
+  assert.ok(otherVersion("Dandelions", "Ruth B. - Dandelions (Acoustic NY Rooftop Session Live)"));
+  assert.ok(!otherVersion("Live Forever", "Oasis - Live Forever (Official Video)"));
+});
+
+// ---- which search result has this song's lyrics -------------------------------
+const lyr = (title: string, artist: string, duration: number) => ({ title, artist, duration, ref: `${title}/${artist}/${duration}` });
+
+test("matches lyrics by title, artist and length", () => {
+  const ask = (t: string, a: string, d: number | undefined, ...c: ReturnType<typeof lyr>[]) => best(readings(t, a), d, c);
+  assert.equal(ask('Kesariya (From "Brahmastra")', "Arijit Singh", 269, lyr("Kesariya", "Arijit Singh", 180), lyr("Kesariya", "Pritam, Arijit Singh", 268)), "Kesariya/Pritam, Arijit Singh/268");
+  assert.equal(ask("Tum Hi Ho", "Arijit Singh", 262, lyr("Tum Hi Ho", "Arijit Singh", 141)), undefined, "a short edit has other timing");
+  assert.equal(ask("Hello", "Adele", 295, lyr("Hello", "Lionel Richie", 251)), undefined);
+  assert.equal(ask("deja vu", "Olivia Rodrigo", 216, lyr("Olivia Rodrigo - deja vu", "Olivia Rodrigo", 217)), "Olivia Rodrigo - deja vu/Olivia Rodrigo/217");
+  assert.equal(ask("Air", "Someone", 200, lyr("Fairytale", "Someone", 200)), undefined);
+});
+
+test("reads the song out of a label's video title", () => {
+  const c = lyr("Channa Mereya", "Arijit Singh", 291);
+  assert.equal(best(readings("Arijit Singh - Channa Mereya | Lyrical Video | ADHM", "Sony Music India"), 292, [c]), c.ref);
+  assert.equal(best(readings("Patar Bashori | Coke Studio Bangla", "Ishaan"), 210, [lyr("Patar Bashori | Coke Studio Bangla", "Ishaan, Sunidhi Nayak", 209)]), "Patar Bashori | Coke Studio Bangla/Ishaan, Sunidhi Nayak/209");
+});
+
+test("makes file names Windows accepts", () => {
+  assert.equal(fileName("AC/DC", 'What? "Now": '), "AC DC - What Now");
+  assert.equal(fileName("", "con"), "con_");
+  assert.equal(fileName("অরিজিৎ সিং", "বোঝেনা সে"), "অরিজিৎ সিং - বোঝেনা সে");
+  assert.equal(fileName("A", "Wait..."), "A - Wait");
+});
+
+test("picks the file type from the streams", () => {
+  assert.equal(kindOfFile("audio/webm", false), "opus");
+  assert.equal(kindOfFile("audio/mp4", false), "m4a");
+  assert.equal(kindOfFile("audio/mp4", true), "mp4");
+});
+
+test("finds the video in a YouTube link", () => {
+  for (const u of ["https://youtu.be/dQw4w9WgXcQ?si=1", "https://www.youtube.com/watch?list=PL1&v=dQw4w9WgXcQ", "youtube.com/shorts/dQw4w9WgXcQ", "https://music.youtube.com/watch?v=dQw4w9WgXcQ&feature=share"]) assert.equal(linkId(u), "dQw4w9WgXcQ");
+  assert.equal(linkId("dandelions official video"), null);
 });

@@ -2,9 +2,10 @@
 // A webview page may not call youtube.com directly (CORS); Rust has no such rule.
 
 import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
+import { inTauri } from "./inTauri";
 import { useSettings } from "../theme/settings";
 
-export const inTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+export { inTauri };
 
 const YOUTUBE = /(^|\.)(youtube\.com|googleapis\.com)$/;
 // X-Youtube-Client-Name values of YouTube's websites (WEB, MWEB, embedded,

@@ -16,6 +16,8 @@ export function useBeat(target: RefObject<Element | null> | string, on: boolean,
   useEffect(() => {
     if (!on || !power) return;
     return onBeat((strength) => {
+      // Resizing the whole window's picture while the page scrolls over it drops frames.
+      if (target === ".backdrop" && document.querySelector(".main.scrolling")) return;
       const el = typeof target === "string" ? document.querySelector(target) : target.current;
       // "scale" stacks with "transform", so the sung line stays bigger than the others.
       el?.animate([{ scale: 1 + amount * power * (0.5 + strength) }, { scale: 1 }], { duration: 340, easing: "cubic-bezier(.2,.7,.3,1)" });

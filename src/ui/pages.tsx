@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { addFolder, isLocalId, removeFolder, scan, useLocalFiles } from "../library/localFiles";
-import { download, removeSaved, useOffline } from "../library/offline";
+import { removeSaved, useOffline } from "../library/offline";
+import { askDownload } from "./sheets";
 import { yt } from "../yt/client";
 import * as music from "../yt/music";
 import type { Card, Collection as CollectionData, Track } from "../yt/types";
@@ -67,40 +68,84 @@ function useForYou() {
 const songCard = (t: Track): Card => ({ kind: "song", id: t.id, title: t.title, subtitle: t.artists.map((a) => a.name).join(", "), thumb: t.thumb, track: t });
 const cards = (list: Card[]) => list.map((c) => <CardTile key={`${c.kind}-${c.id}`} card={c} />);
 
+type HomeTab = "you" | "artists" | "explore";
+let lastTab: HomeTab = "you"; // Home opens where you left it, until the app closes
+const SHELVES = 4;
+
 export function Home() {
   const res = useAsync("home", async () => music.home(await yt()));
   const history = useLibrary((s) => s.history);
   const you = useForYou();
+  const [picked, setPicked] = useState(lastTab);
+  const [shelves, setShelves] = useState(SHELVES);
+  const top = useRef<HTMLDivElement>(null);
   if (!you.any && !history.length) {
     if (res.loading && !res.data) return <Spinner />;
     if (res.error) return <ErrorBox message={res.error} retry={res.reload} />;
   }
   const hour = new Date().getHours();
   const part = hour < 12 ? "morning" : hour < 17 ? "afternoon" : "evening";
-  const similar = you.artists.flatMap((a) => a.shelves.flatMap((s) => s.cards.filter((c) => c.kind === "artist")));
+  const once = (list: Card[]) => list.filter((c, i) => list.findIndex((x) => x.id === c.id) === i);
+  const byArtist = you.artists.map((a) => ({ ...a, albums: once(a.shelves.flatMap((s) => s.cards.filter((c) => c.kind === "album"))) })).filter((a) => a.albums.length);
+  const similar = once(you.artists.flatMap((a) => a.shelves.flatMap((s) => s.cards.filter((c) => c.kind === "artist"))));
+  const tabs: [HomeTab, string, boolean][] = [
+    ["you", "For you", you.any || history.length > 0],
+    ["artists", "Artists", byArtist.length + similar.length > 0],
+    ["explore", "Explore", true],
+  ];
+  const open = tabs.filter(([, , filled]) => filled);
+  const tab = open.some(([id]) => id === picked) ? picked : open[0][0];
+  const go = (id: HomeTab) => {
+    lastTab = id;
+    setPicked(id);
+    setShelves(SHELVES);
+    top.current?.closest(".main")?.scrollTo(0, 0);
+  };
   return (
-    <div className="page">
-      <div className="greeting-box">
-        <h1 className="greeting">
-          Good <b>{part}</b>
-        </h1>
-        <p className="muted">{you.any ? "Picked from what you play" : "Your music from YouTube Music"}</p>
+    <div className="page" ref={top}>
+      <div className="home-head">
+        <div className="greeting-box">
+          <h1 className="greeting">
+            Good <b>{part}</b>
+          </h1>
+          <p className="muted">{tab === "explore" ? "From YouTube Music" : tab === "artists" ? "From the artists you play most" : "Picked from what you play"}</p>
+        </div>
+        {open.length > 1 && (
+          <div className="seg" role="tablist" aria-label="Home">
+            {open.map(([id, label]) => (
+              <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? "on" : ""} onClick={() => go(id)}>{label}</button>
+            ))}
+          </div>
+        )}
       </div>
-      {you.mix.length > 0 && <QuickPicks title="Made for you" tracks={you.mix} />}
-      {history.length > 0 && <Carousel title="Jump back in">{cards(history.slice(0, 20).map(songCard))}</Carousel>}
-      {!!you.because?.tracks.length && <Carousel title={`Because you played ${you.because.title}`}>{cards(you.because.tracks.map(songCard))}</Carousel>}
-      {you.repeat.length >= 4 && <Carousel title="On repeat">{cards(you.repeat.map(songCard))}</Carousel>}
-      {you.artists.map((a) => {
-        const albums = a.shelves.flatMap((s) => s.cards.filter((c) => c.kind === "album"));
-        return albums.length > 0 && <Carousel key={a.id} title={`More from ${a.name}`}>{cards(albums.filter((c, i) => albums.findIndex((x) => x.id === c.id) === i))}</Carousel>;
-      })}
-      {similar.length > 0 && <Carousel title="Artists you might like">{cards(similar.filter((c, i) => similar.findIndex((x) => x.id === c.id) === i))}</Carousel>}
-      {res.error && (
-        <p className="muted">
-          Couldn't load more from YouTube Music. <button className="link more-link" onClick={res.reload}>Try again</button>
-        </p>
+      {tab === "you" && (
+        <>
+          {history.length > 0 && <div className="recent"><QuickPicks title="Jump back in" tracks={history.slice(0, 8)} /></div>}
+          <div className="home-pair">
+            {you.mix.length > 0 && <QuickPicks title="Made for you" tracks={you.mix} short={5} />}
+            {you.repeat.length >= 4 && <QuickPicks title="On repeat" tracks={you.repeat} short={5} />}
+          </div>
+          {!!you.because?.tracks.length && <Carousel title={`Because you played ${you.because.title}`}>{cards(you.because.tracks.map(songCard))}</Carousel>}
+        </>
       )}
-      {res.data?.map((s, i) => (s.tracks.length ? <QuickPicks key={i} title={s.title} tracks={s.tracks} /> : <Carousel key={i} title={s.title}>{cards(s.cards)}</Carousel>))}
+      {tab === "artists" && (
+        <>
+          {byArtist.map((a) => <Carousel key={a.id} title={`More from ${a.name}`}>{cards(a.albums)}</Carousel>)}
+          {similar.length > 0 && <Carousel title="Artists you might like">{cards(similar)}</Carousel>}
+        </>
+      )}
+      {tab === "explore" && (
+        <>
+          {res.loading && !res.data && <Spinner />}
+          {res.error && (
+            <p className="muted">
+              Couldn't load this from YouTube Music. <button className="link more-link" onClick={res.reload}>Try again</button>
+            </p>
+          )}
+          {res.data?.slice(0, shelves).map((s, i) => (s.tracks.length ? <QuickPicks key={i} title={s.title} tracks={s.tracks} short={8} /> : <Carousel key={i} title={s.title}>{cards(s.cards)}</Carousel>))}
+          {(res.data?.length ?? 0) > shelves && <button className="btn home-more" onClick={() => setShelves(shelves + SHELVES)}>Show more</button>}
+        </>
+      )}
     </div>
   );
 }
@@ -264,7 +309,7 @@ function DownloadButton({ tracks }: { tracks: Track[] }) {
   const queue = useOffline((s) => s.queue);
   if (!tracks.length) return null;
   const done = tracks.filter((t) => saved[t.id]?.kind === "download").length;
-  const busy = tracks.some((t) => queue.some((x) => x.id === t.id));
+  const busy = tracks.some((t) => queue.some((x) => x.key === t.id));
   const all = done === tracks.length;
   const label = busy ? `Downloading ${done}/${tracks.length}` : all ? "Downloaded" : "Download";
   return (
@@ -273,7 +318,7 @@ function DownloadButton({ tracks }: { tracks: Track[] }) {
       disabled={busy}
       title={all ? "Remove these downloads" : "Keep these songs on this PC"}
       onClick={async () => {
-        if (!all) return download(tracks);
+        if (!all) return askDownload(tracks);
         if (await confirmed("Remove these downloads?", `${tracks.length} downloaded songs will be deleted from this PC. You can download them again.`, "Remove")) {
           void removeSaved(tracks.map((t) => t.id)).then(() => toast("Downloads removed"));
         }
@@ -611,6 +656,8 @@ export function Library() {
         {tile("Liked songs", `${liked.length} songs`, () => go({ name: "liked" }), liked[0]?.thumb)}
         {tile("Recently played", `${history.length} songs`, () => go({ name: "history" }), history[0]?.thumb)}
         {tile("Downloads", `${downloadCount === 1 ? "1 song" : `${downloadCount} songs`} on this PC`, () => go({ name: "downloads" }))}
+        {tile("Music on this PC", "Folders you added", () => go({ name: "localfiles" }))}
+        {tile("Stats", "What you listen to", () => go({ name: "stats" }))}
         {AUTO_LISTS.map((a) => {
           const list = autoPlaylist(a.id, plays, known, liked);
           return tile(a.title, list.length ? `${list.length} songs` : "Fills up as you listen", () => go({ name: "auto", id: a.id }), list[0]?.thumb);

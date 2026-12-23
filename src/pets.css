@@ -1,0 +1,68 @@
+/* ---- pets ---- */
+.pet { --pet: 38px; --pet-c: rgb(var(--accent-fill)); position: relative; display: block; width: var(--pet); }
+.pet-s { --pet: 30px; }
+.pet-l { --pet: 50px; }
+.loose-pet .pet { --pet: 62px; }
+.loose-pet .pet-s { --pet: 46px; }
+.loose-pet .pet-l { --pet: 88px; }
+.pet-body { display: block; width: 100%; aspect-ratio: 100 / 140; transform-origin: 50% 100%; cursor: pointer; }
+.pet-body:active { cursor: grabbing; }
+/* The joints: layers on top of each other, moved by the graphics card. */
+.pet-art, .pet-rig, .pet-up, .pet-part { position: absolute; inset: 0; display: block; pointer-events: none; }
+.pet-body, .pet-pic { position: relative; }
+.pet-body { contain: layout style; }
+.pet-part svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.pet-rig { transform-origin: 50% 100%; }
+.pet-up { transform-origin: 50% 78%; }
+.pet :is(.pet-rig, .pet-up, .pet-part[data-j]) { will-change: transform; }
+/* A soft shadow where its feet touch, so it stands on things instead of floating over them. */
+.pet::before { content: ""; position: absolute; left: 14%; right: 14%; bottom: -3px; height: 8px; border-radius: 50%; background: radial-gradient(closest-side, rgb(0 0 0 / 0.42), transparent); }
+.held .pet::before { opacity: 0; }
+.shut, .phones, .asleep .eyes, .blink .eyes { display: none; }
+:is(.asleep, .blink, .happy) .shut { display: block; }
+.happy .eyes { display: none; }
+.pet .eyes { translate: var(--look, 0 0); transition: translate 0.14s ease-out; }
+/* The mouth: a quick open and close with each word. */
+.pet .ah { transform-box: fill-box; transform-origin: 50% 15%; transform: scale(0.7, 0); transition: transform 0.09s ease-out; }
+.pet .singing .ah { transform: none; }
+.pet .singing .hum { opacity: 0; }
+.pet-pic .ah { display: none; }
+.listening .phones { display: block; }
+/* Walking: legs and arms swing against each other, and it leans the way it goes. */
+.walking .pet-art { transform: rotate(3deg); transform-origin: 50% 100%; }
+.walking.left .pet-art { transform: rotate(-3deg); }
+.walking [data-j="legL"], .walking [data-j="armR"] { animation: swing 0.56s ease-in-out infinite; }
+.walking [data-j="legR"], .walking [data-j="armL"] { animation: swing 0.56s ease-in-out -0.28s infinite; }
+.walking [data-j="root"] { animation: tread 0.28s ease-in-out infinite; }
+.walking [data-j="tail"] { animation: swing 0.56s ease-in-out -0.1s infinite; }
+/* Picked up: everything hangs and kicks. */
+.held .pet-art { animation: dangle 0.9s ease-in-out infinite; transform-origin: 50% 12%; }
+.held [data-j="legL"] { animation: swing 0.5s ease-in-out infinite; }
+.held [data-j="legR"] { animation: swing 0.5s ease-in-out -0.25s infinite; }
+.held [data-j="armL"] { transform: rotate(128deg) !important; }
+.held [data-j="armR"] { transform: rotate(-128deg) !important; }
+/* Thrown: it turns around its middle. */
+.flying .pet-art { transform: rotate(var(--turn, 0deg)); transform-origin: 50% 55%; }
+.flying .pet::before { opacity: 0; }
+@keyframes swing { 0%, 100% { transform: rotate(-17deg); } 50% { transform: rotate(17deg); } }
+@keyframes tread { 50% { transform: translateY(-3.5%); } }
+@keyframes dangle { 0%, 100% { transform: rotate(-9deg); } 50% { transform: rotate(9deg); } }
+.pet-say, .pet-z { position: absolute; bottom: calc(100% + 4px); left: 50%; transform: translateX(-50%); pointer-events: none; }
+.pet-say { z-index: 4; width: max-content; max-width: 230px; padding: 7px 12px; border: 1px solid rgb(var(--line)); border-radius: 14px; background: rgb(var(--pop)); color: rgb(var(--text)); font-size: 13px; font-weight: 600; line-height: 1.35; text-align: center; box-shadow: 0 6px 20px rgb(0 0 0 / 0.3); animation: pop 0.16s var(--out); }
+.sings > span { opacity: 0.45; transition: opacity 0.15s; }
+.sings > .on { opacity: 1; }
+.at-left .pet-say { left: 0; transform: none; }
+.at-right .pet-say { left: auto; right: 0; transform: none; }
+.pet-puff { position: absolute; bottom: 88%; pointer-events: none; font-size: 17px; font-weight: 700; color: var(--pet-c); text-shadow: 0 1px 3px rgb(0 0 0 / 0.45); }
+.pet-treat { position: absolute; z-index: 2; left: calc(50% - 7px); top: 40%; width: 14px; height: 14px; border-radius: 50%; pointer-events: none; background: radial-gradient(circle at 35% 35%, #5b3218 1.4px, transparent 2px), radial-gradient(circle at 65% 60%, #5b3218 1.4px, transparent 2px), #d99a55; animation: treat 0.62s ease-in both; }
+@keyframes treat { from { transform: translateY(-90px) rotate(-120deg); opacity: 0; } 30% { opacity: 1; } }
+.pet-z { left: 90%; bottom: 80%; font-size: 13px; font-weight: 700; white-space: nowrap; color: rgb(var(--text)); opacity: 0.8; }
+/* It stands on the seek bar, or in the bottom player on the bar's top edge, clear of the buttons. */
+.seek-pet { position: absolute; z-index: 2; left: clamp(20px, var(--pct), 100% - 20px); bottom: calc(100% + 34px); transform: translateX(-50%); }
+.seek-pet.big { bottom: calc(50% + 1px); }
+.scene .seek-pet.big, .sk-bars .seek-pet.big { bottom: calc(100% - 3px); }
+.seek-big:has(.seek-pet) { padding-top: 22px; }
+[data-template="studio"] .seek-pet:not(.big) { bottom: calc(100% + 26px); }
+[data-template="gallery"] .seek-pet:not(.big) { bottom: calc(50% + 1px); }
+.loose-pet { position: fixed; z-index: 80; transform: translate(-50%, -100%); touch-action: none; will-change: transform; }
+.app:has(.np-video.full) .loose-pet { display: none; }

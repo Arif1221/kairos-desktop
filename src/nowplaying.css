@@ -1,0 +1,172 @@
+/* The full player: what its three layouts share, then Stage, Big cover and Centre.
+   Sleeve's panel, a video and full-page lyrics keep the arrangements in styles.css. */
+
+/* ---- top row ---- */
+.np-head { position: absolute; z-index: 4; inset: 0 var(--pad) auto; display: flex; align-items: center; gap: 12px; height: 52px; }
+.np-head > .icon-btn:first-child { margin-left: -8px; }
+.np-head { pointer-events: none; }
+.np-head > * { pointer-events: auto; }
+/* "Aa" sits beside the full screen button. */
+.nowplaying .lyr-menu { z-index: 5; top: -49px; right: 34px; }
+.nowplaying:is(.focus, .beside) .lyr-menu { top: -41px; }
+.nowplaying.watch .lyr-menu { right: -8px; }
+/* ---- audio or video, at the top of the cover ---- */
+.cover-box { position: relative; }
+.mode-switch {
+  position: absolute; z-index: 3; top: 14px; right: 14px; display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 13px 0 10px; border-radius: 99px;
+  font-size: 13px; font-weight: 650; background: rgb(12 10 16 / 0.6); color: #fff; transition: opacity 0.2s, background-color 0.2s;
+}
+.mode-switch:hover { background: rgb(12 10 16 / 0.85); }
+.np-head .mode-switch { position: static; }
+/* Over a playing video it goes with the video's own controls. */
+.np-video:not(.awake) .mode-switch:not(:focus-visible) { opacity: 0; }
+
+/* ---- Sleeve's panel: the artwork takes all the height the controls leave, and melts into the page below and beside it ---- */
+.sleeve { padding-bottom: 28px; }
+.sleeve:has(.np-meta) .cover-box { flex: 1 1 0; min-height: 0; display: grid; place-items: center; }
+.sleeve:has(.np-meta):not(:has(.cover-record, .cover-framed)) .cover-box { margin: calc(-16px - var(--titlebar-h)) -28px -8px; }
+.sleeve .cover-box .cover:not(.cover-record, .cover-framed) {
+  width: 100%; height: 100%; min-height: 0; mask-composite: intersect;
+  mask-image: linear-gradient(#000 60%, rgb(0 0 0 / 0.6) 80%, transparent), linear-gradient(90deg, #000 78%, transparent);
+}
+.sleeve .cover:not(.cover-record, .cover-framed) .np-art { height: 100%; aspect-ratio: auto; border-radius: 0; box-shadow: none; }
+.sleeve:not(:has(.cover-record, .cover-framed)) .cover-box::before { content: ""; position: absolute; z-index: 1; inset: 0 0 auto; height: 72px; background: linear-gradient(rgb(var(--scrim) / 0.45), transparent); pointer-events: none; }
+.sleeve .mode-switch { top: calc(var(--titlebar-h) + 6px); right: 16px; width: 36px; height: 36px; padding: 0; justify-content: center; }
+.sleeve .mode-switch span { display: none; }
+.sleeve :is(.cover-record, .cover-framed) + .mode-switch { top: 0; right: 0; }
+.sleeve .np-meta h1 { font-size: 30px; font-weight: 750; letter-spacing: -0.02em; line-height: 1.12; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; padding-bottom: 0.06em; }
+.sleeve .np-meta { align-items: flex-end; }
+.sleeve .np-tools { gap: 4px; }
+.np-tools .tool { border-radius: 10px; }
+/* Beside Sleeve's panel the queue's header shares a row with the close and full screen buttons. */
+.beside .np-right:has(.queue-tools) { padding-top: 0; }
+.beside .queue-tools { height: 52px; padding: 0 40px 0 44px; }
+
+/* ---- the controls, straight on the page. Every edge keeps the same --pad. ---- */
+:is(.lay-stage, .lay-cover, .lay-centre) { --pad: 40px; }
+.np-dock, .sleeve { --accent: var(--hot); --accent-fill: var(--hot); }
+:is(.np-dock, .sleeve) .play-btn { background: rgb(var(--hot)); color: var(--on-hot); }
+.np-dock { position: relative; flex: none; }
+.np-dock .np-error { margin-bottom: 8px; }
+/* Times on both sides of the line instead of under it. */
+.np-dock .seek-big { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 14px; padding-top: 0; }
+.np-dock .seek-times { display: contents; }
+.np-dock .seek-times .time { min-width: 34px; }
+.np-dock .seek-times .time:first-child { order: -1; }
+.np-dock .seek-times .time:last-child { text-align: right; }
+.np-dock .sk.simple .sk-knob { width: 14px; height: 14px; margin: -7px 0 0 -7px; background: var(--knob, #fff); }
+.dock-row { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 24px; margin-top: 10px; }
+.dock-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.dock-left .like { margin-left: -8px; }
+.dock-left .volume { flex: 0 1 150px; min-width: 0; }
+.np-dock .transport.big { gap: 12px; margin: 0; }
+.np-dock .np-tools { gap: 4px; }
+.np-dock .np-meta .t-text { flex: 0 1 auto; }
+.np-dock .np-meta h1 { font-size: 20px; }
+.np-dock .np-artists { font-size: 14px; }
+.np-dock .np-tools { justify-content: flex-end; }
+.np-dock .np-tools .volume { flex: 0 1 150px; }
+
+:is(.lay-stage, .lay-cover, .lay-centre) { padding-bottom: 28px; }
+:is(.lay-stage, .lay-cover, .lay-centre):not(.decked) .np-right { padding-top: 0; }
+
+/* ---- Stage: the cover and the lyrics side by side ---- */
+:is(.lay-stage, .lay-centre) { --art: min(100vh - 264px, 40vw, 680px); gap: 24px; }
+:is(.lay-stage, .lay-centre) .np-body { grid-template-columns: var(--art) minmax(0, 1fr); gap: clamp(36px, 5vw, 84px); padding: 56px 0 0; }
+:is(.lay-stage, .lay-centre) .np-left { width: 100%; }
+:is(.lay-stage, .lay-centre) .np-art { border-radius: calc(var(--r-lg) + 8px); box-shadow: 0 22px 60px rgb(0 0 0 / 0.42); }
+.cover-record .np-art { border-radius: 50% !important; }
+
+/* ---- Big cover: the artwork fills the left and melts into the page ---- */
+.np-bleed { position: absolute; z-index: -1; inset: calc(var(--titlebar-h) * -1) auto 0 calc(var(--pad) * -1); width: 68vw; mask-image: linear-gradient(90deg, #000 42%, rgb(0 0 0 / 0.84) 55%, rgb(0 0 0 / 0.5) 70%, rgb(0 0 0 / 0.17) 86%, transparent); }
+.lay-cover { overflow: visible; }
+.np-bleed .art { width: 100%; height: 100%; border-radius: 0; aspect-ratio: auto; background: none; }
+.np-bleed::after { content: ""; position: absolute; inset: 0; background: linear-gradient(rgb(var(--scrim) / 0.42), transparent 18%), linear-gradient(transparent 46%, rgb(var(--scrim) / 0.78)), linear-gradient(90deg, transparent 48%, rgb(var(--scrim) / 0.5) 82%); }
+.lay-cover::before { content: ""; position: absolute; z-index: -1; inset: calc(var(--titlebar-h) * -1) calc(var(--pad) * -1) 0 50%; background: linear-gradient(90deg, transparent, rgb(var(--scrim) / 0.42) 26%); }
+.np-title { position: absolute; left: var(--pad); bottom: 34px; width: calc(50vw - var(--pad) - 32px); }
+.np-title .np-meta { align-items: flex-end; }
+.np-title .np-meta .t-text { flex: 0 1 auto; }
+.np-title h1 { padding-bottom: 0.08em; font-size: clamp(48px, 6vw, 92px); font-weight: 780; line-height: 1.04; letter-spacing: -0.025em; white-space: normal; text-wrap: balance; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+.np-title.sm h1 { font-size: clamp(38px, 4.2vw, 64px); }
+.np-title.xs h1 { font-size: clamp(28px, 2.9vw, 44px); }
+.np-title .np-artists { font-size: 21px; }
+.np-col { position: relative; flex: 1; min-height: 0; width: min(43vw, 720px); margin-left: auto; padding-top: 56px; display: flex; flex-direction: column; gap: 24px; }
+.np-col .np-right { flex: 1; --lz: 0.86; }
+.np-col .dock-row { gap: 12px; }
+.np-col .transport.big { gap: 6px; }
+
+/* ---- Centre: the queue's covers in a row ---- */
+.np-centre { flex: 1; min-height: 0; padding-top: 56px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; }
+.lay-centre:not(.decked) { --art: min(100vh - 346px, 36vw, 600px); }
+.np-centre .np-meta { margin-block: 2px -8px; text-align: center; }
+.np-centre .np-meta .t-text { align-items: center; }
+.np-centre .np-meta h1 { max-width: 60vw; font-size: clamp(26px, 2.5vw, 40px); font-weight: 760; letter-spacing: -0.02em; }
+.np-centre .np-meta .like { position: absolute; left: calc(50% + var(--deck) / 2 - 36px); }
+.decked { --deck: min(100vh - 436px, 30vw, 520px); }
+.np-centre .np-meta { position: relative; width: 100%; justify-content: center; }
+.deck { position: relative; width: 100%; height: var(--deck); perspective: 1400px; }
+.deck-item { position: absolute; left: calc(50% - var(--deck) / 2); top: 0; width: var(--deck); height: var(--deck); transition: transform 0.5s var(--out), opacity 0.5s ease; }
+.deck-item .art { width: 100%; height: 100%; border-radius: calc(var(--r-lg) + 8px); }
+.deck-item::after { content: ""; position: absolute; inset: 0; border-radius: calc(var(--r-lg) + 8px); background: rgb(var(--scrim)); opacity: 0.38; transition: opacity 0.5s ease; pointer-events: none; }
+.deck-item[data-d="0"] { z-index: 3; }
+.deck-item[data-d="0"]::after { opacity: 0; }
+.deck-item[data-d="0"] .art { box-shadow: 0 22px 60px rgb(0 0 0 / 0.45); }
+.deck-item[data-d="-1"] { z-index: 2; transform: translateX(-82%) rotateY(36deg) scale(0.82); }
+.deck-item[data-d="1"] { z-index: 2; transform: translateX(82%) rotateY(-36deg) scale(0.82); }
+.deck-item[data-d="-2"] { z-index: 1; opacity: 0.62; transform: translateX(-136%) rotateY(42deg) scale(0.68); }
+.deck-item[data-d="2"] { z-index: 1; opacity: 0.62; transform: translateX(136%) rotateY(-42deg) scale(0.68); }
+.deck-item:not(.cover):hover::after { opacity: 0.14; }
+.deck-go { position: absolute; inset: 0; border-radius: calc(var(--r-lg) + 8px); }
+.line-now { min-height: 1.3em; max-width: 900px; font-size: clamp(22px, 2.1vw, 32px); font-weight: 720; letter-spacing: -0.01em; line-height: 1.3; text-align: center; text-wrap: balance; white-space: pre-wrap; }
+.line-now span { opacity: 0.5; transition: opacity 0.16s; }
+.line-now .on { opacity: 1; }
+[data-motion="off"] .deck-item { transition: none; }
+
+@media (max-width: 1100px) {
+  :is(.lay-stage, .lay-centre) { --art: min(100vh - 264px, 38vw); }
+  .dock-row { gap: 10px; }
+  .np-dock .volume input { display: none; }
+  .np-dock .volume { flex: none; margin-right: 0; }
+}
+
+/* ---- the video inside each layout ---- */
+.film-box { position: absolute; z-index: 1; }
+.film-box .np-video { width: 100%; height: 100%; aspect-ratio: auto; border-radius: calc(var(--r-lg) + 8px); box-shadow: 0 22px 60px rgb(0 0 0 / 0.42); }
+.film-box.shape-framed .np-video:not(.full) { border: 10px solid #fff; border-radius: 4px; }
+.film-box:has(.np-video.full) { z-index: 9; mask-image: none !important; visibility: visible !important; }
+.film-box .np-video.full { width: auto; height: auto; border-radius: 0; }
+.video-slot { width: 100%; aspect-ratio: 16 / 9; }
+/* Stage, and Centre with its lyrics open: a wide picture instead of the square cover. */
+.film:is(.lay-stage, .lay-centre):not(.decked) { --art: min(57vw, (100vh - 264px) * 16 / 9); }
+.film.lay-centre:not(.decked) { --art: min(54vw, (100vh - 346px) * 16 / 9); }
+.film:is(.lay-stage, .lay-centre) .np-body { gap: clamp(28px, 3.4vw, 60px); }
+.film .np-right { --lz: 0.78; }
+/* Big cover: the video fills the left and melts into the page, under the title. */
+.np-bleed.video-slot { aspect-ratio: auto; pointer-events: none; }
+.lay-cover .film-box { z-index: -2; mask-image: linear-gradient(90deg, #000 38%, rgb(0 0 0 / 0.72) 48%, rgb(0 0 0 / 0.3) 60%, rgb(0 0 0 / 0.08) 72%, transparent 82%); }
+.lay-cover .film-box .np-video { border: 0 !important; border-radius: 0; box-shadow: none; background: none; }
+.lay-cover .film-box .np-video:not(.full) video { object-fit: cover; }
+.lay-cover .np-video.bare .video-tools { top: calc(var(--titlebar-h) + 8px); bottom: auto; right: auto; left: 214px; }
+.lay-cover .np-video.bare .video-sub { right: 34%; bottom: 25%; }
+/* Centre: a wide screen between the covers. */
+.film.decked { --deck: min(100vh - 436px, 27vw, 480px); --wide: calc(var(--deck) * 0.39); }
+.film .deck-item[data-d="0"] { width: calc(var(--deck) * 16 / 9); left: calc(50% - var(--deck) * 8 / 9); }
+.film .deck-item[data-d="0"]::after { display: none; }
+.film .deck-item[data-d="0"] .video-slot { height: 100%; aspect-ratio: auto; }
+.film .deck-item[data-d="-1"] { transform: translateX(calc(-82% - var(--wide))) rotateY(36deg) scale(0.82); }
+.film .deck-item[data-d="1"] { transform: translateX(calc(82% + var(--wide))) rotateY(-36deg) scale(0.82); }
+.film .deck-item[data-d="-2"] { transform: translateX(calc(-130% - var(--wide))) rotateY(42deg) scale(0.68); }
+.film .deck-item[data-d="2"] { transform: translateX(calc(130% + var(--wide))) rotateY(-42deg) scale(0.68); }
+/* Sleeve: the video takes the page beside the panel. */
+.np-film { flex: 1; min-height: 0; padding-top: 56px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 26px; }
+.np-film .video-slot { width: min(100%, (100vh - var(--titlebar-h) - 196px) * 16 / 9); }
+.np-film .line-now { font-size: clamp(24px, 2.4vw, 36px); }
+
+/* ---- light theme: the same layouts, with the artwork melting into white ---- */
+[data-theme="light"] { --knob: rgb(var(--hot)); }
+[data-theme="light"] .np-bleed::after { background: linear-gradient(rgb(255 255 255 / 0.62), transparent 16%), linear-gradient(transparent 44%, rgb(255 255 255 / 0.9) 92%), linear-gradient(90deg, transparent 48%, rgb(255 255 255 / 0.5) 82%); }
+[data-theme="light"] .sleeve:not(:has(.cover-record, .cover-framed)) .cover-box::before { background: linear-gradient(rgb(255 255 255 / 0.72), transparent); }
+[data-theme="light"] :is(.lay-stage, .lay-centre) .np-art, [data-theme="light"] .deck-item[data-d="0"] .art { box-shadow: 0 20px 50px rgb(0 0 0 / 0.22); }
+[data-theme="light"] .lay-cover .np-head > .icon-btn:first-child { background: rgb(255 255 255 / 0.72); }
+[data-theme="light"] .sleeve .cover-box .cover:not(.cover-record, .cover-framed) { mask-image: linear-gradient(#000 60%, rgb(0 0 0 / 0.6) 80%, transparent); }
+.mode-switch.looking svg { animation: pulse 1.1s ease-in-out infinite; }

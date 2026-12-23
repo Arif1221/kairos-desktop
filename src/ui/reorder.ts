@@ -6,7 +6,10 @@ import { useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 type Drag = { from: number; to: number };
 
 /** Rows need data-row={i}. Put handle(i) on the grip and mark(i) in the row's class. */
-export function useReorder(onMove: (from: number, to: number) => void) {
+export function useReorder(move: (from: number, to: number) => void) {
+  const newest = useRef(move); // rows keep the handle they were drawn with, the list may have changed since
+  newest.current = move;
+  const onMove = (from: number, to: number) => newest.current(from, to);
   const [drag, setDrag] = useState<Drag | null>(null);
   const live = useRef<{ drag: Drag; list: HTMLElement; scroller: HTMLElement | null; y: number; raf: number } | null>(null);
 
@@ -56,5 +59,5 @@ export function useReorder(onMove: (from: number, to: number) => void) {
     },
   });
   const mark = (i: number) => (!drag ? "" : i === drag.from ? "moving" : i !== drag.to ? "" : drag.to < drag.from ? "drop-above" : "drop-below");
-  return { handle, mark };
+  return { handle, mark, held: drag?.from };
 }

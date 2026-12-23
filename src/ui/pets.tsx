@@ -1,5 +1,6 @@
 // Small companions. They stand on the cover or the player bar, dance with headphones on while music
 // plays (on the beat when beat effects are on), sing the words, and fall asleep if it stays quiet.
+// You can throw them, and a second one can join: then they take turns with the lines.
 
 import { useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent, type RefObject } from "react";
 import { onBeat } from "../player/beat";
@@ -7,13 +8,15 @@ import { usePlayer } from "../player/store";
 import { useLibrary } from "../library/store";
 import { CHOICES, useSettings, type Pet } from "../theme/settings";
 import { cueFor, type Trick } from "../lib/petCues";
+import { fly, type Flight } from "../lib/toss";
 import { isLocalId } from "../library/localFiles";
 import type { Track } from "../yt/types";
 import { askText, useMenu } from "./common";
 import { spaced, useSung, useSungLine, wordsOf } from "./lyrics";
 import { PetArt } from "./petArt";
+import { act, breathe, dance, doze, HABIT, puff, release, stand, startle, TRICKS } from "./petMoves";
 
-export const PET_NAMES: Record<Pet, string> = { off: "None", kai: "Kai", cat: "Cat", dog: "Dog", bunny: "Bunny", fox: "Fox", panda: "Panda", penguin: "Penguin", ghost: "Ghost", robot: "Robot" };
+export const PET_NAMES: Record<Pet, string> = { off: "None", dj: "Nova", guitar: "Ren", idol: "Lumi", lofi: "Nemu", ninja: "Kage", cat: "Cat", ghost: "Ghost" };
 
 export const PET_PLACES = [["roam", "Finds its own spot"], ["corner", "Stays where you put it"], ["seek", "Rides the seek bar"]] as const;
 
@@ -34,62 +37,10 @@ function line(): string {
   return said[Math.floor(Math.random() * said.length)];
 }
 
-/** A note, heart or tear that floats up from the pet and goes. */
-function puff(body: HTMLElement | null, text: string, delay = 0) {
-  if (!body || document.hidden) return;
-  const el = document.createElement("span");
-  el.className = "pet-puff";
-  el.textContent = text;
-  el.style.left = `${20 + Math.random() * 60}%`;
-  body.parentElement?.append(el);
-  const side = (Math.random() - 0.5) * 34;
-  const rise = el.animate(
-    [{ opacity: 0, transform: "translate(-50%, 0) scale(.5)" }, { opacity: 1, offset: 0.25 }, { opacity: 0, transform: `translate(calc(-50% + ${side}px), -46px) rotate(${side}deg)` }],
-    { duration: 1500, delay, easing: "ease-out", fill: "backwards" },
-  );
-  rise.onfinish = rise.oncancel = () => el.remove();
-}
-
-const TRICKS: Trick[] = ["jump", "spin", "wiggle", "wave", "nod"];
-const armUp = (body: HTMLElement, side: "l" | "r", times = 2, ms = 700) => {
-  const up = side === "r" ? -115 : 115;
-  body.querySelector(`.arm.${side}`)?.animate([{ transform: "none" }, ...Array.from({ length: times * 2 }, (_, i) => ({ transform: `rotate(${up + (i % 2 ? 22 : -22)}deg)` })), { transform: "none" }], { duration: ms, easing: "ease-in-out" });
-};
-
-function act(body: HTMLElement | null, trick: Trick) {
-  if (!body) return;
-  const go = (frames: Keyframe[], duration: number) => void body.animate(frames, { duration, easing: "ease-out" });
-  if (trick === "jump") {
-    go([{ transform: "none" }, { transform: "scale(1.08,.88)", offset: 0.18 }, { transform: "translateY(-45%) scale(.96,1.05)", offset: 0.52 }, { transform: "scale(1.07,.9)", offset: 0.86 }, { transform: "none" }], 560);
-    armUp(body, "l", 1, 560);
-    armUp(body, "r", 1, 560);
-  } else if (trick === "spin") go([{ transform: "none" }, { transform: "translateY(-22%) rotateY(180deg)" }, { transform: "rotateY(360deg)" }], 620);
-  else if (trick === "wiggle") go([0, -9, 9, -9, 9, 0].map((d) => ({ transform: `rotate(${d}deg)` })), 700);
-  else if (trick === "wave") armUp(body, "r", 3, 1100);
-  else if (trick === "nod") body.querySelector(".head")?.animate([0, 5, 0, 5, 0].map((y) => ({ transform: `translateY(${y}px)` })), { duration: 640, easing: "ease-in-out" });
-  else {
-    go([{ transform: "none" }, { transform: "scale(1.09)", offset: 0.3 }, { transform: "none" }], 420);
-    [0, 160, 320].forEach((d) => puff(body, "♥", d));
-  }
-}
-
-/** One dance step. The move changes every eight beats. */
-function dance(body: HTMLElement, n: number) {
-  const side = n % 2 ? 1 : -1;
-  const move = Math.floor(n / 8) % 4;
-  const go = (middle: string, duration = 320) => void body.animate([{ transform: "none" }, { transform: middle, offset: 0.4 }, { transform: "none" }], { duration, easing: "ease-out" });
-  if (move === 0) go(`translateY(-14%) rotate(${side * 6}deg)`);
-  else if (move === 1) go(`translateX(${side * 9}%) rotate(${side * 8}deg)`, 420);
-  else if (move === 2) {
-    go("scale(1.05,.92)");
-    armUp(body, side > 0 ? "r" : "l", 1, 420);
-  } else go(`translateY(-6%) skewX(${side * 7}deg)`, 360);
-}
-
 /** Opens its mouth with each word, acts out some of them, and shows the line while the lyrics aren't on screen. */
-function Singer({ track, body, show }: { track: Track; body: RefObject<HTMLElement | null>; show: boolean }) {
+function Singer({ track, body, show, turn }: { track: Track; body: RefObject<HTMLElement | null>; show: boolean; turn?: 0 | 1 }) {
   const { lines, i, offset } = useSungLine(track);
-  const line = lines?.[i];
+  const line = turn === undefined || i % 2 === turn ? lines?.[i] : undefined; // in a duet, every other line
   const words = useMemo(() => (line?.text ? spaced(wordsOf(line, lines?.[i + 1]?.time ?? line.time + 5)) : []), [line, lines, i]);
   const sung = useSung(words, offset);
   const word = words[sung - 1];
@@ -113,9 +64,10 @@ function Singer({ track, body, show }: { track: Track; body: RefObject<HTMLEleme
   );
 }
 
-function PetBody() {
-  const pet = useSettings((s) => s.pet);
-  const name = useSettings((s) => s.petName);
+function PetBody({ friend = false }: { friend?: boolean }) {
+  const pet = useSettings((s) => (friend ? s.pet2 : s.pet));
+  const name = useSettings((s) => (friend ? "" : s.petName));
+  const duet = useSettings((s) => s.pet !== "off" && s.pet2 !== "off");
   const size = useSettings((s) => s.petSize);
   const sing = useSettings((s) => s.petSing);
   const beat = useSettings((s) => s.beat !== "off");
@@ -131,7 +83,7 @@ function PetBody() {
   const id = track?.id;
 
   const perform = (trick: Trick) => {
-    busy.current = performance.now() + 900;
+    busy.current = performance.now() + 1300; // long enough for the longest trick
     if (!still) act(body.current, trick);
   };
 
@@ -146,11 +98,13 @@ function PetBody() {
     if (!playing || still) return;
     let n = 0;
     let last = 0;
+    const el = body.current;
     const step = () => {
+      if (document.hidden || el?.closest(".walking, .held, .flying") || document.querySelector(".main.scrolling")) return; // holds its pose while you scroll
       last = performance.now();
       n++;
       if (n % 4 === 0) puff(body.current, n % 8 ? "♪" : "♫");
-      if (body.current && last > busy.current) dance(body.current, n);
+      if (body.current && last > busy.current) dance(body.current, n, pet);
     };
     const off = beat ? onBeat(step) : undefined;
     // No beat to follow (effects off, or a quiet part): keep an easy pace.
@@ -158,8 +112,71 @@ function PetBody() {
     return () => {
       off?.();
       clearInterval(t);
+      stand(el, 500);
     };
-  }, [playing, beat, still]);
+  }, [playing, beat, still, pet]);
+
+  useEffect(() => {
+    // While it's quiet, each has something of its own to do.
+    if (playing || still || pet === "off") return;
+    if (asleep) return void doze(body.current);
+    let t = 0;
+    let inward = false;
+    const quiet = () => !!body.current && !document.hidden && performance.now() > busy.current && !body.current.closest(".walking, .held, .flying");
+    const breath = setInterval(() => quiet() && breathe(body.current, (inward = !inward)), 1950);
+    const later = () => {
+      t = window.setTimeout(() => {
+        if (quiet()) {
+          HABIT[pet](body.current!);
+          busy.current = performance.now() + 2800;
+        }
+        later();
+      }, 6000 + Math.random() * 5000);
+    };
+    later();
+    return () => {
+      clearTimeout(t);
+      clearInterval(breath);
+    };
+  }, [playing, asleep, still, pet]);
+
+  useEffect(() => {
+    // It notices skips and the volume, but doesn't comment on every one.
+    let quietUntil = 0;
+    const react = (text: string) => {
+      const now = performance.now();
+      if (now < quietUntil) return;
+      quietUntil = now + 7000;
+      setAsleep(false);
+      busy.current = now + 700;
+      if (!still) startle(body.current);
+      if (!friend) setSay(text);
+    };
+    return usePlayer.subscribe((s, p) => {
+      if (s.queue === p.queue && s.index === p.index + 1 && p.playing && p.position > 1 && p.position < 30 && p.duration > 60) react(["Not that one?", "Next!", "Okay, skipping!"][Math.floor(Math.random() * 3)]);
+      else if (s.queue === p.queue && s.seq > p.seq && s.index === p.index && p.position > 3 && p.position < p.duration - 5) react("Again? Yes!");
+      else if (s.muted && !p.muted) react("Hey, who turned it off?");
+      else if (s.volume >= 0.95 && p.volume < 0.95) react("LOUD!");
+    });
+  }, [still, friend]);
+
+  useEffect(() => {
+    // Sent by Loose: it met the other pet, or landed after a throw.
+    const el = body.current;
+    const meet = () => (setAsleep(false), perform("jump"), still || puff(el, "♥"));
+    const dizzy = () => {
+      setAsleep(false);
+      setSay(["Wheee!", "Again! Again!", "I can fly!", "Everything's spinning..."][Math.floor(Math.random() * 4)]);
+      if (!still) act(el, "wiggle");
+      busy.current = performance.now() + 900;
+    };
+    el?.addEventListener("pet-meet", meet);
+    el?.addEventListener("pet-landed", dizzy);
+    return () => {
+      el?.removeEventListener("pet-meet", meet);
+      el?.removeEventListener("pet-landed", dizzy);
+    };
+  }, [still]);
 
   useEffect(() => {
     // Blinks now and then. A timer, because a blink that loops in CSS would redraw all the time.
@@ -208,7 +225,7 @@ function PetBody() {
       useLibrary.subscribe((s, p) => {
         if (s.liked.length !== p.liked.length + 1 || s.liked[0]?.id !== usePlayer.getState().current()?.id) return;
         setAsleep(false);
-        setSay("I love this one too!");
+        if (!friend) setSay("I love this one too!");
         perform("love");
       }),
     [still],
@@ -254,7 +271,7 @@ function PetBody() {
 
   return (
     <span className={`pet pet-${size} ${asleep ? "asleep" : ""} ${playing ? "listening" : ""}`}>
-      {playing && track && sing !== "off" && !isLocalId(track.id) && <Singer key={id} track={track} body={body} show={sing === "words" && !nowOpen && !say} />}
+      {playing && track && sing !== "off" && !isLocalId(track.id) && <Singer key={id} track={track} body={body} turn={duet ? (friend ? 1 : 0) : undefined} show={sing === "words" && !nowOpen && !say} />}
       {say && <span className="pet-say" role="status">{say}</span>}
       {asleep && !say && <span className="pet-z" aria-hidden="true">z z</span>}
       {treat && <span className="pet-treat" aria-hidden="true" />}
@@ -270,7 +287,7 @@ function PetBody() {
           setSay(line());
           perform(TRICKS[Math.floor(Math.random() * TRICKS.length)]);
         }}
-        onContextMenu={(e) => petMenu(e, feed)}
+        onContextMenu={(e) => petMenu(e, feed, friend)}
       >
         <PetArt pet={pet} />
       </button>
@@ -278,25 +295,27 @@ function PetBody() {
   );
 }
 
-function petMenu(e: MouseEvent, feed: () => void) {
-  const { pet, petPlace, petName, petSize, petSing, set } = useSettings.getState();
+function petMenu(e: MouseEvent, feed: () => void, friend: boolean) {
+  const key = friend ? "pet2" : "pet";
+  const { [key]: pet, pet2, petPlace, petName, petSize, petSing, set } = useSettings.getState();
   const tick = (on: boolean) => (on ? "✓ " : "");
   useMenu.getState().show(e, [
     { label: "Give a treat", onClick: feed },
     { label: petSing === "off" ? "Sing along" : "Stop singing", onClick: () => set({ petSing: petSing === "off" ? "words" : "off" }) },
     "sep",
-    { label: "Change pet", sub: CHOICES.pet.filter((p) => p !== "off").map((p) => ({ label: tick(p === pet) + PET_NAMES[p], onClick: () => set({ pet: p }) })) },
+    { label: "Change pet", sub: CHOICES.pet.filter((p) => p !== "off").map((p) => ({ label: tick(p === pet) + PET_NAMES[p], onClick: () => set({ [key]: p }) })) },
+    ...(friend ? [] : [{ label: "A friend", sub: CHOICES.pet2.map((p) => ({ label: tick(p === pet2) + PET_NAMES[p], onClick: () => set({ pet2: p }) })) }]),
     { label: "Size", sub: ([["s", "Small"], ["m", "Medium"], ["l", "Large"]] as const).map(([id, l]) => ({ label: tick(id === petSize) + l, onClick: () => set({ petSize: id }) })) },
     { label: "Where it lives", sub: PET_PLACES.map(([id, l]) => ({ label: tick(id === petPlace) + l, onClick: () => set({ petPlace: id }) })) },
-    {
+    ...(friend ? [] : [{
       label: "Name…",
       onClick: async () => {
         const n = await askText("What's your pet's name?", petName, "Save");
         if (n != null) set({ petName: n.slice(0, 24) });
       },
-    },
+    }]),
     "sep",
-    { label: "Send it home", onClick: () => set({ pet: "off" }) },
+    { label: "Send it home", onClick: () => set(friend || pet2 === "off" ? { [key]: "off" } : { pet: pet2, pet2: "off" }) }, // the friend stays
   ]);
 }
 
@@ -309,13 +328,19 @@ export function SeekPet({ big }: { big: boolean }) {
 /** Lives in the window: on whatever is there to stand on, or where you drop it. */
 export function WindowPet() {
   const place = useSettings((s) => (s.pet === "off" ? "seek" : s.petPlace));
-  return place === "seek" ? null : <Loose key={place} roam={place === "roam"} />;
+  const friend = useSettings((s) => s.pet !== "off" && s.pet2 !== "off");
+  return (
+    <>
+      {place !== "seek" && <Loose key={place} roam={place === "roam"} />}
+      {friend && <Loose key={`friend-${place}`} roam={place !== "corner"} friend />}
+    </>
+  );
 }
 
 const between = (n: number, low = 0.03, high = 0.97) => Math.min(high, Math.max(low, n));
 
-/** What it can stand on, best first: the big cover, the player bar, the buttons under the lyrics. */
-const PERCHES = [".np-left .cover", ".sleeve .cover", ".playerbar", ".np-right-foot"];
+/** What it can stand on, best first: the middle cover, the player's bar, the big cover, the bottom bar. */
+const PERCHES = [".deck .cover", ".np-dock", ".np-left .cover", ".sleeve .cover", ".playerbar"];
 type Perch = { on: string; left: number; width: number; y: number };
 function perch(): Perch {
   for (const on of PERCHES) {
@@ -325,14 +350,16 @@ function perch(): Perch {
   return { on: "window", left: 0, width: window.innerWidth, y: window.innerHeight };
 }
 
-function Loose({ roam }: { roam: boolean }) {
-  const x = useSettings((s) => s.petX);
-  const y = useSettings((s) => s.petY);
+function Loose({ roam, friend = false }: { roam: boolean; friend?: boolean }) {
+  const x = useSettings((s) => (friend ? s.pet2X : s.petX));
+  const y = useSettings((s) => (friend ? s.pet2Y : s.petY));
+  const save = (px: number, py?: number) => useSettings.getState().set(friend ? { pet2X: px, ...(py !== undefined && { pet2Y: py }) } : { petX: px, ...(py !== undefined && { petY: py }) });
   const size = useSettings((s) => s.petSize);
   const still = useSettings((s) => s.motion === "off");
   const box = useRef<HTMLDivElement>(null);
   const held = useRef(false);
   const settle = useRef<() => void>(undefined);
+  const air = useRef(0); // the frame of a throw in progress
   // While roaming it's moved directly: a walk is one animation on the graphics card, not a redraw per step.
   const spot = useRef(x);
 
@@ -392,12 +419,28 @@ function Loose({ roam }: { roam: boolean }) {
       const from = px;
       spot.current = between(spot.current + ((Math.random() < 0.5 ? -1 : 1) * (80 + Math.random() * 200)) / at.width);
       put(at);
+      // It would end on top of the other one: stand next to it instead, and say hello.
+      const mate = [...document.querySelectorAll<HTMLElement>(".loose-pet")].find((o) => o !== el);
+      const m = mate?.getBoundingClientRect();
+      let met = false;
+      if (m && Math.abs(m.bottom - at.y) < 40 && Math.abs(m.left + m.width / 2 - px) < m.width * 0.95) {
+        const c = m.left + m.width / 2;
+        spot.current = between((c + (from < c ? -1 : 1) * m.width - at.left) / at.width);
+        put(at);
+        met = Math.abs(px - c) > m.width * 0.7;
+      }
       const way = px - from;
       if (Math.abs(way) < 30) return rest();
       el.classList.toggle("left", way < 0);
+      const body = el.querySelector<HTMLElement>(".pet-body");
+      stand(body, 140);
+      setTimeout(() => el.classList.contains("walking") && release(body), 150);
       el.classList.add("walking");
-      moving = el.animate([{ translate: `${-way}px 0` }, { translate: "0 0" }], { duration: Math.abs(way) * 16 });
-      moving.onfinish = rest;
+      moving = el.animate([{ translate: `${-way}px 0` }, { translate: "0 0" }], { duration: Math.abs(way) * 19 });
+      moving.onfinish = () => {
+        rest();
+        if (met) for (const one of [el, mate]) one?.querySelector(".pet-body")?.dispatchEvent(new Event("pet-meet"));
+      };
       moving.oncancel = rest;
     };
     // Picked up in the middle of a walk: it stops where it is.
@@ -420,36 +463,81 @@ function Loose({ roam }: { roam: boolean }) {
     };
   }, [roam, still, size]);
 
+  useEffect(() => () => cancelAnimationFrame(air.current), []);
+
   const grab = (e: PointerEvent) => {
     const el = box.current;
     if (e.button !== 0 || !el) return;
     const { clientX, clientY } = e;
     const r = el.getBoundingClientRect();
     const [px, py] = [r.left + r.width / 2, r.bottom];
+    cancelAnimationFrame(air.current); // caught
     let moved = false;
+    let trail: [number, number, number][] = []; // time, x, y of the last moments, for how hard it's thrown
     // On the window, because a quick flick leaves the pet behind before it can follow.
     const move = (m: globalThis.PointerEvent) => {
       const [dx, dy] = [m.clientX - clientX, m.clientY - clientY];
       if (!moved && Math.hypot(dx, dy) < 5) return; // a click, not a drag
       moved = held.current = true;
+      if (!el.classList.contains("held")) release(el.querySelector<HTMLElement>(".pet-body"));
       el.classList.add("held");
+      trail = [...trail.filter(([t]) => m.timeStamp - t < 90), [m.timeStamp, m.clientX, m.clientY]];
       el.style.left = `${between((px + dx) / window.innerWidth) * 100}%`;
       el.style.top = `${between((py + dy) / window.innerHeight, 0.12, 0.98) * 100}%`;
     };
-    const drop = () => {
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", drop);
-      window.removeEventListener("pointercancel", drop);
-      el.classList.remove("held");
+    const land = () => {
       held.current = false;
-      if (!moved) return;
-      if (!roam) return useSettings.getState().set({ petX: parseFloat(el.style.left) / 100, petY: parseFloat(el.style.top) / 100 });
+      if (!roam) return save(parseFloat(el.style.left) / 100, parseFloat(el.style.top) / 100);
       // Back onto the nearest place to stand, with a bounce.
       const p = perch();
       const b = el.getBoundingClientRect();
       spot.current = between((b.left + b.width / 2 - p.left) / p.width);
-      useSettings.getState().set({ petX: spot.current });
+      save(spot.current);
       settle.current?.();
+    };
+    const drop = (d: globalThis.PointerEvent) => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", drop);
+      window.removeEventListener("pointercancel", drop);
+      el.classList.remove("held");
+      if (!moved) return void (held.current = false);
+      // Letting go over the pet would also count as a click on it.
+      const noClick = (c: Event) => c.stopPropagation();
+      window.addEventListener("click", noClick, { capture: true, once: true });
+      setTimeout(() => window.removeEventListener("click", noClick, { capture: true }));
+      const [first, last] = [trail[0], trail[trail.length - 1]];
+      const secs = first && d.type === "pointerup" && d.timeStamp - last[0] < 60 ? (last[0] - first[0]) / 1000 : 0;
+      const cap = (v: number) => Math.max(-2600, Math.min(2600, v));
+      const [vx, vy] = secs > 0.01 ? [cap((last[1] - first[1]) / secs), cap((last[2] - first[2]) / secs)] : [0, 0];
+      if (still || Math.hypot(vx, vy) < 500) return land();
+      toss({ x: (parseFloat(el.style.left) / 100) * window.innerWidth, y: (parseFloat(el.style.top) / 100) * window.innerHeight, vx, vy });
+    };
+    const toss = (f: Flight) => {
+      const p = perch();
+      const half = el.offsetWidth / 2;
+      const room = {
+        left: half, right: window.innerWidth - half, top: el.offsetHeight * 0.7,
+        floor: (at: number) => (f.y <= p.y + 1 && at > p.left && at < p.left + p.width ? p.y : window.innerHeight * 0.98),
+      };
+      el.classList.add("flying");
+      const started = performance.now();
+      let then = started;
+      let turn = 0;
+      const frame = (now: number) => {
+        const dt = Math.min(0.032, (now - then) / 1000);
+        then = now;
+        const still = fly(f, dt, room);
+        turn += f.vx * dt * 0.35;
+        el.style.left = `${(f.x / window.innerWidth) * 100}%`;
+        el.style.top = `${(f.y / window.innerHeight) * 100}%`;
+        el.style.setProperty("--turn", `${turn.toFixed(1)}deg`);
+        if (!still && now - started < 5000) return void (air.current = requestAnimationFrame(frame));
+        el.classList.remove("flying");
+        el.style.removeProperty("--turn");
+        el.querySelector(".pet-body")?.dispatchEvent(new Event("pet-landed"));
+        land();
+      };
+      air.current = requestAnimationFrame(frame);
     };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", drop);
@@ -457,7 +545,7 @@ function Loose({ roam }: { roam: boolean }) {
   };
   return (
     <div ref={box} className={`loose-pet ${roam ? "roam" : `${x < 0.12 ? "at-left" : x > 0.88 ? "at-right" : ""}`}`} style={roam ? undefined : { left: `${x * 100}%`, top: `${y * 100}%` }} onPointerDown={grab}>
-      <PetBody />
+      <PetBody friend={friend} />
     </div>
   );
 }

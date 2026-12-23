@@ -7,7 +7,10 @@ import type { SourceId } from "./lyrics";
 
 export type Extra = "off" | "translate" | "romanize";
 /** A scrolling list, or one of the styles that show a line or two at a time. */
-export type LyricsStyle = "list" | "kinetic" | "karaoke" | "spotlight" | "word" | "type" | "bounce" | "stack" | "punch" | "blurrise" | "drop";
+const STYLES = ["list", "kinetic", "karaoke", "stack", "punch", "blurrise", "drop"] as const;
+export type LyricsStyle = (typeof STYLES)[number];
+/** A saved style that no longer exists becomes the scrolling list. */
+export const knownStyle = (s: unknown): LyricsStyle => STYLES.find((x) => x === s) ?? "list";
 type SongPref = { source?: SourceId; offset?: number };
 
 type LyricsPrefs = {
@@ -49,7 +52,11 @@ export const useLyricsPrefs = create<LyricsPrefs>()(
         }),
       set: (p) => set(p),
     }),
-    { name: "kairos.lyrics.v1" },
+    {
+      name: "kairos.lyrics.v1",
+      version: 1,
+      migrate: (old) => ({ ...(old as LyricsPrefs), style: knownStyle((old as LyricsPrefs).style) }),
+    },
   ),
 );
 

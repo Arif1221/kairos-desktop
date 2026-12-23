@@ -126,14 +126,14 @@ export const usePlayer = create<Player>()(
 
       playNext: (t) =>
         set((s) => {
-          if (!s.queue.length) return { queue: [t], index: 0, seq: s.seq + 1 };
+          if (!s.queue.length) return { queue: [t], index: 0, seq: s.seq + 1, position: 0, error: null };
           const queue = [...s.queue];
           queue.splice(s.index + 1, 0, t);
           return { queue };
         }),
 
       addToQueue: (t) =>
-        set((s) => (s.queue.length ? { queue: [...s.queue, t] } : { queue: [t], index: 0, seq: s.seq + 1 })),
+        set((s) => (s.queue.length ? { queue: [...s.queue, t] } : { queue: [t], index: 0, seq: s.seq + 1, position: 0, error: null })),
 
       removeAt: (i) =>
         set((s) => {

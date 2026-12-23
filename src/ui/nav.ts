@@ -23,6 +23,7 @@ export type Route =
 type Nav = {
   stack: Route[];
   index: number;
+  way: Way;
   route: () => Route;
   go: (r: Route) => void;
   replace: (r: Route) => void;
@@ -30,22 +31,30 @@ type Nav = {
   forward: () => void;
 };
 
-/** The player over the whole screen. */
+/** In the Centre layout the lyrics and Up next open on demand: whether they are. */
+export const usePanel = create<{ shown: boolean }>(() => ({ shown: false }));
+
+/** The window over the whole screen, as F11 does in a browser. */
 export const useFull = create<{ on: boolean }>(() => ({ on: false }));
+
+/** How you got to a page, so it comes in from that side: a menu page, deeper in, or back. */
+export type Way = "menu" | "in" | "back";
+const MENU_PAGES = new Set<Route["name"]>(["home", "search", "library", "liked", "history", "stats", "downloads", "localfiles", "settings"]);
 
 const same = (a: Route, b: Route) => JSON.stringify(a) === JSON.stringify(b);
 
 export const useNav = create<Nav>((set, get) => ({
   stack: [{ name: useSettings.getState().startPage }],
   index: 0,
+  way: "menu",
   route: () => get().stack[get().index],
   go: (r) =>
     set((s) => {
       if (same(s.stack[s.index], r)) return s;
       const stack = [...s.stack.slice(0, s.index + 1), r].slice(-50);
-      return { stack, index: stack.length - 1 };
+      return { stack, index: stack.length - 1, way: MENU_PAGES.has(r.name) ? "menu" : "in" };
     }),
   replace: (r) => set((s) => ({ stack: s.stack.map((x, i) => (i === s.index ? r : x)) })),
-  back: () => set((s) => ({ index: Math.max(0, s.index - 1) })),
-  forward: () => set((s) => ({ index: Math.min(s.stack.length - 1, s.index + 1) })),
+  back: () => set((s) => ({ index: Math.max(0, s.index - 1), way: "back" })),
+  forward: () => set((s) => ({ index: Math.min(s.stack.length - 1, s.index + 1), way: "in" })),
 }));

@@ -99,7 +99,7 @@ pub async fn stream_register(
     mime: String,
     length: u64,
     user_agent: String,
-    video: Option<bool>,
+    slot: Option<String>,
 ) -> Result<(), String> {
     if !valid_id(&id) {
         return Err("bad video id".into());
@@ -128,8 +128,13 @@ pub async fn stream_register(
     if map.len() > 64 {
         map.clear();
     }
-    // A music video's picture is a separate stream, served at /video/<id>.
-    let key = if video == Some(true) { format!("video/{id}") } else { id };
+    // The same id can be playing, previewing and downloading in different qualities, so each has its own place:
+    // "video" a music video's picture, "pre" a preview of one, "dl" and "dlv" a download's sound and picture.
+    let key = match slot.as_deref() {
+        None => id,
+        Some(s @ ("video" | "pre" | "dl" | "dlv")) => format!("{s}/{id}"),
+        Some(_) => return Err("bad slot".into()),
+    };
     map.insert(key, Entry { url, mime, length, user_agent });
     Ok(())
 }
@@ -174,6 +179,15 @@ pub fn protocol<R: tauri::Runtime>(
                 Some(p) => serve_file(&p, crate::local::mime_for(&p), &request),
             };
             responder.respond(response);
+            return;
+        }
+        // A downloaded video: /file/<song id>.
+        if let Some(song) = id.strip_prefix("file/") {
+            let path = valid_id(song).then(|| crate::offline::linked(&app, &format!("{song}.v"))).flatten();
+            responder.respond(match path {
+                Some(p) => serve_file(&p, "video/mp4", &request),
+                None => plain(StatusCode::NOT_FOUND, "not downloaded"),
+            });
             return;
         }
         // A song saved on this PC plays from the file, with no network at all.

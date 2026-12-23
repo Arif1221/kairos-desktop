@@ -1,16 +1,17 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { usePlayer } from "./player/store";
-import { seekBy, toggle, next, prev, useVideo } from "./player/engine";
-import { isLocalId } from "./library/localFiles";
+import { seekBy, shownVideo, toggle, next, prev, useVideo } from "./player/engine";
 import { useSettings, type Theme } from "./theme/settings";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { inTauri } from "./lib/http";
 import { checkForUpdate } from "./lib/updates";
-import { cover, deep, mix, pastel, readCover, tune, type Cover, type RGB } from "./theme/accent";
-import { useFull, useNav, type Route } from "./ui/nav";
+import { toast } from "./ui/toast";
+import { cover, deep, grain, mix, pastel, readCover, tune, type Cover, type RGB } from "./theme/accent";
+import { useFull, useNav, usePanel, type Route } from "./ui/nav";
 import { AskLayer, MenuLayer, useMenu } from "./ui/common";
 import { ErrorBoundary } from "./ui/ErrorBoundary";
 import { Downloads } from "./ui/downloads";
+import { SheetLayer } from "./ui/sheets";
 import { Import } from "./ui/importer";
 import { Artist, AutoList, Collection, LocalFiles, History, Home, Library, Liked, LocalPlaylist, Search, Stats } from "./ui/pages";
 import { BeatBackdrop } from "./ui/effects";
@@ -42,24 +43,34 @@ function Page({ route }: { route: Route }) {
 
 const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)) as RGB;
 // Light enough by default that you can still make out the artwork. In pixels of a 256px copy.
-const DEPTH = { clear: 6, soft: 12, dreamy: 24 };
+const DEPTH = { clear: 4.5, soft: 12, dreamy: 24 };
 const SLATE: RGB = [72, 76, 86];
 const PAGE: Record<Theme, RGB> = { light: [246, 246, 244], dark: [18, 18, 19], black: [0, 0, 0] };
 const WHITE: RGB = [255, 255, 255];
 const BLACK: RGB = [0, 0, 0];
 const TEXT: Record<Theme, RGB> = { light: [22, 22, 22], dark: [240, 240, 238], black: [240, 240, 238] };
 // The least page colour over the blurred cover. Hard-to-read covers get more.
-const TINT = { soft: 0.6, strong: 0.45, off: 1 };
+const TINT = { soft: 0.1, strong: 0, off: 1 };
+
+/** Windows' own light or dark setting, for the "system" theme. It changes while the app is open too. */
+const WINDOWS_DARK = matchMedia("(prefers-color-scheme: dark)");
+const onWindowsTheme = (tell: () => void) => {
+  WINDOWS_DARK.addEventListener("change", tell);
+  return () => WINDOWS_DARK.removeEventListener("change", tell);
+};
 
 /**
  * Sets the look and theme on <html>, and what comes from the playing cover:
  * --accent for text and icons (readable), --accent-fill for buttons,
- * --cover, the blurred picture behind every page, --shade, the black over it in the player,
+ * --cover, the blurred picture behind every page, --cover-deep, a dark one for the widget and videos, --shade, the black over that,
+ * --cover-player and --veil, the picture behind the player and what lies over it,
  * and --panel, the player's plain colour when there is no picture.
  */
 function useTheme() {
-  const { template, motion, theme, followArt, accent, blur, blurDepth, font, corners } = useSettings();
+  const { template, motion, theme: chosen, followArt, accent, blur, blurDepth, font, corners } = useSettings();
   const thumb = usePlayer((s) => s.queue[s.index]?.thumb);
+  const windowsDark = useSyncExternalStore(onWindowsTheme, () => WINDOWS_DARK.matches);
+  const theme: Theme = chosen !== "system" ? chosen : windowsDark ? "dark" : "light";
   useEffect(() => {
     const root = document.documentElement;
     Object.assign(root.dataset, { theme, template, motion, blur, font, corners });
@@ -69,24 +80,34 @@ function useTheme() {
       if (!live) return;
       const showing = c && blur !== "off";
       const colour = (followArt && c?.accent) || rgb(accent);
-      const spot = c && (theme === "light" ? c.dark : c.bright);
-      const tint = showing && spot ? cover(PAGE[theme], spot, TEXT[theme], TINT[blur], 7.2) : 1;
+      const back = c && (theme === "light" ? c.pale ?? c.deep : c.deep);
+      const spot = back?.spot;
+      const tint = showing && spot ? cover(PAGE[theme], spot, TEXT[theme], TINT[blur], 5.6) : 1;
       const behind = spot ? mix(PAGE[theme], spot, tint) : PAGE[theme];
       css("--bg", PAGE[theme]);
       css("--accent", tune(colour, behind, theme));
       css("--accent-fill", pastel(colour));
-      css("--panel", deep((followArt && c?.tone) || SLATE));
-      root.style.setProperty("--cover", showing ? `url(${c.blur})` : "none");
+      const light = theme === "light";
+      const plain = (followArt && c?.tone) || SLATE;
+      const shade = showing ? cover(BLACK, c.deep.spot, WHITE, 0, 5.6) : 0;
+      css("--hot", light ? tune(colour, behind, theme) : pastel(colour)); // the player's buttons and seek bar
+      css("--panel", light ? mix(WHITE, plain, 0.86) : deep(plain));
+      root.style.setProperty("--cover", back && showing ? `url(${back.url})` : "none");
+      root.style.setProperty("--cover-deep", showing ? `url(${c.deep.url})` : "none");
       root.style.setProperty("--tint", String(tint));
-      root.style.setProperty("--shade", String(showing ? cover(BLACK, c.bright, WHITE, 0.2, 6.2) : 0));
+      root.style.setProperty("--shade", String(shade));
+      root.style.setProperty("--cover-player", showing && back ? `url(${back.url})` : "none");
+      root.style.setProperty("--veil", String(!light ? shade : showing ? 0.3 : 0));
     };
-    if (thumb) void readCover(thumb, DEPTH[blurDepth]).then(apply);
+    if (thumb) void readCover(thumb, DEPTH[blurDepth], theme === "light").then(apply);
     else apply(null);
     return () => {
       live = false;
     };
   }, [theme, followArt, accent, thumb, template, motion, blur, blurDepth, font, corners]);
 }
+
+if (typeof document !== "undefined") document.documentElement.style.setProperty("--grain", grain());
 
 const ZOOM = { s: 0.9, m: 1, l: 1.12, xl: 1.25 };
 
@@ -136,9 +157,13 @@ function useShortcuts() {
       const typing = el.tagName === "INPUT" && (el as HTMLInputElement).type !== "range" || el.tagName === "TEXTAREA" || el.isContentEditable;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
-        const box = document.getElementById("search") as HTMLInputElement | null;
-        box?.focus();
-        box?.select();
+        // The open player hides the search box, so it closes first.
+        usePlayer.getState().patch({ nowOpen: false });
+        setTimeout(() => {
+          const box = document.getElementById("search") as HTMLInputElement | null;
+          box?.focus();
+          box?.select();
+        }, 60);
         return;
       }
       if (typing) {
@@ -175,15 +200,17 @@ function useShortcuts() {
           break;
         case "l":
         case "L":
+          usePanel.setState({ shown: true });
           p.patch(p.nowOpen && p.panel === "lyrics" ? { nowOpen: false } : { nowOpen: true, panel: "lyrics" });
           break;
         case "q":
         case "Q":
+          usePanel.setState({ shown: true });
           p.patch(p.nowOpen && p.panel === "queue" ? { nowOpen: false } : { nowOpen: true, panel: "queue" });
           break;
         case "f":
         case "F":
-          if (p.nowOpen && !useVideo.getState().on && !e.ctrlKey && !e.metaKey) useFull.setState((f) => ({ on: !f.on })); // a video has its own
+          if (p.nowOpen && !shownVideo(p.queue[p.index]?.id)(useVideo.getState()) && !e.ctrlKey && !e.metaKey) useFull.setState((f) => ({ on: !f.on })); // a video has its own
           break;
         case "Escape":
           if (useMenu.getState().open) break;
@@ -199,34 +226,76 @@ function useShortcuts() {
       if (e.button === 3) useNav.getState().back();
       if (e.button === 4) useNav.getState().forward();
     };
+    // On its own and first, so it works in a text box and with a sheet open too.
+    const onF11 = (e: KeyboardEvent) => {
+      if (e.key !== "F11") return;
+      e.preventDefault();
+      if (!e.repeat) useFull.setState((f) => ({ on: !f.on }));
+    };
+    window.addEventListener("keydown", onF11, true);
     window.addEventListener("keydown", onKey);
     window.addEventListener("mouseup", onMouse);
     return () => {
+      window.removeEventListener("keydown", onF11, true);
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("mouseup", onMouse);
     };
   }, []);
 }
 
+let toldFull = false; // how to leave full screen, said once
+
+/** True for `ms` after `open` turns false. */
+function useLeaving(open: boolean, ms: number): boolean {
+  const [was, setWas] = useState(open);
+  useEffect(() => {
+    if (open) return setWas(true);
+    const t = setTimeout(() => setWas(false), ms);
+    return () => clearTimeout(t);
+  }, [open, ms]);
+  return was && !open && ms > 0;
+}
+
 export default function App() {
   const route = useNav((s) => s.stack[s.index]);
   const nowOpen = usePlayer((s) => s.nowOpen && !!s.queue[s.index]);
-  const local = usePlayer((s) => isLocalId(s.queue[s.index]?.id ?? ""));
+  const playing = usePlayer((s) => s.queue[s.index]?.id);
   const template = useSettings((s) => s.template);
   const wide = useWide();
   // Sleeve keeps the player on the left all the time, so it has no bar and no separate full player.
-  // A video needs the whole window and has its own controls, so the panel steps aside for it.
-  const watching = useVideo((s) => s.on) && nowOpen && !local;
+  // A video over the whole player has its own controls, so the panel steps aside for it.
+  const watching = useVideo((s) => s.theater && !!shownVideo(playing)(s)) && nowOpen;
   const split = template === "sleeve" && wide && !watching;
   const full = useFull((f) => f.on);
   useEffect(() => {
-    if (!nowOpen || watching) useFull.setState({ on: false });
-  }, [nowOpen, watching]);
-  useEffect(() => {
     if (!full) return;
-    void wholeScreen(true);
-    return () => void wholeScreen(false);
+    void wholeScreen("app", true);
+    if (!toldFull) toast("Full screen. Press F11 or Esc to leave, or move to the top edge.");
+    toldFull = true;
+    return () => void wholeScreen("app", false);
   }, [full]);
+  // The player stays a moment after it's closed, so it can slide away. Not a video: that goes on in its corner.
+  const filming = useVideo((s) => !!shownVideo(playing)(s));
+  const leaving = useLeaving(nowOpen, filming ? 0 : 200);
+  const way = useNav((s) => s.way);
+  const main = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const el = main.current;
+    let t = 0;
+    const on = () => {
+      if (!t) el?.classList.add("scrolling");
+      clearTimeout(t);
+      t = window.setTimeout(() => {
+        t = 0;
+        el?.classList.remove("scrolling");
+      }, 100);
+    };
+    el?.addEventListener("scroll", on, { passive: true });
+    return () => {
+      clearTimeout(t);
+      el?.removeEventListener("scroll", on);
+    };
+  }, []);
   useTheme();
   useWindow();
   useShortcuts();
@@ -241,20 +310,20 @@ export default function App() {
     usePlayer.getState().patch({ nowOpen: false });
   }, [route]);
   return (
-    <div className={`app ${split ? "split" : ""} ${nowOpen ? "now" : ""} ${full ? "fs" : ""}`} onContextMenu={(e) => e.preventDefault()}>
+    <div className={`app ${split ? "split" : ""} ${nowOpen ? "now" : ""} ${leaving ? "leaving" : ""} ${full ? "fs" : ""}`} onContextMenu={(e) => e.preventDefault()}>
       <div className="backdrop" aria-hidden="true" />
       <TitleBar />
       <Sidebar />
       <TopBar />
       {split && <SleevePanel />}
-      <main className="main">
+      <main className="main" data-way={way} ref={main}>
         <ErrorBoundary key={JSON.stringify(route)} label="This page">
           <Page route={route} />
         </ErrorBoundary>
       </main>
-      {nowOpen && (
+      {(nowOpen || leaving) && (
         <ErrorBoundary label="Now Playing" onClose={() => usePlayer.getState().patch({ nowOpen: false })}>
-          <NowPlaying split={split} />
+          <NowPlaying split={split} wide={wide} />
         </ErrorBoundary>
       )}
       {!split && <PlayerBar />}
@@ -262,6 +331,7 @@ export default function App() {
       <BeatBackdrop />
       <WindowPet />
       <MenuLayer />
+      <SheetLayer />
       <AskLayer />
       <Toasts />
     </div>

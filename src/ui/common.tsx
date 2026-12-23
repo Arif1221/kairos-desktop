@@ -1,26 +1,32 @@
 // Shared pieces: artwork, artist links, the right-click menu, track lists and carousels.
 
-import { useEffect, useRef, useState, type ButtonHTMLAttributes, type MouseEvent, type ReactNode } from "react";
+import { memo, useEffect, useRef, useState, type ButtonHTMLAttributes, type MouseEvent, type ReactNode } from "react";
 import { isLocalId } from "../library/localFiles";
-import { download, isDownloaded, removeSaved, useOffline } from "../library/offline";
+import { isDownloaded, removeSaved, showFile, useOffline } from "../library/offline";
 import { create } from "zustand";
 import type { ArtistRef, Card, Track } from "../yt/types";
 import { usePlayer } from "../player/store";
 import { toggle } from "../player/engine";
 import { useLibrary } from "../library/store";
 import { useNav } from "./nav";
+import { askDownload, downloadSheet } from "./sheets";
 import { toast } from "./toast";
 import { useReorder } from "./reorder";
+import { useRows } from "./rows";
 import { time } from "../lib/format";
 import { IHeart, IHeartFill, IMore, IMusic, IPause, IPlay, IDownload } from "./icons";
 
-export function Art({ src, alt = "", className = "", round = false }: { src?: string; alt?: string; className?: string; round?: boolean }) {
-  const [broken, setBroken] = useState(false);
-  useEffect(() => setBroken(false), [src]);
+/** `small` is for rows: asks for a 120px copy, because decoding a big cover for every row makes scrolling stutter. */
+export function Art({ src: full, alt = "", className = "", round = false, small = false }: { src?: string; alt?: string; className?: string; round?: boolean; small?: boolean }) {
+  const [failed, setFailed] = useState<string[]>([]);
+  useEffect(() => setFailed([]), [full]);
+  const less = small ? full?.replace(/=w\d+-h\d+/, "=w120-h120") : full;
+  const src = less && failed.includes(less) ? full : less;
+  const broken = !!src && failed.includes(src);
   return (
     <div className={`art ${round ? "round" : ""} ${className}`}>
       {src && !broken ? (
-        <img src={src} alt={alt} loading="lazy" draggable={false} referrerPolicy="no-referrer" onError={() => setBroken(true)} />
+        <img src={src} alt={alt} loading="lazy" draggable={false} referrerPolicy="no-referrer" decoding="async" onError={() => setFailed((f) => [...f, src])} />
       ) : (
         <IMusic size={28} />
       )}
@@ -153,10 +159,19 @@ export function MenuLayer() {
   }, [open, close]);
   if (!open) return null;
   return (
-    <div ref={ref} className="menu" style={{ left: pos.x, top: pos.y }} role="menu" onContextMenu={(e) => e.preventDefault()}>
+    <div ref={ref} className={`menu ${pos.x > window.innerWidth - 500 ? "to-left" : ""}`} style={{ left: pos.x, top: pos.y }} role="menu" onContextMenu={(e) => e.preventDefault()}>
       <MenuList items={open.items} />
     </div>
   );
+}
+
+/** Moves a submenu up when it would run off the bottom of the window. */
+function keepInside(item: HTMLElement) {
+  const sub = item.querySelector<HTMLElement>(":scope > .sub");
+  if (!sub) return;
+  sub.style.top = "";
+  const over = sub.getBoundingClientRect().bottom - window.innerHeight + 8;
+  if (over > 0) sub.style.top = `${-5 - over}px`;
 }
 
 function MenuList({ items }: { items: MenuItem[] }) {
@@ -166,7 +181,7 @@ function MenuList({ items }: { items: MenuItem[] }) {
         it === "sep" ? (
           <div key={i} className="menu-sep" />
         ) : it.sub ? (
-          <div key={i} className="menu-item has-sub" role="menuitem" tabIndex={0}>
+          <div key={i} className="menu-item has-sub" role="menuitem" tabIndex={0} onMouseEnter={(e) => keepInside(e.currentTarget)} onFocus={(e) => keepInside(e.currentTarget)}>
             {it.label}
             <span className="menu-arrow">›</span>
             <div className="menu sub">
@@ -266,9 +281,13 @@ export function trackMenu(t: Track, extra: MenuItem[] = []): MenuItem[] {
         })),
       ],
     },
-    ...(local ? [] : [isDownloaded(t.id)
-      ? { label: "Remove download", onClick: () => void removeSaved([t.id]).then(() => toast("Download removed")) }
-      : { label: "Download", onClick: () => download([t]) }]),
+    ...(local ? [] : isDownloaded(t.id)
+      ? [
+          { label: "Download the video…", onClick: () => downloadSheet(t) },
+          ...(useOffline.getState().saved[t.id]?.path ? [{ label: "Show in folder", onClick: () => void showFile(t.id, false) }] : []),
+          { label: "Remove download", onClick: () => void removeSaved([t.id]).then((stuck) => stuck.length || toast("Download removed")) },
+        ]
+      : [{ label: "Download…", onClick: () => askDownload([t]) }]),
     "sep",
     ...(t.album?.id ? [{ label: "Go to album", onClick: () => nav.go({ name: "album", id: t.album!.id! }) }] : []),
     ...t.artists.filter((a) => a.id).map((a) => ({ label: `Go to ${a.name}`, onClick: () => nav.go({ name: "artist", id: a.id! }) })),
@@ -281,7 +300,7 @@ export function trackMenu(t: Track, extra: MenuItem[] = []): MenuItem[] {
 /** A small arrow before a downloaded song's title, or its progress while it downloads. */
 function SavedMark({ id }: { id: string }) {
   const kind = useOffline((s) => s.saved[id]?.kind);
-  const p = useOffline((s) => s.progress[id]);
+  const p = useOffline((s) => s.progress[id] ?? s.progress[`${id}.v`]);
   if (p !== undefined) return <span className="dl-mark busy" title="Downloading" style={{ ["--p" as string]: p }} />;
   if (kind !== "download") return null;
   return (
@@ -329,76 +348,110 @@ type ListProps = {
   onPick?: (i: number, range: boolean) => void;
 };
 
+type RowProps = {
+  t: Track;
+  i: number;
+  count: number;
+  current: boolean;
+  playing: boolean;
+  picked?: boolean; // undefined: not picking
+  mark: string;
+  showAlbum: boolean;
+  showArt: boolean;
+  numbered: boolean;
+  note?: string;
+  movable: boolean;
+  act: { current: RowActions };
+};
+type RowActions = {
+  play: (i: number) => void;
+  menu: (e: MouseEvent, t: Track, i: number) => void;
+  pick: (i: number, range: boolean) => void;
+  handle: (i: number) => ButtonHTMLAttributes<HTMLButtonElement>;
+};
+
+/** One song. Memoised, and its actions come through a ref, so scrolling only draws the rows that are new. */
+const TrackRow = memo(function TrackRow({ t, i, count, current, playing, picked, mark, showAlbum, showArt, numbered, note, movable, act }: RowProps) {
+  const go = useNav((s) => s.go);
+  const picking = picked !== undefined;
+  return (
+    <div
+      className={`track ${current ? "current" : ""} ${picked ? "picked" : ""} ${mark}`}
+      role="listitem"
+      aria-setsize={count}
+      aria-posinset={i + 1}
+      data-row={i}
+      onClick={picking ? (e) => !(e.target as HTMLElement).closest("button, input") && act.current.pick(i, e.shiftKey) : undefined}
+      onDoubleClick={() => !picking && act.current.play(i)}
+      onContextMenu={(e) => act.current.menu(e, t, i)}
+    >
+      <div className="t-num">
+        {picking ? (
+          <input type="checkbox" className="row-pick" aria-label={`Select ${t.title}`} checked={picked} onChange={(e) => act.current.pick(i, (e.nativeEvent as unknown as globalThis.MouseEvent).shiftKey)} />
+        ) : (
+          <>
+            <span className="num">{playing ? <span className="eq" aria-label="Playing"><i /><i /><i /></span> : numbered ? i + 1 : ""}</span>
+            <button className="row-play" title={playing ? "Pause" : "Play"} onClick={() => (current ? toggle() : act.current.play(i))}>
+              {playing ? <IPause size={16} /> : <IPlay size={16} />}
+            </button>
+          </>
+        )}
+      </div>
+      <div className="t-main">
+        {showArt && <Art small src={t.thumb} className="t-art" />}
+        <div className="t-text">
+          <div className="t-title" title={t.title}>
+            <SavedMark id={t.id} />
+            {t.title}
+          </div>
+          <Artists list={t.artists} className="t-artists" />
+        </div>
+      </div>
+      {showAlbum && (
+        <div className="t-album">
+          {t.album?.id ? (
+            <button className="link" onClick={() => go({ name: "album", id: t.album!.id! })}>
+              {t.album.name}
+            </button>
+          ) : (
+            t.album?.name ?? ""
+          )}
+        </div>
+      )}
+      <div className="t-end">
+        <LikeButton track={t} size={16} />
+        {note !== undefined && <span className="t-note">{note}</span>}
+        <span className="t-dur">{time(t.duration)}</span>
+        <button className="icon-btn more" title="More" onClick={(e) => act.current.menu(e, t, i)}>
+          <IMore size={18} />
+        </button>
+        {movable && <Grip {...act.current.handle(i)} />}
+      </div>
+    </div>
+  );
+});
+
 export function TrackList({ tracks, showAlbum = true, showArt = true, numbered = true, extraMenu, note, onPlay, onMove, picked, onPick }: ListProps) {
   const playList = usePlayer((s) => s.playList);
   const current = usePlayer((s) => s.queue[s.index]?.id);
   const playing = usePlayer((s) => s.playing);
-  const showMenu = useMenu((s) => s.show);
-  const go = useNav((s) => s.go);
-  const { handle, mark } = useReorder((a, b) => onMove?.(a, b));
-  const play = (i: number) => (onPlay ? onPlay(i) : playList(tracks, i));
-
+  const { handle, mark, held } = useReorder((a, b) => onMove?.(a, b));
+  const rows = useRows(tracks.length, held);
+  // The newest versions of these, for rows that were drawn earlier.
+  const act = useRef<RowActions>(null!);
+  act.current = {
+    play: (i) => (onPlay ? onPlay(i) : playList(tracks, i)),
+    menu: (e, t, i) => useMenu.getState().show(e, trackMenu(t, extraMenu?.(t, i))),
+    pick: (i, range) => onPick?.(i, range),
+    handle,
+  };
   return (
-    <div className={`tracklist ${showAlbum ? "with-album" : ""}`} role="list" data-list>
-      {tracks.map((t, i) => {
-        const isCur = t.id === current;
+    <div className={`tracklist ${showAlbum ? "with-album" : ""}`} role="list" data-list data-long={rows.long || undefined} ref={rows.ref} style={rows.style}>
+      {tracks.slice(rows.from, rows.to).map((t, n) => {
+        const i = rows.from + n;
         return (
-          <div
-            key={`${t.id}-${i}`}
-            className={`track ${isCur ? "current" : ""} ${picked?.(i) ? "picked" : ""} ${mark(i)}`}
-            role="listitem"
-            data-row={i}
-            onClick={picked && ((e) => !(e.target as HTMLElement).closest("button, input") && onPick?.(i, e.shiftKey))}
-            onDoubleClick={() => !picked && play(i)}
-            onContextMenu={(e) => showMenu(e, trackMenu(t, extraMenu?.(t, i)))}
-          >
-            <div className="t-num">
-              {picked ? (
-                <input type="checkbox" className="row-pick" aria-label={`Select ${t.title}`} checked={picked(i)} onChange={(e) => onPick?.(i, (e.nativeEvent as unknown as globalThis.MouseEvent).shiftKey)} />
-              ) : (
-                <>
-              <span className="num">{isCur && playing ? <span className="eq" aria-label="Playing"><i /><i /><i /></span> : numbered ? i + 1 : ""}</span>
-              <button
-                className="row-play"
-                title={isCur && playing ? "Pause" : "Play"}
-                onClick={() => (isCur ? toggle() : play(i))}
-              >
-                {isCur && playing ? <IPause size={16} /> : <IPlay size={16} />}
-              </button>
-                </>
-              )}
-            </div>
-            <div className="t-main">
-              {showArt && <Art src={t.thumb} className="t-art" />}
-              <div className="t-text">
-                <div className="t-title" title={t.title}>
-                  <SavedMark id={t.id} />
-                  {t.title}
-                </div>
-                <Artists list={t.artists} className="t-artists" />
-              </div>
-            </div>
-            {showAlbum && (
-              <div className="t-album">
-                {t.album?.id ? (
-                  <button className="link" onClick={() => go({ name: "album", id: t.album!.id! })}>
-                    {t.album.name}
-                  </button>
-                ) : (
-                  t.album?.name ?? ""
-                )}
-              </div>
-            )}
-            <div className="t-end">
-              <LikeButton track={t} size={16} />
-              {note && <span className="t-note">{note(t)}</span>}
-              <span className="t-dur">{time(t.duration)}</span>
-              <button className="icon-btn more" title="More" onClick={(e) => showMenu(e, trackMenu(t, extraMenu?.(t, i)))}>
-                <IMore size={18} />
-              </button>
-              {onMove && <Grip {...handle(i)} />}
-            </div>
-          </div>
+          <TrackRow key={`${t.id}-${i}`} t={t} i={i} count={tracks.length} current={t.id === current} playing={t.id === current && playing} picked={picked?.(i)}
+            mark={mark(i)} showAlbum={showAlbum} showArt={showArt} numbered={numbered} note={note?.(t)} movable={!!onMove} act={act} />
         );
       })}
     </div>
@@ -466,7 +519,9 @@ export function Carousel({ title, children, action }: { title: string; children:
 }
 
 /** A grid of small song rows, like YouTube Music's "Quick picks". */
-export function QuickPicks({ title, tracks }: { title: string; tracks: Track[] }) {
+/** With `short`, only that many show until you ask for the rest; playing one still queues them all. */
+export function QuickPicks({ title, tracks, short = tracks.length }: { title: string; tracks: Track[]; short?: number }) {
+  const [all, setAll] = useState(false);
   const playList = usePlayer((s) => s.playList);
   const current = usePlayer((s) => s.queue[s.index]?.id);
   const showMenu = useMenu((s) => s.show);
@@ -474,9 +529,10 @@ export function QuickPicks({ title, tracks }: { title: string; tracks: Track[] }
     <section className="shelf">
       <div className="shelf-head">
         <h2>{title}</h2>
+        {tracks.length > short && <button className="link more-link" onClick={() => setAll(!all)}>{all ? "Show less" : `Show all ${tracks.length}`}</button>}
       </div>
       <div className="quickpicks">
-        {tracks.map((t, i) => (
+        {(all ? tracks : tracks.slice(0, short)).map((t, i) => (
           <div
             key={`${t.id}-${i}`}
             className={`qp ${t.id === current ? "current" : ""}`}
@@ -486,7 +542,7 @@ export function QuickPicks({ title, tracks }: { title: string; tracks: Track[] }
             onKeyDown={(e) => e.key === "Enter" && playList(tracks, i, { radio: true })}
             onContextMenu={(e) => showMenu(e, trackMenu(t))}
           >
-            <Art src={t.thumb} className="qp-art" />
+            <Art small src={t.thumb} className="qp-art" />
             <div className="t-text">
               <div className="t-title">{t.title}</div>
               <Artists list={t.artists} className="t-artists" />
