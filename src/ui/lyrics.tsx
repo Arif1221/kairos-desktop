@@ -13,6 +13,8 @@ import { toast } from "./toast";
 import { useMenu, type MenuItem } from "./common";
 import { useBeat } from "./effects";
 import { isKinetic, KINETIC, KineticStage } from "./kinetic";
+import { SceneView } from "./scene";
+import { IScene } from "./icons";
 import { LyricsEmpty, LyricsWait } from "./states";
 
 export const MODES: [LyricsStyle, string][] = [
@@ -166,8 +168,12 @@ export function LyricsView({ track, focus, page, settings }: ViewProps) {
     "sep",
     { label: "All lyrics settings", onClick: settings },
   ];
+  const watch = useSettings((s) => s.watch);
   const button = (
-    <button className="icon-btn lyr-menu" title="Lyrics options" aria-label="Lyrics options" onClick={(e) => showMenu(e, menu())}>Aa</button>
+    <div className="lyr-tools">
+      <button className={`icon-btn ${watch ? "on" : ""}`} title={watch ? "Show the lyrics" : "Watch a scene instead"} aria-label="Watch a scene instead of lyrics" aria-pressed={watch} onClick={() => set({ watch: !watch })}><IScene size={20} /></button>
+      <button className="icon-btn lyr-menu" title="Lyrics options" aria-label="Lyrics options" onClick={(e) => showMenu(e, menu())}>Aa</button>
+    </div>
   );
   const nudge = timing && lines && (
     <div className="lyr-nudge" role="group" aria-label="Lyrics timing">
@@ -188,13 +194,14 @@ export function LyricsView({ track, focus, page, settings }: ViewProps) {
       />
     );
   }
+  if (watch) return <SceneView song={track.id} menu={button} back={() => set({ watch: false })} />;
   if (res.loading && !res.data) return <LyricsWait />;
   // Services mark a song without words in their own ways: one word, or timed lines with nothing in them.
   const wordless = lines ? !lines.some((l) => /[\p{L}\p{N}]/u.test(l.text)) : !!res.data?.plain && /^\W*instrumental\W*$/i.test(res.data.plain);
   if (!res.data || wordless) {
     const why = wordless ? "instrumental" : !anySource && source === "auto" ? "off" : res.error ? "failed" : "none";
     const from = source === "auto" ? undefined : SOURCES.find(([id]) => id === source)?.[1];
-    return <LyricsEmpty why={why} from={from} again={res.reload} write={() => setEditing(true)} source={(e) => showMenu(e, sources())} settings={settings} />;
+    return <LyricsEmpty song={track.id} menu={button} why={why} from={from} again={res.reload} write={() => setEditing(true)} source={(e) => showMenu(e, sources())} settings={settings} />;
   }
   if (!lines) {
     return (

@@ -37,6 +37,7 @@ export const IHeart = make("M19.5 12.6 12 20l-7.5-7.4A5 5 0 1 1 12 6a5 5 0 1 1 7
 export const IHeartFill = make("M19.5 12.6 12 20l-7.5-7.4A5 5 0 1 1 12 6a5 5 0 1 1 7.5 6.6z");
 export const IVolume = make(["M11 5 6 9H2v6h4l5 4z", "M15.5 8.5a5 5 0 0 1 0 7", "M19 5a10 10 0 0 1 0 14"], false);
 export const IMute = make(["M11 5 6 9H2v6h4l5 4z", "M22 9l-6 6", "M16 9l6 6"], false);
+export const IScene = make(["M3 5.5h18v13H3z", "M3 16l5-5 4 4 3-3 6 5", "M16.5 9.2v.01"], false);
 export const ILyrics = make(["M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3z", "M5.5 11a6.5 6.5 0 0 0 13 0", "M12 17.5V21"], false);
 export const IQueue = make(["M3 6h13", "M3 12h13", "M3 18h9", "M17 15l4 3-4 3z"], false);
 export const IExpand = make(["M15 3h6v6", "M9 21H3v-6", "M21 3l-7 7", "M3 21l7-7"], false);

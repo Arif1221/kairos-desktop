@@ -101,7 +101,7 @@
 /* In Marquee the page and its pictures run on under it. */
 [data-template="marquee"] .app.rail > .main { grid-column: 1 / -1; }
 [data-template="marquee"] .app.rail > .main > .page { --left: calc(88px + var(--pad)); }
-[data-template="marquee"] .sidebar.sd-rail { background: rgb(var(--bg) / 0.72); backdrop-filter: blur(22px) saturate(1.3); box-shadow: 0 16px 40px rgb(0 0 0 / 0.3); }
+[data-template="marquee"] .sidebar.sd-rail { background: var(--sheen), var(--pane); box-shadow: 0 16px 40px rgb(0 0 0 / 0.3); }
 /* The library beside it */
 .sd-fly { position: absolute; z-index: 28; left: 94px; top: 12px; bottom: calc(var(--bar-h) + 12px); width: 312px; padding: 10px 14px 0; display: flex; flex-direction: column; border-radius: 26px; border: 1px solid rgb(var(--line)); background: rgb(var(--pop)); box-shadow: 0 24px 60px rgb(0 0 0 / 0.4); animation: fly 0.22s var(--out); }
 @keyframes fly { from { opacity: 0; transform: translateX(-14px); } }
@@ -140,3 +140,4 @@
 .sw-words i:nth-child(3) { left: 5%; width: 24%; top: 24%; height: 24%; background: repeating-linear-gradient(#fff 0 8px, transparent 8px 13px); }
 .sw-words i:nth-child(4) { left: 5%; width: 26%; top: 57%; bottom: 7%; background: conic-gradient(#e2745a 25%, #6b3a86 0 50%, #ffc066 0 75%, #24577a 0) 0 0 / 50% 50%; }
 [data-template="marquee"] .sd-fly { background: color-mix(in srgb, rgb(var(--bg)) 93%, rgb(var(--text))); }
+[data-template="marquee"] .app.rail > .topbar::before { left: -88px !important; }

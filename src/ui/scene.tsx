@@ -1,0 +1,123 @@
+// A drawn scene to watch: when a song has no words, instead of the lyrics, and behind an empty player.
+
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { feel, follower, pulse, STILL } from "../player/pulse";
+import { usePlayer } from "../player/store";
+import { useSettings } from "../theme/settings";
+import { IBack, IForward } from "./icons";
+import { makeScene, SCENE_IDS, SCENE_NAMES, sceneOf, type SceneId } from "./sceneArt";
+
+const SPEED = { off: 0, slow: 0.6, normal: 1, fast: 1.5 };
+const MOST = 1.6e6; // dots in one frame; past that a scene is drawn a little smaller and stretched
+const FADE = 0.9;
+const LEAST = 12; // ms between two frames
+
+/** The scene picked in Settings, or the one that belongs to this song. */
+export function useSceneOf(song: string): SceneId {
+  const picked = useSettings((s) => s.scene);
+  return picked === "auto" ? sceneOf(song) : picked;
+}
+
+export function Scene({ id, idle = false }: { id: SceneId; idle?: boolean }) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const speed = useSettings((s) => SPEED[s.motion]);
+  // It goes with the music and rests with it. With nothing to play (`idle`) it goes on by itself.
+  const going = usePlayer((s) => s.playing) || idle;
+  const live = useRef({ id, going, speed, wake: () => {} });
+  Object.assign(live.current, { id, going, speed });
+  useEffect(() => live.current.wake(), [id, going, speed]);
+  useEffect(() => {
+    const el = canvas.current!;
+    const g = el.getContext("2d", { alpha: false })!;
+    const now = live.current;
+    const follow = follower("normal", "silky");
+    let frame: ReturnType<typeof makeScene> | null = null;
+    let made = "", t = 20, last = 0, asked = 0, pace = now.going ? 1 : 0, old: HTMLCanvasElement | null = null, left = 0;
+    const stop = feel();
+    const draw = (at: number) => {
+      asked = 0;
+      if (last && at - last < LEAST) return wake(); // every second frame of a fast screen is plenty here, for half the work
+      const dt = last ? Math.min(0.05, (at - last) / 1000) : 0.016;
+      last = at;
+      const { clientWidth: cw, clientHeight: ch } = el;
+      if (!cw || !ch) return;
+      const accent = getComputedStyle(document.documentElement).getPropertyValue("--accent-fill").trim() || "240 177 60";
+      const want = `${now.id}|${cw}x${ch}|${accent}`;
+      if (want !== made) {
+        // The next scene, or this one in the next song's colours, melts in over the last frame.
+        if (made && now.speed) {
+          old = document.createElement("canvas");
+          (old.width = el.width), (old.height = el.height);
+          old.getContext("2d")!.drawImage(el, 0, 0);
+          left = made.split("|")[1] === `${cw}x${ch}` ? 1 : 0;
+        }
+        const scale = Math.min(devicePixelRatio || 1, Math.sqrt(MOST / (cw * ch)));
+        (el.width = Math.round(cw * scale)), (el.height = Math.round(ch * scale));
+        frame = makeScene(now.id, el.width, el.height, accent.split(/\s+/).map(Number) as [number, number, number]);
+        made = want;
+      }
+      pace += ((now.going ? 1 : 0) - pace) * (1 - Math.exp(-dt / 0.35));
+      const step = dt * pace * now.speed;
+      t += step;
+      frame!(g, t, step, follow(now.going && now.speed ? pulse : STILL, dt));
+      if (old && left > 0) {
+        g.globalAlpha = left;
+        g.drawImage(old, 0, 0, el.width, el.height);
+        g.globalAlpha = 1;
+        left -= dt / FADE;
+        if (left <= 0) old = null;
+      }
+      if (now.speed && (now.going || pace > 0.01 || old)) wake();
+      else last = 0;
+    };
+    const wake = () => {
+      if (!asked) asked = requestAnimationFrame(draw);
+    };
+    now.wake = wake;
+    wake();
+    const size = new ResizeObserver(wake);
+    size.observe(el);
+    const colours = new MutationObserver(wake); // useTheme writes them on <html>
+    colours.observe(document.documentElement, { attributes: true, attributeFilter: ["style"] });
+    return () => {
+      cancelAnimationFrame(asked);
+      now.wake = () => {};
+      size.disconnect();
+      colours.disconnect();
+      stop();
+    };
+  }, []);
+  return <canvas ref={canvas} className="scene" role="img" aria-label={`${SCENE_NAMES[id]}, moving with the music`} />;
+}
+
+/** The scene in the place of the lyrics. `children` lie over it: why there are no words, and what to do about it. */
+export function SceneView({ song, menu, back, children }: { song: string; menu?: ReactNode; back?: () => void; children?: ReactNode }) {
+  const set = useSettings((s) => s.set);
+  const auto = useSettings((s) => s.scene === "auto");
+  const own = sceneOf(song);
+  const id = useSceneOf(song);
+  // The arrows look around without changing the setting; the next song has its own scene again.
+  const [other, setOther] = useState<SceneId | null>(null);
+  useEffect(() => setOther(null), [song]);
+  const shown = (auto && other) || id;
+  const go = (by: number) => {
+    const next = SCENE_IDS[(SCENE_IDS.indexOf(shown) + by + SCENE_IDS.length) % SCENE_IDS.length];
+    if (auto) setOther(next === own ? null : next);
+    else set({ scene: next });
+  };
+  return (
+    <div className="lyr-wrap scene-wrap">
+      {menu}
+      <div className="scene-box">
+        <Scene id={shown} />
+        {children}
+        <div className="scene-bar">
+          <button className="icon-btn" title="Previous scene" aria-label="Previous scene" onClick={() => go(-1)}><IBack size={18} /></button>
+          <span aria-live="polite">{SCENE_NAMES[shown]}</span>
+          <button className="icon-btn" title="Next scene" aria-label="Next scene" onClick={() => go(1)}><IForward size={18} /></button>
+          {back && <button className="pill sm" onClick={back}>Show lyrics</button>}
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -14,20 +14,22 @@ import { toast } from "./toast";
 import { useReorder } from "./reorder";
 import { useRows } from "./rows";
 import { time } from "../lib/format";
+import { isMissing, picture } from "../lib/picture";
 import { useCutOff } from "../lib/online";
 import { IHeart, IHeartFill, IMore, IMusic, IPause, IPlay, IDownload } from "./icons";
 
-/** `small` is for rows: asks for a 120px copy, because decoding a big cover for every row makes scrolling stutter. */
-export function Art({ src: full, alt = "", className = "", round = false, small = false }: { src?: string; alt?: string; className?: string; round?: boolean; small?: boolean }) {
+/** `size` is how wide it is shown, in CSS pixels. `small` is for rows: decoding a big cover for every row makes scrolling stutter. */
+export function Art({ src: full, alt = "", className = "", round = false, small = false, size = small ? 56 : 220 }: { src?: string; alt?: string; className?: string; round?: boolean; small?: boolean; size?: number }) {
   const [failed, setFailed] = useState<string[]>([]);
   useEffect(() => setFailed([]), [full]);
-  const less = small ? full?.replace(/=w\d+-h\d+/, "=w120-h120") : full;
-  const src = less && failed.includes(less) ? full : less;
+  const fit = picture(full, size);
+  const src = fit && failed.includes(fit) ? full : fit;
   const broken = !!src && failed.includes(src);
   return (
     <div className={`art ${round ? "round" : ""} ${className}`}>
       {src && !broken ? (
-        <img src={src} alt={alt} loading="lazy" draggable={false} referrerPolicy="no-referrer" decoding="async" onError={() => setFailed((f) => [...f, src])} />
+        <img src={src} alt={alt} loading="lazy" draggable={false} referrerPolicy="no-referrer" decoding="async" onError={() => setFailed((f) => [...f, src])}
+          onLoad={(e) => src !== full && isMissing(e.currentTarget) && setFailed((f) => [...f, src])} />
       ) : (
         <IMusic size={28} />
       )}

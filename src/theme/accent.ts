@@ -154,84 +154,99 @@ export function grain(): string {
   return `url(${c.toDataURL()})`;
 }
 
+/**
+ * The picture, in a form whose pixels can be read. The web view loads it, so it comes from its cache when it has it,
+ * and a server address that doesn't answer is passed over (the app's own fetch waits for it for good, and then the
+ * colours never came). That fetch is only for servers that don't let a page read their pictures.
+ */
+async function pixels(url: string): Promise<HTMLImageElement> {
+  const load = async (src: string) => {
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.referrerPolicy = "no-referrer";
+    img.src = src;
+    await img.decode();
+    return img;
+  };
+  try {
+    return await load(url);
+  } catch {
+    const res = await httpFetch(url, { signal: AbortSignal.timeout(15_000) });
+    if (!res.ok) throw new Error(String(res.status));
+    const local = URL.createObjectURL(await res.blob());
+    return load(local).finally(() => URL.revokeObjectURL(local));
+  }
+}
+
 export async function readCover(url: string, blur: number, pale: boolean): Promise<Cover | null> {
   const key = `${blur}|${pale}|${url}`;
   const hit = cache.get(key);
   if (hit) return hit;
   try {
-    const res = await httpFetch(url);
-    if (!res.ok) return null;
-    const blobUrl = URL.createObjectURL(await res.blob());
-    try {
-      const img = new Image();
-      img.src = blobUrl;
-      await img.decode();
-      const size = 32;
-      const canvas = document.createElement("canvas");
-      canvas.width = canvas.height = size;
-      const ctx = canvas.getContext("2d", { willReadFrequently: true });
-      if (!ctx) return null;
-      ctx.drawImage(img, 0, 0, size, size);
-      const px = ctx.getImageData(0, 0, size, size).data;
-      const scored: { rgb: RGB; score: number }[] = [];
-      for (let i = 0; i < px.length; i += 4) {
-        const rgb: RGB = [px[i], px[i + 1], px[i + 2]];
-        const [, s, l] = rgbToHsl(rgb);
-        // Saturation counts most; very dark or very light pixels count less.
-        const score = s * (1 - Math.abs(l - 0.5) * 1.6);
-        scored.push({ rgb, score });
-      }
-      scored.sort((a, b) => b.score - a.score);
-      const top = scored.slice(0, Math.max(8, scored.length >> 4));
-      const avg = top
-        .reduce<RGB>((acc, p) => [acc[0] + p.rgb[0], acc[1] + p.rgb[1], acc[2] + p.rgb[2]], [0, 0, 0])
-        .map((v) => Math.round(v / top.length)) as RGB;
-      const all: RGB = [0, 0, 0];
-      for (let i = 0; i < px.length; i += 4) {
-        all[0] += px[i];
-        all[1] += px[i + 1];
-        all[2] += px[i + 2];
-      }
-      const n = px.length / 4;
-      // Blurred once here, then only stretched, so the background costs nothing while it's on screen.
-      const soft = document.createElement("canvas");
-      soft.width = soft.height = 256;
-      const sctx = soft.getContext("2d");
-      if (!sctx) return null;
-      sctx.filter = `blur(${blur}px) saturate(1.6)`;
-      const edge = blur * 2.5;
-      sctx.drawImage(img, -edge, -edge, 256 + edge * 2, 256 + edge * 2); // bigger than the canvas, so the blur has no see-through edges
-      sctx.filter = "none";
-      // A soft light in the cover's strongest colour, from two corners.
-      for (const [x, y, r, a] of [[30, 10, 170, 0.5], [250, 230, 150, 0.34]]) {
-        const light = sctx.createRadialGradient(x, y, 0, x, y, r);
-        light.addColorStop(0, `rgb(${avg.join(" ")} / ${a})`);
-        light.addColorStop(1, `rgb(${avg.join(" ")} / 0)`);
-        sctx.fillStyle = light;
-        sctx.fillRect(0, 0, 256, 256);
-      }
-      const plain = sctx.getImageData(0, 0, 256, 256);
-      const backdrop = (light: boolean): Backdrop => {
-        if (light) {
-          // Black made lighter is only grey, so dark parts take some of the cover's colour first.
-          sctx.putImageData(plain, 0, 0);
-          sctx.globalCompositeOperation = "lighten";
-          sctx.fillStyle = `rgb(${avg.join(" ")} / 0.5)`;
-          sctx.fillRect(0, 0, 256, 256);
-          sctx.globalCompositeOperation = "source-over";
-        }
-        const out = new ImageData(new Uint8ClampedArray(light ? sctx.getImageData(0, 0, 256, 256).data : plain.data), 256, 256);
-        const spot = regrade(out.data, 256, light);
-        sctx.putImageData(out, 0, 0);
-        return { url: soft.toDataURL("image/jpeg", 0.92), spot };
-      };
-      const cover: Cover = { accent: avg, tone: all.map((v) => Math.round(v / n)) as RGB, deep: backdrop(false), ...(pale && { pale: backdrop(true) }) };
-      if (cache.size >= MAX_COVERS) cache.delete(cache.keys().next().value!);
-      cache.set(key, cover);
-      return cover;
-    } finally {
-      URL.revokeObjectURL(blobUrl);
+    const img = await pixels(url);
+    const size = 32;
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = size;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    if (!ctx) return null;
+    ctx.drawImage(img, 0, 0, size, size);
+    const px = ctx.getImageData(0, 0, size, size).data;
+    const scored: { rgb: RGB; score: number }[] = [];
+    for (let i = 0; i < px.length; i += 4) {
+      const rgb: RGB = [px[i], px[i + 1], px[i + 2]];
+      const [, s, l] = rgbToHsl(rgb);
+      // Saturation counts most; very dark or very light pixels count less.
+      const score = s * (1 - Math.abs(l - 0.5) * 1.6);
+      scored.push({ rgb, score });
     }
+    scored.sort((a, b) => b.score - a.score);
+    const top = scored.slice(0, Math.max(8, scored.length >> 4));
+    const avg = top
+      .reduce<RGB>((acc, p) => [acc[0] + p.rgb[0], acc[1] + p.rgb[1], acc[2] + p.rgb[2]], [0, 0, 0])
+      .map((v) => Math.round(v / top.length)) as RGB;
+    const all: RGB = [0, 0, 0];
+    for (let i = 0; i < px.length; i += 4) {
+      all[0] += px[i];
+      all[1] += px[i + 1];
+      all[2] += px[i + 2];
+    }
+    const n = px.length / 4;
+    // Blurred once here, then only stretched, so the background costs nothing while it's on screen.
+    const soft = document.createElement("canvas");
+    soft.width = soft.height = 256;
+    const sctx = soft.getContext("2d");
+    if (!sctx) return null;
+    sctx.filter = `blur(${blur}px) saturate(1.6)`;
+    const edge = blur * 2.5;
+    sctx.drawImage(img, -edge, -edge, 256 + edge * 2, 256 + edge * 2); // bigger than the canvas, so the blur has no see-through edges
+    sctx.filter = "none";
+    // A soft light in the cover's strongest colour, from two corners.
+    for (const [x, y, r, a] of [[30, 10, 170, 0.5], [250, 230, 150, 0.34]]) {
+      const light = sctx.createRadialGradient(x, y, 0, x, y, r);
+      light.addColorStop(0, `rgb(${avg.join(" ")} / ${a})`);
+      light.addColorStop(1, `rgb(${avg.join(" ")} / 0)`);
+      sctx.fillStyle = light;
+      sctx.fillRect(0, 0, 256, 256);
+    }
+    const plain = sctx.getImageData(0, 0, 256, 256);
+    const backdrop = (light: boolean): Backdrop => {
+      if (light) {
+        // Black made lighter is only grey, so dark parts take some of the cover's colour first.
+        sctx.putImageData(plain, 0, 0);
+        sctx.globalCompositeOperation = "lighten";
+        sctx.fillStyle = `rgb(${avg.join(" ")} / 0.5)`;
+        sctx.fillRect(0, 0, 256, 256);
+        sctx.globalCompositeOperation = "source-over";
+      }
+      const out = new ImageData(new Uint8ClampedArray(light ? sctx.getImageData(0, 0, 256, 256).data : plain.data), 256, 256);
+      const spot = regrade(out.data, 256, light);
+      sctx.putImageData(out, 0, 0);
+      return { url: soft.toDataURL("image/jpeg", 0.92), spot };
+    };
+    const cover: Cover = { accent: avg, tone: all.map((v) => Math.round(v / n)) as RGB, deep: backdrop(false), ...(pale && { pale: backdrop(true) }) };
+    if (cache.size >= MAX_COVERS) cache.delete(cache.keys().next().value!);
+    cache.set(key, cover);
+    return cover;
   } catch {
     return null;
   }

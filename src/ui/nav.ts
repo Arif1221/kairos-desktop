@@ -34,7 +34,7 @@ type Nav = {
 /** In the Centre layout the lyrics and Up next open on demand: whether they are. */
 export const usePanel = create<{ shown: boolean }>(() => ({ shown: false }));
 
-/** In Marquee: the picture the open page takes its colours from, when that isn't the playing cover. */
+/** In Marquee: the open page's picture. The app takes its colours from it until something plays. */
 export const useMood = create<{ thumb?: string }>(() => ({}));
 
 /** The library panel beside the slim side menu. */

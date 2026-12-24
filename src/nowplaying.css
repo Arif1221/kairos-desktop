@@ -7,8 +7,8 @@
 .np-head { pointer-events: none; }
 .np-head > * { pointer-events: auto; }
 /* "Aa" sits beside the window buttons. */
-.nowplaying .lyr-menu { z-index: 5; top: -47px; right: max(0px, calc(var(--winbtns) - var(--pad) + 4px)); }
-.nowplaying:is(.focus, .beside) .lyr-menu { top: -41px; }
+.nowplaying .lyr-tools { z-index: 5; top: -47px; right: max(0px, calc(var(--winbtns) - var(--pad) + 4px)); }
+.nowplaying:is(.focus, .beside) .lyr-tools { top: -37px; }
 /* ---- audio or video, at the top of the cover ---- */
 .cover-box { position: relative; }
 .mode-switch {
@@ -159,3 +159,23 @@
 [data-theme="light"] :is(.lay-stage, .lay-centre) .np-art, [data-theme="light"] .deck-item[data-d="0"] .art { box-shadow: 0 20px 50px rgb(0 0 0 / 0.22); }
 [data-theme="light"] .lay-cover .np-head > .icon-btn:first-child { background: rgb(255 255 255 / 0.72); }
 .mode-switch.looking svg { animation: pulse 1.1s ease-in-out infinite; }
+
+/* ---- a scene to watch (scene.tsx) ---- */
+.scene { display: block; width: 100%; height: 100%; }
+.scene-box { position: relative; flex: 1; min-height: 0; overflow: hidden; border-radius: 24px; background: #0b0a10; color: #fff; --text: 255 255 255; --muted: 255 255 255 / 0.78; box-shadow: 0 0 0 1px rgb(255 255 255 / 0.08); }
+.scene-box > .scene { position: absolute; inset: 0; }
+.scene-say, .scene-bar { position: absolute; left: 0; right: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; padding: 16px; text-align: center; text-shadow: 0 1px 10px rgb(0 0 0 / 0.6); }
+.scene-say { top: 0; padding-bottom: 40px; font-weight: 600; background: linear-gradient(rgb(0 0 0 / 0.5), transparent); }
+.scene-say span { flex: 1 0 100%; }
+.scene-box .pill { color: #fff; border-color: transparent; background: rgb(255 255 255 / 0.18); }
+.scene-box .pill:hover { background: rgb(255 255 255 / 0.3); }
+.scene-bar { bottom: 0; padding-top: 44px; font-size: 14px; font-weight: 600; background: linear-gradient(transparent, rgb(0 0 0 / 0.5)); opacity: 0; transition: opacity 0.25s ease; }
+.scene-bar .icon-btn { color: #fff; }
+.scene-bar .pill { margin-left: 6px; }
+.scene-box:is(:hover, :focus-within) .scene-bar { opacity: 1; }
+.nothing:has(> .scene) { --text: 255 255 255; --muted: 255 255 255 / 0.84; color: #fff; text-shadow: 0 1px 12px rgb(0 0 0 / 0.6); }
+.nothing > .scene { position: absolute; z-index: -1; inset: 0; filter: brightness(0.72); }
+.scene-preview { height: 230px; margin-bottom: 4px; overflow: hidden; border-radius: 16px; background: #0b0a10; }
+.sleeve:has(> .nothing > .scene) { position: relative; isolation: isolate; overflow: hidden; }
+.nothing:has(> .scene) .btn:not(.primary) { color: #fff; border-color: transparent; background: rgb(255 255 255 / 0.2); text-shadow: none; }
+.nothing:has(> .scene) .btn.primary { text-shadow: none; }

@@ -478,7 +478,7 @@ function Deck({ track, film }: { track: Track; film: boolean }) {
         return (
           // The same element moves over when the song changes, so the covers slide.
           <div key={`${t.id}-${i}`} className={`deck-item ${d ? "" : "cover"}`} data-d={d}>
-            {!d && film ? <div className="video-slot" /> : <Art src={d ? t.thumb : t.thumb?.replace(/=w\d+-h\d+/, "=w1080-h1080")} />}
+            {!d && film ? <div className="video-slot" /> : <Art src={t.thumb} size={d ? 320 : 900} />}
             {!d && film ? null : d ? <button className="deck-go" title={`Play ${t.title}`} onClick={() => usePlayer.getState().playAt(i)} /> : <ModeSwitch track={track} />}
           </div>
         );
@@ -610,7 +610,7 @@ export function NowPlaying({ split, wide }: { split: boolean; wide: boolean }) {
       </div>
       {layout === "cover" ? (
         <>
-          <div className={`np-bleed ${video ? "video-slot" : ""}`} aria-hidden="true">{!video && <Art src={track.thumb?.replace(/=w\d+-h\d+/, "=w1080-h1080")} />}</div>
+          <div className={`np-bleed ${video ? "video-slot" : ""}`} aria-hidden="true">{!video && <Art src={track.thumb} size={900} />}</div>
           <div className={`np-title ${track.title.length > 44 ? "xs" : track.title.length > 18 ? "sm" : ""}`}><Meta track={track} like={false} /></div>
           <div className="np-col">{side}{dock}</div>
         </>

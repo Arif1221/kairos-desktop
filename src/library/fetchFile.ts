@@ -1,6 +1,7 @@
 // One download from start to finish: YouTube's streams into temporary files, then one normal file with
 // its details inside. Rust does the fetching and the disk (src-tauri/src/files.rs).
 
+import { picture } from "../lib/picture";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { CustomSource, StreamTarget, type StreamTargetChunk } from "mediabunny";
@@ -21,9 +22,10 @@ export const lyricsText = (l: Lyrics | null): string | undefined => (l?.synced ?
 
 async function coverOf(t: Track): Promise<Tags["cover"]> {
   // Players want a JPEG; "-rj" asks Google for one.
-  const url = t.thumb?.replace(/=w\d+-h\d+.*$/, "=w1000-h1000-l90-rj");
+  const url = t.thumb?.replace(/=w\d+-h\d+.*$/, "=w1200-h1200-l90-rj");
   if (!url) return undefined;
-  const r = await httpFetch(url);
+  const big = await httpFetch(picture(url, 1200, undefined, 1)!);
+  const r = big.ok ? big : await httpFetch(url);
   const mimeType = (r.headers.get("content-type") ?? "").split(";")[0];
   if (!r.ok || !/^image\/(jpeg|png)$/.test(mimeType)) return undefined;
   return { data: new Uint8Array(await r.arrayBuffer()), mimeType };

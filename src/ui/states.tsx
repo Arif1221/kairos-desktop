@@ -10,6 +10,7 @@ import { nextThat, TROUBLES } from "../lib/trouble";
 import { useSettings } from "../theme/settings";
 import { useNav } from "./nav";
 import { Art, Artists } from "./common";
+import { Scene, SceneView, useSceneOf } from "./scene";
 import { IDisc, IMicOff, IMusic, IQueue, IRadio, IWarn, IWifiOff } from "./icons";
 
 type Icon = (p: { size?: number }) => ReactNode;
@@ -129,10 +130,27 @@ function ComingUp() {
   );
 }
 
-type NoLyrics = { why: "none" | "instrumental" | "failed" | "off"; from?: string; again: () => void; write: () => void; source: (e: React.MouseEvent) => void; settings: () => void };
-export function LyricsEmpty({ why, from, again, write, source, settings }: NoLyrics) {
+type NoLyrics = { song: string; menu: ReactNode; why: "none" | "instrumental" | "failed" | "off"; from?: string; again: () => void; write: () => void; source: (e: React.MouseEvent) => void; settings: () => void };
+export function LyricsEmpty({ song, menu, why, from, again, write, source, settings }: NoLyrics) {
   const playing = usePlayer((s) => s.playing);
   const cut = useCutOff();
+  const scenes = useSettings((s) => s.scenes);
+  if (scenes) {
+    const [say, does, go] =
+      why === "instrumental" ? ["Just the music, no words"]
+      : why === "off" ? ["No lyrics service is picked", "Pick one", settings]
+      : why === "failed" ? [cut ? "No lyrics while offline" : "The lyrics services didn't answer", cut === "mode" ? "Turn it off" : "Try again", cut === "mode" ? goOnline : again]
+      : ["No lyrics for this song", "Write them", write];
+    return (
+      <SceneView song={song} menu={menu}>
+        <div className="scene-say">
+          <span>{say as string}</span>
+          {does && <button className="pill sm" onClick={go as () => void}>{does as string}</button>}
+          {why === "none" && <button className="pill sm" onClick={from ? source : again}>{from ? "Another service" : "Look again"}</button>}
+        </div>
+      </SceneView>
+    );
+  }
   return (
     <div className="lyr-wrap lyr-none">
       {why === "instrumental" ? (
@@ -169,8 +187,11 @@ export const LyricsWait = () => (
 export function NothingPlaying() {
   const recent = useLibrary((s) => s.history[0]);
   const liked = useLibrary((s) => s.liked.length);
+  const scenes = useSettings((s) => s.scenes);
+  const scene = useSceneOf(recent?.id ?? "");
   return (
     <div className="nothing">
+      {scenes && <Scene id={scene} idle />}
       <span className="nothing-disc" aria-hidden="true">{recent ? <Art src={recent.thumb} round /> : <IDisc size={72} />}</span>
       <h2>Nothing playing</h2>
       {recent ? <p>You last played {recent.title}.</p> : <p>Search for a song, or import a playlist.</p>}

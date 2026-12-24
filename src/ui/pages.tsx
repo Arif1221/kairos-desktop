@@ -17,7 +17,7 @@ import { useNav } from "./nav";
 import { toast } from "./toast";
 import { deleteList, inOrder, ManagedList, playlistMenu, renameList } from "./lists";
 import { Art, Artists, confirmed, CardTile, Carousel, QuickPicks, Spinner, TrackList, useMenu } from "./common";
-import { speck, StarHero, useColoursOf, useMarquee, Wide, type Star } from "./marquee";
+import { FACE, StarHero, useColoursOf, useMarquee, Wide, type Star } from "./marquee";
 import { AddSongs, Empty, Unreachable } from "./states";
 import { IClock, IDownload, IEdit, IPlus, IHeart, IHeartFill, IMore, IPlay, IRadio, ISearch, IShuffle, ITrash, IWave } from "./icons";
 
@@ -309,8 +309,8 @@ function SearchResultsPage({ q }: { q: string }) {
 export function Hero({ thumb, kind, title, meta, children, round }: { thumb?: string; kind: string; title: string; meta: ReactNode; children?: ReactNode; round?: boolean }) {
   useColoursOf(thumb);
   return (
-    <header className="hero" style={thumb ? ({ "--speck": `url("${speck(thumb)}")` } as CSSProperties) : undefined}>
-      <Art src={thumb} className="hero-art" round={round} />
+    <header className="hero">
+      <Art src={thumb} size={300} className="hero-art" round={round} />
       <div className="hero-text">
         <div className="eyebrow">{kind}</div>
         <h1 title={title}>{title}</h1>
@@ -537,7 +537,7 @@ function MarqueeArtist({ a }: { a: ArtistPage }) {
   return (
     <div className="page mq-artist">
       <header className="mq-top">
-        <div className="mq-face"><Wide src={a.thumb} w={1240} h={860} /></div>
+        <div className="mq-face"><Wide src={a.thumb} of={FACE} /></div>
         <h1 style={{ "--n": n } as CSSProperties}>{a.name}</h1>
         <div className="mq-side">
           <p className="mq-about">{plays > 1 ? `You've played them ${plays} times. ` : ""}{a.description}</p>
@@ -694,7 +694,7 @@ export function Library() {
   );
   const tile = (title: string, sub: string, onClick: () => void, thumb?: string) => (
     <button className="lib-tile" onClick={onClick} key={title + sub}>
-      <Art src={thumb} />
+      <Art small src={thumb} />
       <span className="t-text">
         <span className="t-title">{title}</span>
         <span className="t-artists">{sub}</span>

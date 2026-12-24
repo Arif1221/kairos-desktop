@@ -6,11 +6,12 @@ import { useSettings } from "../theme/settings";
 import { useLibrary } from "../library/store";
 import type { ArtistPage, Track } from "../yt/types";
 import { useMood, useNav } from "./nav";
+import { isMissing, picture } from "../lib/picture";
 import { IPlay, IRadio, IShuffle } from "./icons";
 
 export const useMarquee = () => useSettings((s) => s.template === "marquee");
 
-/** While a page is open in Marquee, the app takes its colours from this picture instead of the playing cover. */
+/** While nothing has been played yet, Marquee takes its colours from the open page's picture. */
 export function useColoursOf(thumb: string | undefined) {
   const on = useMarquee();
   useEffect(() => {
@@ -22,23 +23,31 @@ export function useColoursOf(thumb: string | undefined) {
   }, [on, thumb]);
 }
 
-/** The same Google picture, cut to this size around its subject. */
-const cut = (url: string, w: number, h: number) => url.replace(/=w\d+-h\d+(-p)?/, `=w${w}-h${h}-p`);
+/** How much of the window a picture covers. */
+type Part = { w: number; h: number };
+const HERO: Part = { w: 1, h: 0.78 };
+/** The artist page's picture. */
+export const FACE: Part = { w: 0.6, h: 0.8 };
+const cut = (url: string, { w, h }: Part) => picture(url, innerWidth * w, innerHeight * h)!;
 /** A few pixels of it: stretched, that is a soft blur that costs nothing to scroll. */
-export const speck = (url: string | undefined) => url?.replace(/=w\d+-h\d+(-p)?/, "=w48-h48");
+const speck = (url: string | undefined) => url?.replace(/=w\d+-h\d+(-p)?/, "=w48-h48");
 
 /** A wide picture. One that is only small or square goes to the right, over its own soft copy. */
-export function Wide({ src, w, h }: { src?: string; w: number; h: number }) {
+export function Wide({ src: full, of }: { src?: string; of: Part }) {
+  const [poor, setPoor] = useState<string>(); // has no big copy
+  const big = full && cut(full, of);
+  const src = big === poor ? full : big;
   // Kept with its address: a picture that is already here loads at once, before any effect could reset this.
   const [known, setKnown] = useState<{ src?: string; shape: "wide" | "soft" | "none" }>({ shape: "none" });
   const shape = !src ? "none" : known.src === src ? known.shape : "wait";
   const setShape = (shape: "wide" | "soft" | "none") => setKnown({ src, shape });
+  const failed = () => (src === full ? setShape("none") : setPoor(src));
   return (
     <div className={`mq-pic ${shape}`} aria-hidden="true">
-      {src && <div className="mq-soft" style={{ backgroundImage: `url("${speck(src)}")` }} />}
+      {src && <div className="mq-soft" style={{ backgroundImage: `url("${speck(full)}")` }} />}
       {src && shape !== "none" && (
-        <img key={src} src={cut(src, w, h)} alt="" draggable={false} referrerPolicy="no-referrer" onError={() => setShape("none")}
-          onLoad={({ currentTarget: i }) => setShape(i.naturalWidth > i.naturalHeight * 1.25 && i.naturalWidth >= w * 0.45 ? "wide" : "soft")} />
+        <img key={src} src={src} alt="" draggable={false} referrerPolicy="no-referrer" onError={failed}
+          onLoad={({ currentTarget: i }) => (isMissing(i) ? failed() : setShape(i.naturalWidth > i.naturalHeight * 1.25 && i.naturalWidth >= innerWidth * of.w * 0.45 ? "wide" : "soft"))} />
       )}
     </div>
   );
@@ -71,7 +80,7 @@ function Slides({ id, src }: Layer) {
     const t = setTimeout(() => setLayers((l) => (l.length > 1 ? l.slice(-1) : l)), 1300); // the new one covers it by then
     return () => clearTimeout(t);
   }, [id, src]);
-  return <>{layers.map((l, i) => <div key={`${l.id}${l.src}`} className={`mq-slide ${i ? "in" : ""}`}><Wide src={l.src} w={1920} h={820} /></div>)}</>;
+  return <>{layers.map((l, i) => <div key={`${l.id}${l.src}`} className={`mq-slide ${i ? "in" : ""}`}><Wide src={l.src} of={HERO} /></div>)}</>;
 }
 
 const picOf = (s: Star | undefined) => s?.page?.thumb ?? s?.songs[0]?.thumb;
@@ -81,7 +90,7 @@ const loaded = (src: string | undefined) => new Promise<void>((done) => {
   const i = new Image();
   i.referrerPolicy = "no-referrer";
   i.onload = i.onerror = () => done();
-  i.src = cut(src, 1920, 820);
+  i.src = cut(src, HERO);
   setTimeout(done, 5000);
 });
 
@@ -127,7 +136,7 @@ export function StarHero({ stars, greeting }: { stars: Star[]; greeting: ReactNo
             <div className="mq-pick" role="group" aria-label="Pick an artist">
               {stars.map((s) => (
                 <button key={s.id} className={s === star ? "on" : ""} aria-pressed={s === star} title={s.name} aria-label={s.name} onClick={() => show(s)}
-                  style={{ backgroundImage: `url("${(s.page?.thumb ? cut(s.page.thumb, 160, 160) : s.songs[0]?.thumb) ?? ""}")` }}>
+                  style={{ backgroundImage: `url("${picture(s.page?.thumb ?? s.songs[0]?.thumb, 56, 56) ?? ""}")` }}>
                   {slides && s === star && <i onAnimationEnd={() => void onward()} />}
                 </button>
               ))}

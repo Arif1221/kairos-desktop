@@ -17,6 +17,8 @@ import { clearCache, sizeText, useOffline } from "../library/offline";
 import { backUp, lastAuto } from "../library/backup";
 import { DEFAULTS, LOOKS, useSettings, values, type Template, type Values } from "../theme/settings";
 import { confirmed } from "./common";
+import { Scene, useSceneOf } from "./scene";
+import { SCENE_NAMES } from "./sceneArt";
 import { DIMS, LyricsPreview, MODES, MOTIONS, NOW_SIZES, WORD_MOTIONS } from "./lyrics";
 import { useNav } from "./nav";
 import { PetArt } from "./petArt";
@@ -99,6 +101,7 @@ const INDEX: [string, Section, number, string][] = [
   ["Lyrics style", "lyrics", 0, "kinetic karaoke stack punch blur rise letter drop scroll"],
   ["Lyrics alignment", "lyrics", 0, "left right centre center"],
   ["Lyrics size", "lyrics", 0, "text font bigger smaller"],
+  ["Scene", "lyrics", 0, "animation watch no lyrics rain campfire aurora drive jellyfish lantern visual"],
   ["Size of the sung line", "lyrics", 0, "current line bigger"],
   ["The other lines", "lyrics", 0, "blur dim faint bright"],
   ["The sung line", "lyrics", 0, "animation wave grow slide glow"],
@@ -271,7 +274,7 @@ function OnlineSettings({ tab }: { tab: number }) {
 const LOOK_INFO: Record<Template, { label: string; about: string }> = {
   sleeve: { label: "Sleeve", about: "The album you're playing stays on the left" },
   studio: { label: "Studio", about: "Compact, with a sidebar and lists" },
-  marquee: { label: "Marquee", about: "Big artist pictures, coloured by the page you're on" },
+  marquee: { label: "Marquee", about: "Big artist pictures, coloured by the song that plays" },
 };
 const ACCENTS = ["#f0b13c", "#ff7a59", "#f0577a", "#c678f0", "#7d8cff", "#45b4f0", "#3fc9a4", "#8fcf4a"];
 const MENU: [string, string][] = [["stats", "Stats"], ["liked", "Liked songs"], ["history", "Recently played"], ["downloads", "Downloads"], ["localfiles", "Music on this PC"]];
@@ -486,6 +489,8 @@ function PlayerSettings({ tab }: { tab: number }) {
 
 function LyricsSettings({ tab }: { tab: number }) {
   const ly = useLyricsPrefs();
+  const s = useSettings();
+  const scene = useSceneOf(usePlayer((p) => p.queue[p.index]?.id) ?? "");
   const named = <K extends string>(o: Record<K, string>) => (Object.keys(o) as K[]).map((k) => [k, o[k]] as const);
   if (tab === 2)
     return (
@@ -532,6 +537,12 @@ function LyricsSettings({ tab }: { tab: number }) {
       <Card title="Lyrics page">
         <Item title="Lyrics alignment"><Pick of="lyricsAlign" label="Alignment" list={[["left", "Left"], ["center", "Centre"], ["right", "Right"]]} /></Item>
         <Item title="Lyrics size"><Pick of="lyricsSize" label="Size" list={[["s", "Small"], ["m", "Medium"], ["l", "Large"], ["xl", "Huge"]]} /></Item>
+      </Card>
+      <Card title="Scenes" note="A drawn picture that moves with the music, in the colours of the cover">
+        {(s.scenes || s.watch) && <div className="scene-preview"><Scene id={scene} idle /></div>}
+        <Switch of="scenes" title="Where there are no lyrics" note="Also while nothing plays" />
+        <Switch of="watch" title="Instead of lyrics, always" note="The picture button in the player does the same" />
+        {(s.scenes || s.watch) && <Item title="Scene" note="By song gives each song its own"><Pick of="scene" label="Scene" list={[["auto", "By song"], ...named(SCENE_NAMES)]} /></Item>}
       </Card>
       <Card title="Scroll style">
         <Item title="The sung line" note="How it stands out. Wave glides the lines up one after another."><Pick of="lyricsMotion" label="Animation" list={named(MOTIONS)} /></Item>

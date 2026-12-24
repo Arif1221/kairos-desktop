@@ -7,6 +7,7 @@ import { inTauri } from "./lib/http";
 import { checkForUpdate } from "./lib/updates";
 import { toast } from "./ui/toast";
 import { cover, deep, grain, mix, pastel, readCover, tune, vivid, type Cover, type RGB } from "./theme/accent";
+import { picture } from "./lib/picture";
 import { useFly, useFull, useMood, useNav, usePanel, type Route } from "./ui/nav";
 import { AskLayer, MenuLayer, useMenu } from "./ui/common";
 import { ErrorBoundary } from "./ui/ErrorBoundary";
@@ -61,6 +62,20 @@ const onWindowsTheme = (tell: () => void) => {
   return () => WINDOWS_DARK.removeEventListener("change", tell);
 };
 
+/** The page's old background stays on top for a moment and fades, so the slideshow's colours melt into each other. */
+function meltOver() {
+  const now = document.querySelector<HTMLElement>(".app > .backdrop");
+  if (!now) return;
+  const { backgroundImage, backgroundColor } = getComputedStyle(now);
+  const old = document.createElement("div");
+  old.className = "backdrop was";
+  Object.assign(old.style, { backgroundImage, backgroundColor });
+  document.querySelector(".backdrop.was")?.remove();
+  now.after(old);
+  // The next look at the page is with the new colours; if nothing changed, nobody sees this one go.
+  old.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 900, easing: "ease", fill: "forwards" }).onfinish = () => old.remove();
+}
+
 /**
  * Sets the look and theme on <html>, and what comes from the playing cover:
  * --accent for text and icons (readable), --accent-fill for buttons,
@@ -71,10 +86,10 @@ const onWindowsTheme = (tell: () => void) => {
 function useTheme() {
   const { template, motion, theme: chosen, followArt, accent, blur, blurDepth, font, corners } = useSettings();
   const playing = usePlayer((s) => s.queue[s.index]?.thumb);
-  // Marquee's pages bring their own colours; the open player always has its song's.
+  // One picture per song: read, blurred and melted in once, whatever page or slide is up.
+  // Marquee's pages lend theirs only until something plays.
   const mood = useMood((s) => s.thumb);
-  const player = usePlayer((s) => s.nowOpen);
-  const thumb = (template === "marquee" && !player && mood) || playing;
+  const thumb = picture(playing || (template === "marquee" ? mood : undefined), 240, undefined, 1); // it is only blurred
   const windowsDark = useSyncExternalStore(onWindowsTheme, () => WINDOWS_DARK.matches);
   const theme: Theme = chosen !== "system" ? chosen : windowsDark ? "dark" : "light";
   useEffect(() => {
@@ -88,11 +103,13 @@ function useTheme() {
       const colour = (followArt && c?.accent) || rgb(accent);
       const back = c && (theme === "light" ? c.pale ?? c.deep : c.deep);
       const spot = back?.spot;
-      // Marquee has no picture behind its pages: they are one plain colour, taken from the cover.
+      // Marquee lays a colour of the cover over the blurred cover, where the others use the theme's own.
+      // With the blur off, that colour is all there is.
       const marquee = template === "marquee";
-      const base: RGB = !marquee || !c || !followArt || blur === "off" ? PAGE[theme] : theme === "black" ? BLACK : theme === "light" ? mix(PAGE.light, vivid(c.tone, colour), 0.92) : mix([18, 16, 20], deep(vivid(c.tone, colour)), 0.6);
-      const tint = marquee ? 1 : showing && spot ? cover(PAGE[theme], spot, TEXT[theme], TINT[blur], 5.6) : 1;
-      const behind = marquee ? base : spot ? mix(PAGE[theme], spot, tint) : PAGE[theme];
+      const base: RGB = !marquee || !c || !followArt ? PAGE[theme] : theme === "black" ? BLACK : theme === "light" ? mix(PAGE.light, vivid(c.tone, colour), 0.92) : mix([18, 16, 20], deep(vivid(c.tone, colour)), 0.6);
+      const tint = showing && spot ? cover(base, spot, TEXT[theme], marquee ? TINT[blur] + 0.2 : TINT[blur], 5.6) : 1;
+      const behind = spot ? mix(base, spot, tint) : base;
+      if (marquee && motion !== "off") meltOver();
       css("--bg", base);
       css("--accent", tune(colour, behind, theme));
       css("--accent-fill", pastel(colour));
@@ -101,17 +118,24 @@ function useTheme() {
       const shade = showing ? cover(BLACK, c.deep.spot, WHITE, 0, 5.6) : 0;
       css("--hot", light ? tune(colour, behind, theme) : pastel(colour)); // the player's buttons and seek bar
       css("--panel", light ? mix(WHITE, plain, 0.86) : deep(plain));
-      root.style.setProperty("--cover", back && showing && !marquee ? `url(${back.url})` : "none");
+      root.style.setProperty("--cover", back && showing ? `url(${back.url})` : "none");
       root.style.setProperty("--cover-deep", showing ? `url(${c.deep.url})` : "none");
       root.style.setProperty("--tint", String(tint));
       root.style.setProperty("--shade", String(shade));
       root.style.setProperty("--cover-player", showing && back ? `url(${back.url})` : "none");
       root.style.setProperty("--veil", String(!light ? shade : showing ? 0.3 : 0));
     };
-    if (thumb) void readCover(thumb, DEPTH[blurDepth], theme === "light").then(apply);
+    let again = 0;
+    const read = (tries: number) =>
+      void readCover(thumb!, DEPTH[blurDepth], theme === "light").then((c) => {
+        apply(c);
+        if (!c && live && tries > 1) again = window.setTimeout(read, 5000, tries - 1); // the network may have been away for a moment
+      });
+    if (thumb) read(3);
     else apply(null);
     return () => {
       live = false;
+      clearTimeout(again);
     };
   }, [theme, followArt, accent, thumb, template, motion, blur, blurDepth, font, corners]);
 }

@@ -9,6 +9,7 @@
 // client and continue from the same second. The client that last worked is
 // remembered and tried first next time.
 
+import { playerCover } from "../lib/picture";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { usePlayer } from "./store";
 import { yt } from "../yt/client";
@@ -745,7 +746,7 @@ function prefetchNext() {
   const nxt = s.queue[s.index + 1];
   if (!nxt || isLocalId(nxt.id)) return;
   void lyricsPlan(nxt).load().catch(() => undefined); // so its lyrics are there from the first line
-  if (nxt.thumb) new Image().src = nxt.thumb.replace(/=w\d+-h\d+/, "=w1080-h1080"); // and its cover
+  if (nxt.thumb) new Image().src = playerCover(nxt.thumb)!; // and its cover
   // In Video mode the next song's video is found now, so it starts as a video.
   if (useVideo.getState().on) void videoFor(nxt).then((id) => link(id || nxt.id, preferred)).catch(() => undefined);
   else if (!isSaved(nxt.id)) void link(nxt.id, preferred).catch(() => undefined);

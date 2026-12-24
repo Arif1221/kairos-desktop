@@ -34,7 +34,7 @@ export function Cover({ track }: { track?: Track }) {
   useBeat(ref, pulse, 0.022);
   return (
     <div ref={ref} className={`cover cover-${shape} ${playing ? "" : "still"}`}>
-      <Art src={track?.thumb?.replace(/=w\d+-h\d+/, "=w1080-h1080")} className="np-art" />
+      <Art src={track?.thumb} size={900} className="np-art" />
     </div>
   );
 }

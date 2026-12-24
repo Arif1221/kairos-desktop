@@ -652,8 +652,9 @@ input[type="range"]:is(:hover, :focus-visible)::-webkit-slider-thumb, .eq-box in
 .lyr-bar { order: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .lyr-wrap { position: relative; }
 /* The only control beside the words. Faint until you come near. */
-.lyr-menu { position: absolute; z-index: 2; right: 0; top: 0; width: 38px; height: 38px; font-size: 16px; font-weight: 700; color: rgb(var(--text)); opacity: 0.62; }
-.lyr-menu:is(:hover, :focus-visible) { opacity: 1; }
+.lyr-tools { position: absolute; z-index: 2; right: 0; top: 0; display: flex; gap: 2px; }
+.lyr-tools .icon-btn { width: 38px; height: 38px; font-size: 16px; font-weight: 700; color: rgb(var(--text)); opacity: 0.62; }
+.lyr-tools .icon-btn:is(:hover, :focus-visible, .on) { opacity: 1; }
 .lyr-nudge { order: 1; align-self: flex-start; display: flex; align-items: center; gap: 4px; padding: 5px; border-radius: 14px; background: rgb(var(--card) / var(--card-a)); font-size: 13px; animation: enter 0.18s var(--out); }
 .lyr-shift { min-width: 56px; text-align: center; }
 .size-s { --ls: 26px; }

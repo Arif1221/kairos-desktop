@@ -32,6 +32,7 @@ export const CHOICES = {
   seekSmooth: ["crisp", "smooth", "silky"], // how softly it does that
   motion: ["off", "slow", "normal", "fast"], // how fast scene animations run
   beat: ["off", "gentle", "normal", "strong"], // effects that follow the sound
+  scene: ["auto", "rain", "drive", "fire", "lights", "deep", "lanterns"], // the picture to watch; auto: each song has its own
   visual: ["off", "bars", "wave", "dots"], // moving picture of the sound behind the full player
   pet: PETS,
   pet2: PETS, // a friend for it
@@ -59,6 +60,8 @@ export type Values = { [K in keyof typeof CHOICES]: Pick<K> } & {
   followArt: boolean; // accent colour taken from the playing cover
   accent: string; // the accent when it doesn't follow the cover, as #rrggbb
   timeLeft: boolean; // seek bar shows time left instead of the length
+  scenes: boolean; // a scene where a song has no lyrics
+  watch: boolean; // the scene instead of lyrics, also when there are some
   beatCover: boolean;
   beatBack: boolean;
   beatLyrics: boolean;
@@ -133,6 +136,9 @@ export const DEFAULTS: Values = {
   motion: "normal",
   beat: "off",
   visual: "off",
+  scene: "auto",
+  scenes: true,
+  watch: false,
   pet: "off",
   pet2: "off",
   petPlace: "roam",

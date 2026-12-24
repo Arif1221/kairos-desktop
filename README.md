@@ -45,6 +45,7 @@ The songs, artists and covers in these pictures are made up.
 
 **Lyrics**
 - Synced lyrics from YouTube Music, LRCLIB and NetEase, word by word where available
+- Six drawn scenes that move with the music, for songs without lyrics or whenever you like
 - 7 styles, from a scrolling list to karaoke, with a live preview in Settings
 - Translation, your own edits, and a timing offset for each song
 

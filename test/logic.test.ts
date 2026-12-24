@@ -4,6 +4,7 @@ import { fly } from "../src/lib/toss.ts";
 import { pickUpload } from "../src/lib/uploads.ts";
 import { cueFor } from "../src/lib/petCues.ts";
 import { rowsNear } from "../src/lib/rowsNear.ts";
+import { picture } from "../src/lib/picture.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { beatFinder } from "../src/player/beatFinder.ts";
@@ -229,4 +230,16 @@ test("the seek bar dances as much to quiet music as to loud", () => {
   const silent = levels();
   for (let i = 0; i < 60; i++) silent(new Uint8Array(512), 47, 1 / 60);
   assert.deepEqual([...silent(new Uint8Array(512), 47, 1 / 60)], new Array(BANDS).fill(0));
+});
+
+test("a picture is asked for in the size it is shown at", () => {
+  const art = "https://yt3.googleusercontent.com/abc=w544-h544-l90-rj";
+  assert.equal(picture(art, 56, undefined, 1.25), art.replace("w544-h544", "w120-h120"));
+  assert.equal(picture(art, 900, undefined, 1.25), art.replace("w544-h544", "w1200-h1200"));
+  assert.equal(picture(art.replace("w544-h544", "w1200-h1200-p"), 1536, 640, 1.25), art.replace("w544-h544", "w1920-h800-p"));
+  assert.equal(picture("https://lh3.google.com/a=s544", 100, undefined, 1), "https://lh3.google.com/a=w120-h120");
+  const clip = "https://i.ytimg.com/vi/tIOBLlehkpA/hqdefault.jpg?sqp=x&rs=y";
+  assert.equal(picture(clip, 56, undefined, 1.25), clip);
+  assert.equal(picture(clip, 900, undefined, 1), "https://i.ytimg.com/vi/tIOBLlehkpA/hq720.jpg");
+  assert.equal(picture("stream://localhost/cover/1", 900, undefined, 2), "stream://localhost/cover/1");
 });
