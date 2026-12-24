@@ -471,16 +471,16 @@ function lights(o: Paint): Frame {
     v.clearRect(0, 0, veil.width, veil.height);
     v.globalCompositeOperation = "lighter";
     for (let k = 0; k < 3; k++)
-      for (let x = 0; x < veil.width; x++) {
+      for (let x = 0; x < veil.width; x += 2) {
         const s = (x / veil.width) * (w / h) * 1.2 + k * 3.1;
         const foot = 0.62 - k * 0.11 + 0.1 * Math.sin(s * 2.1 + t * 0.21 + k) + 0.06 * Math.sin(s * 4.7 - t * 0.34) + 0.02 * Math.sin(s * 11 + t * 0.8);
         const tall = 0.42 + 0.14 * Math.sin(s * 3.3 + t * 0.4 + k * 2) + 0.18 * band(p, x / veil.width);
         const a = 0.28 + 0.26 * Math.sin(s * 9 + t * 0.9 + k) + 0.16 * Math.sin(s * 23 - t * 1.7) + 0.34 * p.level + 0.2 * p.kick;
         v.globalAlpha = clamp(a * (k ? 0.62 : 0.95));
-        v.drawImage(ray[k], x, (foot - tall) * veil.height, 1, tall * veil.height);
+        v.drawImage(ray[k], x, (foot - tall) * veil.height, 2, tall * veil.height);
       }
     g.drawImage(sky, 0, 0);
-    g.imageSmoothingQuality = "high";
+    g.imageSmoothingQuality = "medium";
     g.globalCompositeOperation = "lighter";
     g.drawImage(veil, 0, 0, w, shore);
     g.globalCompositeOperation = "source-over";

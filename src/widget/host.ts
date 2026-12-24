@@ -46,6 +46,29 @@ async function bringUp() {
   await w.setFocus();
 }
 
+/** Set while the widget stands in for the window: opened by the button in the player, and gone when Kairos is back. */
+const MINI = "kairos.mini";
+const mini = () => localStorage.getItem(MINI) !== null;
+const endMini = () => {
+  if (!mini()) return;
+  localStorage.removeItem(MINI);
+  settings().set({ widget: false });
+};
+
+/** Kairos steps aside for the small player. A widget you keep open anyway stays when you come back. */
+export async function miniPlayer() {
+  if (!inTauri) return;
+  if (!settings().widget) {
+    localStorage.setItem(MINI, "1");
+    settings().set({ widget: true });
+  }
+  try {
+    await getCurrentWindow().minimize();
+  } catch (e) {
+    console.warn("[kairos] mini player", e);
+  }
+}
+
 function obey(c: Command) {
   switch (c.do) {
     case "hello": return void tell(all());
@@ -59,7 +82,9 @@ function obey(c: Command) {
     }
     case "top": return settings().set({ widgetTop: !settings().widgetTop });
     case "open": return quiet(bringUp());
-    case "close": return settings().set({ widget: false });
+    case "close":
+      localStorage.removeItem(MINI);
+      return settings().set({ widget: false });
   }
 }
 
@@ -69,6 +94,8 @@ function widget(on: boolean) {
   stopBeat = undefined;
   if (!on) return quiet(invoke("widget_close"));
   invoke("widget_open", { top: settings().widgetTop, at: readPlace() }).catch((e) => {
+    if (mini()) quiet(bringUp()); // nothing to stand in for it
+    localStorage.removeItem(MINI);
     settings().set({ widget: false });
     toast(`Couldn't open the widget: ${e}`);
   });
@@ -80,6 +107,10 @@ if (inTauri) {
   const taskbar = () => quiet(invoke("taskbar_state", { playing: player().playing, song: !!player().current() }));
   quiet(listen<string>("taskbar", ({ payload }) => (payload === "prev" ? prev() : payload === "next" ? next() : toggle())));
   quiet(listen<Command>(COMMAND, ({ payload }) => obey(payload)));
+
+  // Back in Kairos, from the widget, the taskbar or Alt+Tab.
+  quiet(getCurrentWindow().onFocusChanged(({ payload: here }) => void (here && endMini())));
+  endMini(); // Kairos was closed while it was small
 
   let sent = 0;
   usePlayer.subscribe((s, p) => {

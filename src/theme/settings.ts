@@ -15,7 +15,7 @@ export const CHOICES = {
   font: ["look", "urbanist", "segoe", "serif", "mono"],
   corners: ["look", "square", "soft", "round"],
   coverShape: ["cover", "framed", "record"],
-  playerLayout: ["stage", "cover", "centre"], // the full player: side by side, a big cover, or the queue's covers in a row
+  playerLayout: ["own", "split", "stage", "cover", "centre"], // the full player: Marquee's, side by side, a big cover, or the queue's covers in a row. "own": what the look comes with
   lyricsSize: ["s", "m", "l", "xl"],
   lyricsAlign: ["left", "center", "right"],
   lyricsMotion: ["grow", "wave", "slide", "glow", "fade"], // how the sung line stands out in the scrolling list
@@ -33,6 +33,7 @@ export const CHOICES = {
   motion: ["off", "slow", "normal", "fast"], // how fast scene animations run
   beat: ["off", "gentle", "normal", "strong"], // effects that follow the sound
   scene: ["auto", "rain", "drive", "fire", "lights", "deep", "lanterns"], // the picture to watch; auto: each song has its own
+  watch: ["off", "behind", "only"], // that scene behind the lyrics, or in their place
   visual: ["off", "bars", "wave", "dots"], // moving picture of the sound behind the full player
   pet: PETS,
   pet2: PETS, // a friend for it
@@ -61,7 +62,6 @@ export type Values = { [K in keyof typeof CHOICES]: Pick<K> } & {
   accent: string; // the accent when it doesn't follow the cover, as #rrggbb
   timeLeft: boolean; // seek bar shows time left instead of the length
   scenes: boolean; // a scene where a song has no lyrics
-  watch: boolean; // the scene instead of lyrics, also when there are some
   beatCover: boolean;
   beatBack: boolean;
   beatLyrics: boolean;
@@ -118,7 +118,7 @@ export const DEFAULTS: Values = {
   font: "look",
   corners: "look",
   coverShape: "cover",
-  playerLayout: "stage",
+  playerLayout: "own",
   lyricsSize: "m",
   lyricsAlign: "center",
   lyricsMotion: "grow",
@@ -138,7 +138,7 @@ export const DEFAULTS: Values = {
   visual: "off",
   scene: "auto",
   scenes: true,
-  watch: false,
+  watch: "off",
   pet: "off",
   pet2: "off",
   petPlace: "roam",
@@ -204,7 +204,7 @@ export const DEFAULTS: Values = {
 export function clean(raw: Record<string, unknown>): Partial<Values> {
   const out: Record<string, unknown> = {};
   for (const [k, d] of Object.entries(DEFAULTS)) {
-    const v = k === "pet" && GONE.includes(raw[k] as string) ? "dj" : k === "template" && raw[k] === "gallery" ? "marquee" : raw[k];
+    const v = k === "pet" && GONE.includes(raw[k] as string) ? "dj" : k === "template" && raw[k] === "gallery" ? "marquee" : k === "watch" && raw[k] === true ? "only" : raw[k];
     const ok =
       k in CHOICES ? (CHOICES[k as keyof typeof CHOICES] as readonly unknown[]).includes(v)
       : k === "accent" ? typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v)
@@ -221,6 +221,9 @@ export function clean(raw: Record<string, unknown>): Partial<Values> {
   return out as Partial<Values>;
 }
 
+/** The player layout in use, also while you haven't picked one. */
+export const layoutOf = (s: { playerLayout: Values["playerLayout"]; template: Values["template"] }) => (s.playerLayout !== "own" ? s.playerLayout : s.template === "marquee" ? "split" : "stage");
+
 /** Just the settings, without the store's functions. */
 export const values = (): Values => clean(useSettings.getState() as unknown as Record<string, unknown>) as Values;
 
@@ -229,7 +232,7 @@ type Settings = Values & { set: (patch: Partial<Values>) => void };
 export const useSettings = create<Settings>()(
   persist((set) => ({ ...DEFAULTS, set: (patch) => set(patch) }), {
     name: "kairos.settings.v2",
-    version: 9,
+    version: 10,
     // Version 0 had other templates (Kairos, Meadow, Midnight, Mono). Midnight was always dark.
     // Version 4 took most animals out; clean() gives you another pet instead.
     // Version 5 centres the lyrics; before it "left" was only how they came.
@@ -237,10 +240,11 @@ export const useSettings = create<Settings>()(
     // Version 7 has Glow as the usual seek bar; before it that was the plain line.
     // Version 8: a few notes, moving silkily. The versions between were never out, so nobody chose the others yet.
     // Version 9: the new side menu wants a little more room.
+    // Version 10 lets every look use every player layout. "Stage" was only how it came, and Marquee ignored it.
     // Before version 3 videos came at 720p unless you changed it, which looked soft on most screens.
     migrate: (old, from) => {
       const s = (old ?? {}) as Record<string, unknown>;
-      return { ...clean(s), ...(s.template === "midnight" && { theme: "dark" }), ...(from < 3 && s.videoHeight === 720 && { videoHeight: 1080 }), ...(from < 5 && s.lyricsAlign === "left" && { lyricsAlign: "center" }), ...(from < 7 && s.seekScene === "classic" && { seekScene: "glow" }), ...(from < 8 && { seekFx: "notes", seekFxAmount: "few", seekSmooth: "silky" }), ...(from < 9 && { sideWidth: SIDE.usual }) } as Settings;
+      return { ...clean(s), ...(s.template === "midnight" && { theme: "dark" }), ...(from < 3 && s.videoHeight === 720 && { videoHeight: 1080 }), ...(from < 10 && s.playerLayout === "stage" && { playerLayout: "own" }), ...(from < 5 && s.lyricsAlign === "left" && { lyricsAlign: "center" }), ...(from < 7 && s.seekScene === "classic" && { seekScene: "glow" }), ...(from < 8 && { seekFx: "notes", seekFxAmount: "few", seekSmooth: "silky" }), ...(from < 9 && { sideWidth: SIDE.usual }) } as Settings;
     },
   }),
 );

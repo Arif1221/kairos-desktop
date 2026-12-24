@@ -15,7 +15,7 @@ import { resetYt } from "../yt/client";
 import { IClose, IGlobe, IHeadphones, IInfo, IMusic, ILyrics, IPalette, IPaw, ISearch, ISettings, ISliders, IWave } from "./icons";
 import { clearCache, sizeText, useOffline } from "../library/offline";
 import { backUp, lastAuto } from "../library/backup";
-import { DEFAULTS, LOOKS, useSettings, values, type Template, type Values } from "../theme/settings";
+import { layoutOf, DEFAULTS, LOOKS, useSettings, values, type Template, type Values } from "../theme/settings";
 import { confirmed } from "./common";
 import { Scene, useSceneOf } from "./scene";
 import { SCENE_NAMES } from "./sceneArt";
@@ -29,7 +29,7 @@ import { toast } from "./toast";
 
 type Choice<K extends keyof Values> = readonly (readonly [Values[K], string])[];
 export const COVERS: Choice<"coverShape"> = [["cover", "Plain"], ["framed", "Framed"], ["record", "Spinning record"]];
-export const LAYOUTS: Choice<"playerLayout"> = [["stage", "Stage"], ["cover", "Big cover"], ["centre", "Centre"]];
+export const LAYOUTS: Choice<"playerLayout"> = [["split", "Marquee"], ["stage", "Stage"], ["cover", "Big cover"], ["centre", "Centre"]];
 export const BEATS: Choice<"beat"> = [["off", "Off"], ["gentle", "Gentle"], ["normal", "Normal"], ["strong", "Strong"]];
 export const VISUALS: Choice<"visual"> = [["off", "No visualiser"], ["bars", "Bars"], ["wave", "Wave"], ["dots", "Dots"]];
 
@@ -148,7 +148,7 @@ export function findSettings(q: string) {
 
 /** Chips for one setting. */
 function Pick<K extends keyof Values>({ of, list, label }: { of: K; list: Choice<K>; label: string }) {
-  const now = useSettings((s) => s[of]);
+  const now = useSettings((s) => (of === "playerLayout" ? layoutOf(s) : s[of]));
   const set = useSettings((s) => s.set);
   return (
     <div className="tabs" role="group" aria-label={label}>
@@ -435,6 +435,7 @@ function PlayerSettings({ tab }: { tab: number }) {
   const fx = useSettings((s) => s.seekFx);
   const beat = useSettings((s) => s.seekBeat);
   const still = useSettings((s) => s.motion === "off");
+  const sleeve = useSettings((s) => s.template === "sleeve");
   const bars = (list: typeof SIMPLE_SEEKS, kind: string) => (
     <div className="scene-pick">
       {list.map(([scene, label]) => (
@@ -446,7 +447,7 @@ function PlayerSettings({ tab }: { tab: number }) {
     return (
       <>
         <Card title="Player">
-          <Item title="Player layout" note="Stage: cover and lyrics side by side. Big cover: the artwork fills the left. Centre: the covers of your queue. For the Studio look; Sleeve and Marquee have their own."><Pick of="playerLayout" label="Player layout" list={LAYOUTS} /></Item>
+          <Item title="Player layout" note={sleeve ? "Sleeve always keeps its own, with the album on the left. Studio and Marquee can use any of these." : "Marquee: lyrics in a panel, the cover beside it. Stage: cover and lyrics side by side. Big cover: the artwork fills the left. Centre: the covers of your queue."}><Pick of="playerLayout" label="Player layout" list={LAYOUTS} /></Item>
           <Item title="Cover"><Pick of="coverShape" label="Cover" list={COVERS} /></Item>
         </Card>
         <Card title="Video">
@@ -539,10 +540,10 @@ function LyricsSettings({ tab }: { tab: number }) {
         <Item title="Lyrics size"><Pick of="lyricsSize" label="Size" list={[["s", "Small"], ["m", "Medium"], ["l", "Large"], ["xl", "Huge"]]} /></Item>
       </Card>
       <Card title="Scenes" note="A drawn picture that moves with the music, in the colours of the cover">
-        {(s.scenes || s.watch) && <div className="scene-preview"><Scene id={scene} idle /></div>}
+        {(s.scenes || s.watch !== "off") && <div className="scene-preview"><Scene id={scene} idle /></div>}
         <Switch of="scenes" title="Where there are no lyrics" note="Also while nothing plays" />
-        <Switch of="watch" title="Instead of lyrics, always" note="The picture button in the player does the same" />
-        {(s.scenes || s.watch) && <Item title="Scene" note="By song gives each song its own"><Pick of="scene" label="Scene" list={[["auto", "By song"], ...named(SCENE_NAMES)]} /></Item>}
+        <Item title="With lyrics" note="The picture button in the player has this too"><Pick of="watch" label="With lyrics" list={[["off", "No scene"], ["behind", "Behind them"], ["only", "In their place"]]} /></Item>
+        {(s.scenes || s.watch !== "off") && <Item title="Scene" note="By song gives each song its own"><Pick of="scene" label="Scene" list={[["auto", "By song"], ...named(SCENE_NAMES)]} /></Item>}
       </Card>
       <Card title="Scroll style">
         <Item title="The sung line" note="How it stands out. Wave glides the lines up one after another."><Pick of="lyricsMotion" label="Animation" list={named(MOTIONS)} /></Item>

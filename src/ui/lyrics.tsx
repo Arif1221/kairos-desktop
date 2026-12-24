@@ -13,7 +13,8 @@ import { toast } from "./toast";
 import { useMenu, type MenuItem } from "./common";
 import { useBeat } from "./effects";
 import { isKinetic, KINETIC, KineticStage } from "./kinetic";
-import { SceneView } from "./scene";
+import { Scene, SceneView, useSceneOf } from "./scene";
+import { SCENE_NAMES, type SceneId } from "./sceneArt";
 import { IScene } from "./icons";
 import { LyricsEmpty, LyricsWait } from "./states";
 
@@ -169,9 +170,20 @@ export function LyricsView({ track, focus, page, settings }: ViewProps) {
     { label: "All lyrics settings", onClick: settings },
   ];
   const watch = useSettings((s) => s.watch);
+  const picked = useSettings((s) => s.scene);
+  const scene = useSceneOf(track.id);
+  const sceneMenu = (): MenuItem[] => [
+    ...([["off", "Lyrics only"], ["behind", "Lyrics on a scene"], ["only", "Scene only"]] as const).map(([id, label]) => ({ label: tick(watch === id) + label, onClick: () => set({ watch: id }) })),
+    "sep",
+    // Picking a scene is asking to see it.
+    ...([["auto", "A scene by song"], ...Object.entries(SCENE_NAMES)] as ["auto" | SceneId, string][]).map(([id, label]) => ({ label: tick(picked === id) + label, onClick: () => set({ scene: id, ...(watch === "off" && { watch: "behind" as const }) }) })),
+  ];
+  // First in every version of this view, so it runs on while the lyrics arrive.
+  const scenery = watch === "behind" && <div key="scene" className="scene-back" aria-hidden="true"><Scene id={scene} behind /></div>;
+  const wrap = `lyr-wrap ${scenery ? "on-scene" : ""}`;
   const button = (
     <div className="lyr-tools">
-      <button className={`icon-btn ${watch ? "on" : ""}`} title={watch ? "Show the lyrics" : "Watch a scene instead"} aria-label="Watch a scene instead of lyrics" aria-pressed={watch} onClick={() => set({ watch: !watch })}><IScene size={20} /></button>
+      <button className={`icon-btn ${watch === "off" ? "" : "on"}`} title="Scenes" aria-label="Scenes" onClick={(e) => showMenu(e, sceneMenu())}><IScene size={20} /></button>
       <button className="icon-btn lyr-menu" title="Lyrics options" aria-label="Lyrics options" onClick={(e) => showMenu(e, menu())}>Aa</button>
     </div>
   );
@@ -194,8 +206,8 @@ export function LyricsView({ track, focus, page, settings }: ViewProps) {
       />
     );
   }
-  if (watch) return <SceneView song={track.id} menu={button} back={() => set({ watch: false })} />;
-  if (res.loading && !res.data) return <LyricsWait />;
+  if (watch === "only") return <SceneView song={track.id} menu={button} back={() => set({ watch: "behind" })} />;
+  if (res.loading && !res.data) return scenery ? <div className={wrap}>{scenery}{button}<LyricsWait /></div> : <LyricsWait />;
   // Services mark a song without words in their own ways: one word, or timed lines with nothing in them.
   const wordless = lines ? !lines.some((l) => /[\p{L}\p{N}]/u.test(l.text)) : !!res.data?.plain && /^\W*instrumental\W*$/i.test(res.data.plain);
   if (!res.data || wordless) {
@@ -205,7 +217,8 @@ export function LyricsView({ track, focus, page, settings }: ViewProps) {
   }
   if (!lines) {
     return (
-      <div className="lyr-wrap">
+      <div className={wrap}>
+        {scenery}
         {button}
         {extraNote && <div className="lyr-note">{extraNote}</div>}
         <div className={`lyrics plain ${shape}`} ref={box}>
@@ -222,7 +235,8 @@ export function LyricsView({ track, focus, page, settings }: ViewProps) {
   }
   if (prefs.style !== "list") {
     return (
-      <div className="lyr-wrap">
+      <div className={wrap}>
+        {scenery}
         {button}
         {nudge}
         {extraNote && <div className="lyr-note">{extraNote}</div>}
@@ -231,7 +245,8 @@ export function LyricsView({ track, focus, page, settings }: ViewProps) {
     );
   }
   return (
-    <div className="lyr-wrap">
+    <div className={wrap}>
+      {scenery}
       {button}
       {nudge}
       {extraNote && <div className="lyr-note">{extraNote}</div>}

@@ -8,7 +8,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { usePlayer } from "../player/store";
 import { next, prev, setSleep, setSpeed, retryVideo, setVideoMode, shownVideo, toggle, useSleep, useSpeed, useVideo } from "../player/engine";
 import { useLibrary } from "../library/store";
-import { CHOICES, useSettings, type Values } from "../theme/settings";
+import { CHOICES, layoutOf, useSettings, type Values } from "../theme/settings";
 import { yt } from "../yt/client";
 import { suggestions } from "../yt/music";
 import type { Track } from "../yt/types";
@@ -20,14 +20,14 @@ import { LyricsView, spaced, useSung, useSungLine, wordsOf } from "./lyrics";
 import { PET_NAMES } from "./pets";
 import { QueueView } from "./queue";
 import { Seek, SEEK_SCENES, SIMPLE_SEEKS } from "./seek";
+import { miniPlayer } from "../widget/host";
 import { NetPill, NextUp, NothingPlaying, SongTrouble } from "./states";
-import { useMarquee } from "./marquee";
 import { askDownload } from "./sheets";
 import { BEATS, COVERS, LAYOUTS, openSettings, UpdateSteps, VISUALS } from "./settings";
 import { pickVideo } from "./sheets";
 import { VideoView } from "./video";
 import {
-  IBack, IClock, IClose, IDownload, IDown, IExpand, IForward, ILyrics, IMute, INext, IPause, IPlay,
+  IMini, IBack, IClock, IClose, IDownload, IDown, IExpand, IForward, ILyrics, IMute, INext, IPause, IPlay,
   IMusic, IPrev, IQueue, IMore, IRepeat, IRepeatOne, ISearch, IShuffle, IVideo, IVideoOff, IVolume,
 } from "./icons";
 
@@ -266,6 +266,7 @@ export function PlayerBar() {
           <IQueue size={18} />
         </button>
         <Volume />
+        <button className="icon-btn pb-mini" title="Mini player" aria-label="Mini player" disabled={!track} onClick={() => void miniPlayer()}><IMini size={18} /></button>
         <button className="icon-btn" title={nowOpen ? "Close Now Playing" : "Now Playing"} disabled={!track} onClick={toggleNow}>
           {nowOpen ? <IDown size={18} /> : <IExpand size={18} />}
         </button>
@@ -293,7 +294,7 @@ function lookMenu(): MenuItem[] {
   const pick = <K extends keyof Values>(key: K, list: readonly (readonly [Values[K], string])[]): MenuItem[] =>
     list.map(([v, label]) => ({ label: `${s[key] === v ? "✓ " : ""}${label}`, onClick: () => s.set({ [key]: v } as Partial<Values>) }));
   return [
-    { label: "Player layout", sub: pick("playerLayout", LAYOUTS) },
+    ...(s.template === "sleeve" ? [] : [{ label: "Player layout", sub: LAYOUTS.map(([v, label]) => ({ label: `${layoutOf(s) === v ? "✓ " : ""}${label}`, onClick: () => s.set({ playerLayout: v }) })) }]),
     { label: "Cover", sub: pick("coverShape", COVERS) },
     { label: "Seek bar", sub: [...pick("seekScene", SIMPLE_SEEKS), "sep", ...pick("seekScene", SEEK_SCENES)] },
     { label: "Beat effects", sub: [...pick("beat", BEATS), "sep", ...pick("visual", VISUALS)] },
@@ -401,6 +402,7 @@ function Tools({ track, children }: { track: Track; children?: ReactNode }) {
   return (
       <div className="np-tools">
         {children}
+        <button className="tool" title="Mini player" aria-label="Mini player" onClick={() => void miniPlayer()}><IMini size={20} /></button>
         {sleeping && (
           <button className="tool on" title="Sleep timer" aria-label="Sleep timer" onClick={(e) => showMenu(e, sleepMenu())}>
             <IClock size={18} />{sleepLabel}
@@ -530,14 +532,13 @@ export function NowPlaying({ split, wide }: { split: boolean; wide: boolean }) {
   const [focus, setFocus] = useState(false);
   const video = useVideo((s) => !!shownVideo(track?.id)(s));
   const theater = useVideo((s) => s.theater) && video;
-  const marquee = useMarquee();
-  const picked = useSettings((s) => s.playerLayout);
+  const picked = useSettings(layoutOf);
   const shown = usePanel((s) => s.shown);
   if (!track) return null;
   const lyricsFocus = focus && panel === "lyrics";
   // Sleeve, a video over everything and full-page lyrics have arrangements of their own. Small windows only fit Stage.
   const watch = theater && !lyricsFocus;
-  const layout = split || watch || lyricsFocus ? null : !wide ? "stage" : marquee ? "split" : picked;
+  const layout = split || watch || lyricsFocus ? null : !wide ? "stage" : picked;
   const deck = layout === "centre" && !shown;
   // Lyrics are what you see; one button swaps them for the queue. Centre shows its covers until you pick one of the two.
   const tab = (id: "lyrics" | "queue") => {

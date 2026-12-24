@@ -9,7 +9,7 @@ No Google account, no ads, no tracking.
 
 [![Latest release](https://img.shields.io/github/v/release/Arif1221/kairos-desktop?label=release&color=8B6CFF)](https://github.com/Arif1221/kairos-desktop/releases/latest)
 
-[**Download for Windows**](https://github.com/Arif1221/kairos-desktop/releases/latest) · [Report a bug](https://github.com/Arif1221/kairos-desktop/issues)
+[**Download for Windows**](https://github.com/Arif1221/kairos-desktop/releases/latest) · [What's new](CHANGELOG.md) · [Report a bug](https://github.com/Arif1221/kairos-desktop/issues)
 
 ![Home in the Marquee look, with a big artist picture](docs/screenshots/home.webp)
 
@@ -24,9 +24,11 @@ itself from Settings, About.
 
 | Player with synced lyrics | Big cover layout |
 |---|---|
-| ![Full player with the cover and centred lyrics](docs/screenshots/player.webp) | ![The cover fills half the window and fades into the lyrics](docs/screenshots/cover.webp) |
+| ![Marquee's player: the lyrics in a panel beside the cover](docs/screenshots/player.webp) | ![The cover fills half the window and fades into the lyrics](docs/screenshots/cover.webp) |
 | **Centre layout** | **Stack, one of 7 lyric styles** |
 | ![The playing cover between the ones around it](docs/screenshots/centre.webp) | ![Lyrics in large stacked words](docs/screenshots/kinetic.webp) |
+| **Lyrics on a scene** | **A song without words** |
+| ![Lyrics over sky lanterns rising above a village](docs/screenshots/scene.webp) | ![A campfire with a cat, in the place of the lyrics](docs/screenshots/no-lyrics.webp) |
 | **Sleeve look** | **Studio look** |
 | ![Sleeve look with the player at the side](docs/screenshots/sleeve.webp) | ![Studio look, a compact window coloured by the cover](docs/screenshots/studio.webp) |
 | **Downloads as audio or video** | **Seven pets** |
@@ -45,7 +47,7 @@ The songs, artists and covers in these pictures are made up.
 
 **Lyrics**
 - Synced lyrics from YouTube Music, LRCLIB and NetEase, word by word where available
-- Six drawn scenes that move with the music, for songs without lyrics or whenever you like
+- Six drawn scenes that move with the music, such as a night drive or northern lights, behind the lyrics or in their place
 - 7 styles, from a scrolling list to karaoke, with a live preview in Settings
 - Translation, your own edits, and a timing offset for each song
 
@@ -60,11 +62,12 @@ playlist, select the songs in Spotify's desktop app (Ctrl+A), copy them (Ctrl+C)
 
 **Your look**
 - Three looks (Marquee, Studio and Sleeve) in light, dark, black or whatever Windows uses, coloured by the album art
-- Three player layouts: Stage, Big cover and Centre
+- Four player layouts: Marquee, Stage, Big cover and Centre
+- The blurred cover behind the app, as strong and as soft as you like
 - A side menu you can resize, in three designs
 - 15 seek bars that move with the beat, cover shapes, beat effects and a visualiser
 - Seven pets, five of them anime characters, that dance, sing along and can be stroked or thrown; two can sing a duet
-- A small player for the desktop, and Previous, Play and Next in the taskbar preview
+- A mini player for the desktop, one click away, and Previous, Play and Next in the taskbar preview
 
 ### Keyboard shortcuts
 
@@ -144,12 +147,13 @@ the installer on GitHub and attaches it to the run.
 
 Releases are automatic. On every push to `main`, the **Release** workflow
 checks the version in `package.json`; if there's no GitHub release for it yet,
-it builds the Windows installer and publishes release `v<version>` with notes
-made from the commits. To cut a release:
+it builds the Windows installer and publishes release `v<version>`, with that
+version's part of `CHANGELOG.md` as its notes. To cut a release, first write what's
+new at the top of `CHANGELOG.md` (the app shows it with the update), then:
 
 ```sh
-npm version 0.6.0 --no-git-tag-version   # the app version comes from package.json
-git commit -am "Version 0.6.0"
+npm version 0.7.0 --no-git-tag-version   # the app version comes from package.json
+git commit -am "Version 0.7.0"
 git push                                  # to main
 ```
 
@@ -180,6 +184,7 @@ linked to a Vercel project from the old web version.
 | `src/library/` | Liked songs, playlists, downloads, imports, backup |
 | `src/theme/settings.ts` | Every setting and its default |
 | `src/ui/` | Screens and components |
+| `src/ui/sceneArt.ts` | The scenes to watch, drawn on a canvas |
 | `src-tauri/src/stream.rs` | The `stream://` audio protocol |
 
 ## Known risks

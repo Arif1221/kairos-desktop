@@ -1,0 +1,60 @@
+# What's new
+
+Each version's notes are also on its [release page](https://github.com/Arif1221/kairos-desktop/releases).
+The release workflow takes them from this file.
+
+## 0.6.2
+
+**New**
+- **Lyrics on a scene.** The picture button in the player now has a menu: lyrics only, lyrics on a scene, or the scene only. You pick the scene there too.
+- **Mini player button.** In the player and the bottom bar. Kairos steps aside for the small desktop player, and it closes again when you come back.
+- **Every player layout works in Marquee.** Pick Marquee, Stage, Big cover or Centre in Settings, Player, or in the ⋯ menu of the player. Before, Marquee ignored that setting.
+- **Marquee's player in the Studio look.** The lyrics panel beside the cover is now a layout of its own.
+
+**Fixed**
+- In Marquee's queue, the moving bars no longer cover the playing song's time.
+
+## 0.6.1
+
+**New**
+- **Scenes to watch.** Rainy window, Night drive, Campfire, Northern lights, Deep sea and Sky lanterns, drawn in the colours of the cover and moving with the music. They show when a song has no lyrics. The picture button next to "Aa" shows them instead of lyrics.
+- **Blur in Marquee.** The cover of the playing song lies softly behind every page, the side menu and the player bar. "Blurred cover" in Settings works there too.
+
+**Better**
+- Pictures load in the size your screen shows. Songs that come from videos get a 1280×720 cover instead of 400×225.
+
+**Fixed**
+- The cover's colours and blur often stayed away after starting the app.
+
+## 0.6.0
+
+**New**
+- **Marquee, a new look.** Big artist pictures with a slideshow on Home, a new artist page and a new player. It's the look new installs start with, and it takes the place of Gallery.
+- **Three side menus.** Collection, Floating strip, and Words and covers. Pull the edge to resize, or press Ctrl+B to collapse.
+- **15 redrawn seek bars that move with the beat.** Add notes, sparks, a comet, bubbles or rings, and set how strong and how smooth they move.
+
+**Better**
+- The window buttons share the header row, so pages get more room.
+- New Appearance and Player pages in Settings. Dark is a little lighter, black is darker, and new installs follow the Windows theme.
+- Clear messages and a next step when a song is gone, the queue ends, lyrics are missing or the internet drops.
+
+**Fixed**
+- A double click on the header didn't maximise the window.
+
+## 0.5.0
+
+**New**
+- **Music videos in every player layout.** Stage, Big cover and Centre are the three new layouts, and the video plays inside each one.
+- **Video picker.** Preview other videos, search YouTube or paste a link.
+- **Downloads as normal files.** Audio (Opus or M4A) or video (MP4, up to 4K), with the title, artist, cover and lyrics inside.
+- **Desktop widget and taskbar buttons**, five anime pets, full screen with F11, a system theme, and automatic weekly backups.
+
+**Better**
+- Lyrics arrive much faster and also come from YouTube Music. The next song loads early, so Next is almost instant.
+
+**Fixed**
+- The next song could start at the position of the last one.
+
+## Earlier
+
+Notes for 0.1.0 to 0.4.0 are on the [release pages](https://github.com/Arif1221/kairos-desktop/releases).

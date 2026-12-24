@@ -148,8 +148,8 @@
 .lay-split .qrow { grid-template-columns: 54px minmax(0, 1fr) 64px; gap: 14px; padding: 8px 12px 8px 8px; border-radius: 20px; }
 .lay-split .qrow-play .art { width: 54px; border-radius: 14px; }
 .lay-split .qrow.current { padding-block: 13px; }
-.lay-split .qrow.current .t-text { padding-right: 104px; }
-.lay-split .qrow.current::after { right: 78px !important; }
+[data-template="marquee"] .qrow.current .t-text { padding-right: 104px; }
+[data-template="marquee"] .qrow.current::after { right: 78px !important; }
 .lay-split .qrow { position: relative; }
 .mq-now { min-width: 0; min-height: 0; padding: 0 108px 24px 60px; display: flex; flex-direction: column; justify-content: center; gap: 18px; }
 .mq-now > * { width: min(100%, 700px); margin-inline: auto; flex: none; }
@@ -203,3 +203,5 @@
 [data-template="marquee"] .select option { color: #16161a; background: #fff; }
 [data-template="marquee"] .playerbar .sk-waveform { height: 36px; }
 .mq-now .seek-big .sk.sk-waveform { height: 56px; }
+/* Marquee's header row is a little taller, so "Aa" sits a little lower to stay in line with the window buttons. */
+[data-template="marquee"] .nowplaying:not(.lay-split, .focus) .lyr-tools { top: -44px; }

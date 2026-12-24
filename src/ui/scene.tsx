@@ -18,7 +18,8 @@ export function useSceneOf(song: string): SceneId {
   return picked === "auto" ? sceneOf(song) : picked;
 }
 
-export function Scene({ id, idle = false }: { id: SceneId; idle?: boolean }) {
+/** `behind`: words lie over it, so it is darker, and drawn in less detail. */
+export function Scene({ id, idle = false, behind = false }: { id: SceneId; idle?: boolean; behind?: boolean }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const speed = useSettings((s) => SPEED[s.motion]);
   // It goes with the music and rests with it. With nothing to play (`idle`) it goes on by itself.
@@ -51,7 +52,7 @@ export function Scene({ id, idle = false }: { id: SceneId; idle?: boolean }) {
           old.getContext("2d")!.drawImage(el, 0, 0);
           left = made.split("|")[1] === `${cw}x${ch}` ? 1 : 0;
         }
-        const scale = Math.min(devicePixelRatio || 1, Math.sqrt(MOST / (cw * ch)));
+        const scale = Math.min(devicePixelRatio || 1, Math.sqrt((behind ? MOST * 0.5 : MOST) / (cw * ch)));
         (el.width = Math.round(cw * scale)), (el.height = Math.round(ch * scale));
         frame = makeScene(now.id, el.width, el.height, accent.split(/\s+/).map(Number) as [number, number, number]);
         made = want;
@@ -60,6 +61,10 @@ export function Scene({ id, idle = false }: { id: SceneId; idle?: boolean }) {
       const step = dt * pace * now.speed;
       t += step;
       frame!(g, t, step, follow(now.going && now.speed ? pulse : STILL, dt));
+      if (behind) {
+        g.fillStyle = "rgb(8 6 16 / 0.46)";
+        g.fillRect(0, 0, el.width, el.height);
+      }
       if (old && left > 0) {
         g.globalAlpha = left;
         g.drawImage(old, 0, 0, el.width, el.height);
@@ -86,7 +91,7 @@ export function Scene({ id, idle = false }: { id: SceneId; idle?: boolean }) {
       colours.disconnect();
       stop();
     };
-  }, []);
+  }, [behind]);
   return <canvas ref={canvas} className="scene" role="img" aria-label={`${SCENE_NAMES[id]}, moving with the music`} />;
 }
 

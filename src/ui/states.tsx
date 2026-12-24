@@ -134,7 +134,7 @@ type NoLyrics = { song: string; menu: ReactNode; why: "none" | "instrumental" | 
 export function LyricsEmpty({ song, menu, why, from, again, write, source, settings }: NoLyrics) {
   const playing = usePlayer((s) => s.playing);
   const cut = useCutOff();
-  const scenes = useSettings((s) => s.scenes);
+  const scenes = useSettings((s) => s.scenes || s.watch !== "off");
   if (scenes) {
     const [say, does, go] =
       why === "instrumental" ? ["Just the music, no words"]

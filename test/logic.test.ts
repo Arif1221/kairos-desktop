@@ -210,6 +210,8 @@ test("goes on to the next song that can play", () => {
 
 test("moves Gallery users to Marquee", () => {
   assert.deepEqual(clean({ template: "gallery" }), { template: "marquee" });
+  assert.deepEqual(clean({ watch: true }), { watch: "only" }); // 0.6.1 had only on and off
+  assert.deepEqual(clean({ watch: false }), {});
 });
 
 import { BANDS, levels } from "../src/player/levels.ts";

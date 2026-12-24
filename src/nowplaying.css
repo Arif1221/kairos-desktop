@@ -179,3 +179,8 @@
 .sleeve:has(> .nothing > .scene) { position: relative; isolation: isolate; overflow: hidden; }
 .nothing:has(> .scene) .btn:not(.primary) { color: #fff; border-color: transparent; background: rgb(255 255 255 / 0.2); text-shadow: none; }
 .nothing:has(> .scene) .btn.primary { text-shadow: none; }
+/* The scene behind the lyrics: a little darker, and the words white in every theme. */
+.scene-back { position: absolute; z-index: 0; inset: 0; overflow: hidden; border-radius: 24px; background: #0b0a10; box-shadow: 0 0 0 1px rgb(255 255 255 / 0.08); }
+.on-scene > :not(.scene-back, .lyr-tools) { position: relative; z-index: 1; --text: 255 255 255; --muted: 255 255 255 / 0.8; --accent: var(--accent-fill); --ink: 255 255 255; --ink-on: 20 16 28; color: #fff; padding-inline: 22px; }
+.on-scene > :is(.lyrics, .stage).al-left { margin-left: 0; padding-left: 34px; }
+.on-scene > :is(.lyrics, .stage).al-right { margin-right: 0; padding-right: 34px; }
