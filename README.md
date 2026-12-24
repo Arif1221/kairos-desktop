@@ -46,7 +46,7 @@ The songs, artists and covers in these pictures are made up.
 - Equaliser, playback speed, and Windows media keys
 
 **Lyrics**
-- Synced lyrics from YouTube Music, LRCLIB and NetEase, word by word where available
+- Synced lyrics from LRCLIB, KuGou, NetEase and YouTube Music, word by word where available
 - Six drawn scenes that move with the music, such as a night drive or northern lights, behind the lyrics or in their place
 - 7 styles, from a scrolling list to karaoke, with a live preview in Settings
 - Translation, your own edits, and a timing offset for each song
@@ -110,8 +110,9 @@ youtubei.js ── fetch() ────────────────▶ H
   request as `[stream] <id>: …`.
 - **When YouTube cuts a song short:** the app looks for another full upload of the
   same song and plays that (`src/lib/uploads.ts` picks it).
-- **Lyrics:** YouTube Music, [LRCLIB](https://lrclib.net) and NetEase are asked at
-  the same time and the best answer wins. Each can be switched off in Settings.
+- **Lyrics:** [LRCLIB](https://lrclib.net) comes first. With "Word by word" on, KuGou and
+  NetEase are asked beside it and win when they have each word's time. YouTube Music is
+  asked last. Each can be switched off in Settings.
 - **Downloads:** Rust fetches the streams into temporary files; the page then puts them
   into one normal file with [Mediabunny](https://mediabunny.dev), without encoding anything
   again (`src/library/fetchFile.ts`, `src/library/mux.ts`, `src-tauri/src/files.rs`).

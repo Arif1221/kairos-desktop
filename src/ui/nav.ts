@@ -2,6 +2,7 @@
 
 import { create } from "zustand";
 import { useSettings } from "../theme/settings";
+import type { AutoId, MixId } from "../library/insights";
 
 export type Route =
   | { name: "home" }
@@ -14,7 +15,8 @@ export type Route =
   | { name: "local"; id: string }
   | { name: "settings" }
   | { name: "library" }
-  | { name: "auto"; id: "most-played" | "on-repeat" | "forgotten" | "recent-likes" }
+  | { name: "auto"; id: AutoId }
+  | { name: "mix"; id: MixId }
   | { name: "stats" }
   | { name: "downloads" }
   | { name: "import" }

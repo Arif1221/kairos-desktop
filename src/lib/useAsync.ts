@@ -9,6 +9,12 @@ const memo = new Map<string, unknown>();
 /** Forgets every loaded page, for when a setting changes what YouTube Music would answer. */
 export const forgetPages = () => memo.clear();
 
+/** The same memory, for a part of a screen that is loaded with others. */
+export async function remembered<T>(key: string, load: () => Promise<T>): Promise<T> {
+  if (!memo.has(key)) memo.set(key, await load());
+  return memo.get(key) as T;
+}
+
 export type Async<T> = { data?: T; error?: string; loading: boolean; reload: () => void };
 
 export function useAsync<T>(key: string | null, load: () => Promise<T>): Async<T> {
@@ -27,7 +33,7 @@ export function useAsync<T>(key: string | null, load: () => Promise<T>): Async<T
     setState((s) => ({ data: s.data, loading: true }));
     load()
       .then((data) => {
-        memo.set(key, data);
+        if (!(data as { missing?: boolean } | null)?.missing) memo.set(key, data); // half an answer is asked for again next time
         if (live) setState({ data, loading: false });
       })
       .catch((e: unknown) => {

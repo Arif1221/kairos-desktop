@@ -51,6 +51,7 @@ export type SearchResults = {
   albums: Card[];
   artists: Card[];
   playlists: Card[];
+  missing: boolean; // a part of it didn't load
 };
 
 export type AudioSource = {

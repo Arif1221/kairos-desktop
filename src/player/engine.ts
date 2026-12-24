@@ -245,7 +245,8 @@ async function ensureVideo(t: Track) {
   try {
     vid = await videoFor(t);
     if (!isCurrent(t)) return;
-    if (!vid) return toast("No video for this song, so just the sound plays.");
+    // Loaded when asked for: sheets.tsx itself needs this file.
+    if (!vid) return toast("Couldn't find this song's video, so just the sound plays.", { label: "Pick one", run: () => void import("../ui/sheets").then((m) => m.pickVideo(t)) });
     if (sourceOf(t) === vid) return;
     // The sound of the video is fetched first, so the song only stops for a moment.
     if (vid !== t.id) await link(vid, preferred).catch(() => undefined);

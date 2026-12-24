@@ -78,6 +78,7 @@ export function SeekArt({ scene, id, share, big, live, peek = null, held = false
     // With an effect on top, a picture still redraws less often: the effect flies over a copy of it.
     const copy = picture && fx !== "off" && live ? document.createElement("canvas") : null;
     let painted = 0;
+    let nap = 0;
     const still = hears && mode === "music" ? feel() : undefined;
     const follow = follower(strength, soft);
     let [w, h, lift, x, t, frame, last, drawn] = [0, 0, 0, -1, el.dataset.t ? Number(el.dataset.t) : 0, 0, 0, 0];
@@ -139,10 +140,13 @@ export function SeekArt({ scene, id, share, big, live, peek = null, held = false
         effects.draw({ ...f, x: playhead(scene, f) }, dt, dropped);
         dropped = false;
       }
-      if (settling || goes || effects.busy) ask();
+      // Between two drawings it sleeps, so the window rests too.
+      if (goes && !settling) nap = window.setTimeout(ask, every - 5);
+      else if (settling || effects.busy) ask();
       else last = 0;
     };
     const ask = () => {
+      clearTimeout(nap);
       if (!frame) frame = requestAnimationFrame(draw);
     };
     wake.current = ask;
@@ -164,6 +168,7 @@ export function SeekArt({ scene, id, share, big, live, peek = null, held = false
     colours.observe(document.documentElement, { attributeFilter: ["style", "data-theme"] });
     return () => {
       el.dataset.t = String(t); // a paused scene stays as it was
+      clearTimeout(nap);
       cancelAnimationFrame(frame);
       still?.();
       size.disconnect();

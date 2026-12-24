@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { usePlayer } from "./player/store";
 import { seekBy, shownVideo, toggle, next, prev, useVideo } from "./player/engine";
 import { useSettings, type Theme } from "./theme/settings";
@@ -14,7 +14,8 @@ import { ErrorBoundary } from "./ui/ErrorBoundary";
 import { Downloads } from "./ui/downloads";
 import { SheetLayer } from "./ui/sheets";
 import { Import } from "./ui/importer";
-import { Artist, AutoList, Collection, LocalFiles, History, Home, Library, Liked, LocalPlaylist, Search, Stats } from "./ui/pages";
+import { Artist, AutoList, Mix, Collection, LocalFiles, History, Home, Library, Liked, LocalPlaylist, Search, Stats } from "./ui/pages";
+import { flyCover } from "./ui/coverFlight";
 import { BeatBackdrop } from "./ui/effects";
 import { WindowPet } from "./ui/pets";
 import { Settings } from "./ui/settings";
@@ -35,6 +36,7 @@ function Page({ route }: { route: Route }) {
     case "local": return <LocalPlaylist id={route.id} />;
     case "settings": return <Settings />;
     case "library": return <Library />;
+    case "mix": return <Mix key={route.id} id={route.id} />;
     case "auto": return <AutoList key={route.id} id={route.id} />;
     case "stats": return <Stats />;
     case "downloads": return <Downloads />;
@@ -321,6 +323,10 @@ export default function App() {
   // The player stays a moment after it's closed, so it can slide away. Not a video: that goes on in its corner.
   const filming = useVideo((s) => !!shownVideo(playing)(s));
   const leaving = useLeaving(nowOpen, filming ? 0 : 200);
+  const wasOpen = useRef(nowOpen);
+  useLayoutEffect(() => {
+    if (wasOpen.current !== nowOpen) flyCover((wasOpen.current = nowOpen));
+  }, [nowOpen]);
   const way = useNav((s) => s.way);
   const main = useRef<HTMLElement>(null);
   useEffect(() => {

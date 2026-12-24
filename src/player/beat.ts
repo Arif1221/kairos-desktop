@@ -13,7 +13,7 @@ const frames = new Set<OnFrame>();
 const STEP = 1000 / 60; // often enough for beats, whatever the screen's refresh rate
 
 let raf = 0;
-let at = 0;
+let nap = 0;
 let bass = beatFinder();
 let spectrum = new Uint8Array(0);
 let wave = new Uint8Array(0);
@@ -27,9 +27,8 @@ function loudness(from: number, to: number): number {
 }
 
 function look(now: number) {
-  raf = requestAnimationFrame(look);
-  if (now - at < STEP - 2) return;
-  at = now;
+  // Sleeps in between: asking for every frame keeps the whole window redrawing, 144 times a second on a fast screen.
+  nap = window.setTimeout(() => (raf = requestAnimationFrame(look)), STEP - 3);
   const node = listen();
   if (levels.length !== node.frequencyBinCount) {
     levels = new Float32Array(node.frequencyBinCount);
@@ -55,6 +54,7 @@ function update() {
     bass = beatFinder();
     raf = requestAnimationFrame(look);
   } else if (!want && raf) {
+    clearTimeout(nap);
     cancelAnimationFrame(raf);
     raf = 0;
     spectrum.fill(0);

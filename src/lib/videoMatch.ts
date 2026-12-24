@@ -23,6 +23,12 @@ export const NOT_A_VIDEO = /(?<![\p{L}\p{N}])(lyrics?|lyric video|visuali[sz]er|
 export const wellKnown = (h: VideoHit): boolean =>
   (h.views ?? 0) >= 2e6 && !NOT_A_VIDEO.test(h.title) && /\b((official|full|music|film)\s+(music\s+)?(video|song|version)|coke studio|studio sessions?|mtv)\b/i.test(h.title);
 
+/** On the artist's own channel, and called a video there. */
+export function ownVideo(artist: string, h: VideoHit): boolean {
+  const name = words(artist).join("");
+  return name.length > 2 && words(h.by).join("").startsWith(name) && words(h.title).includes("video") && !NOT_A_VIDEO.test(h.title);
+}
+
 /** Lowercase words without Latin accents. Vowel signs of Bengali, Hindi and so on stay: they change the word. */
 export const words = (s: string): string[] =>
   s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").normalize("NFC").toLowerCase().replace(/['’‘`]/g, "").split(/[^\p{L}\p{N}\p{M}]+/u).filter(Boolean);

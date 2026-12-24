@@ -12,7 +12,8 @@
 import { Constants, type Innertube } from "youtubei.js/web";
 import { useSettings } from "../theme/settings";
 import { pickUpload } from "../lib/uploads";
-import { coreTitle, movement, NOT_A_VIDEO, otherVersion, rankVideos, viewCount, wellKnown, type VideoHit } from "../lib/videoMatch";
+import { BLOCKED } from "../lib/trouble";
+import { coreTitle, movement, NOT_A_VIDEO, ownVideo, otherVersion, rankVideos, viewCount, wellKnown, type VideoHit } from "../lib/videoMatch";
 import { httpFetch } from "../lib/http";
 import type { Lyrics } from "../lib/lyrics";
 import type {
@@ -87,6 +88,12 @@ function hidden(i: Node): boolean {
 
 const PLAYABLE = new Set(["song", "video", "non_music_track"]);
 
+/** Who made it, for uploads youtubei.js reads no artist from: the names with a link, after the title. */
+function linkedNames(i: Node): ArtistRef[] {
+  const runs: Node[] = [...(i.flex_columns ?? [])].slice(1).flatMap((c: Node) => c?.title?.runs ?? []);
+  return runs.filter((r) => /^UC/.test(r?.endpoint?.payload?.browseId ?? "")).map((r) => ({ name: text(r.text), id: r.endpoint.payload.browseId }));
+}
+
 /** One row in a list (search result, album track, playlist entry). */
 function trackFromRow(i: Node, fallback: Partial<Track> = {}): Track | null {
   if (!i?.id || (i.item_type && !PLAYABLE.has(i.item_type)) || hidden(i)) return null;
@@ -94,7 +101,7 @@ function trackFromRow(i: Node, fallback: Partial<Track> = {}): Track | null {
     ? artistsOf(i.artists)
     : artistsOf(i.authors).length
       ? artistsOf(i.authors)
-      : (fallback.artists ?? []);
+      : (fallback.artists ?? linkedNames(i));
   return {
     id: String(i.id),
     title: text(i.title) || "Untitled",
@@ -178,6 +185,33 @@ async function searchOne(yt: Innertube, q: string, type: SearchKind) {
   return items;
 }
 
+const songsFrom = (list: Node[]) => list.map((i) => trackFromRow({ ...i, item_type: "song" })).filter((t): t is Track => !!t);
+
+/** What YouTube itself finds. YouTube Music's own video search leaves most uploads out. Live streams have no length and are skipped. */
+function youtubeRows(res: Node): Track[] {
+  return [...(res.videos ?? [])].flatMap((v: Node): Track[] => {
+    const id = v.video_id ?? v.id;
+    if (!id || !v.duration?.seconds) return [];
+    return [{ id: String(id), title: text(v.title), artists: v.author?.name ? [{ name: text(v.author.name), id: v.author.id }] : [], duration: v.duration.seconds, thumb: pickThumb(v.thumbnails) }];
+  });
+}
+
+async function searchYoutube(yt: Innertube, q: string): Promise<Track[]> {
+  if (useSettings.getState().hideExplicit) return []; // YouTube doesn't say which are explicit
+  const res: Node = await yt.search(q, { type: "video" });
+  pages.set(`youtube:${q}`, res as Paged);
+  return youtubeRows(res);
+}
+
+/** Two lists taken in turns, so the best of both come first, each song once. */
+export function inTurns(a: Track[], b: Track[]): Track[] {
+  const both = Array.from({ length: Math.max(a.length, b.length) }, (_, i) => [a[i], b[i]]).flat().filter(Boolean);
+  return [...new Map(both.map((t) => [t.id, t])).values()];
+}
+
+/** Asks once more after a hiccup, but not when YouTube is turning us away. */
+const twice = <T,>(ask: () => Promise<T>): Promise<T> => ask().catch((e) => (BLOCKED.test(String(e)) || useSettings.getState().offline ? Promise.reject(e) : ask()));
+
 function tilesOf(list: Node[], kind: CardKind): Card[] {
   return list
     .map((i) =>
@@ -199,24 +233,29 @@ function tilesOf(list: Node[], kind: CardKind): Card[] {
 export async function search(yt: Innertube, q: string): Promise<SearchResults> {
   // YouTube's mixed "all" results no longer parse cleanly, so ask for each kind.
   const kinds = ["song", "video", "album", "artist", "playlist"] as const;
-  const settled = await Promise.allSettled(kinds.map((t) => searchOne(yt, q, t)));
+  const [youtube, ...settled] = await Promise.allSettled([twice(() => searchYoutube(yt, q)), ...kinds.map((t) => twice(() => searchOne(yt, q, t)))] as const);
   // One kind failing still shows the rest; all failing is an error to show,
   // not an empty page.
   const failed = settled.find((r): r is PromiseRejectedResult => r.status === "rejected");
-  if (failed && settled.every((r) => r.status === "rejected")) throw failed.reason;
+  if (failed && youtube.status === "rejected" && settled.every((r) => r.status === "rejected")) throw failed.reason;
   const [songs, videos, albums, artists, playlists] = settled.map((r) => (r.status === "fulfilled" ? r.value : []));
   return {
     songs: songs.map((i) => trackFromRow(i)).filter((t): t is Track => !!t),
-    videos: videos.map((i) => trackFromRow({ ...i, item_type: "song" })).filter((t): t is Track => !!t),
+    videos: inTurns(songsFrom(videos), youtube.status === "fulfilled" ? youtube.value : []),
     albums: tilesOf(albums, "album"),
     artists: tilesOf(artists, "artist"),
     playlists: tilesOf(playlists, "playlist"),
+    missing: !!failed || youtube.status === "rejected",
   };
 }
 
 /** Videos as songs, for songs YouTube Music has no song upload of. */
 export async function searchVideos(yt: Innertube, q: string): Promise<Track[]> {
-  return (await searchOne(yt, q, "video")).map((i) => trackFromRow({ ...i, item_type: "song" })).filter((t): t is Track => !!t);
+  const [music, youtube] = await Promise.allSettled([searchOne(yt, q, "video").then(songsFrom), searchYoutube(yt, q)]);
+  pages.delete(`video:${q}`); // no next page needed here either
+  pages.delete(`youtube:${q}`);
+  if (music.status === "rejected" && youtube.status === "rejected") throw music.reason;
+  return inTurns(music.status === "fulfilled" ? music.value : [], youtube.status === "fulfilled" ? youtube.value : []);
 }
 
 /** Songs only, for matching a typed list of songs. */
@@ -226,8 +265,18 @@ export async function searchSongs(yt: Innertube, q: string): Promise<Track[]> {
   return items.map((i) => trackFromRow(i)).filter((t): t is Track => !!t);
 }
 
-/** The next page of one kind of search result, or null when there is no more. */
+/** The next page of one kind of search result, or null when there is no more. A page can be empty with more after it. */
 export async function searchMore(q: string, type: SearchKind): Promise<Track[] | Card[] | null> {
+  if (type !== "video") return moreOf(q, type);
+  const key = `youtube:${q}`;
+  const at = pages.get(key);
+  const [music, youtube] = await Promise.all([moreOf(q, type) as Promise<Track[] | null>, at?.has_continuation ? at.getContinuation() : null]);
+  if (youtube) pages.set(key, youtube);
+  else pages.delete(key);
+  return music || youtube ? inTurns(music ?? [], youtube ? youtubeRows(youtube) : []) : null;
+}
+
+async function moreOf(q: string, type: SearchKind): Promise<Track[] | Card[] | null> {
   const key = `${type}:${q}`;
   const at = pages.get(key);
   if (!at?.has_continuation) return null;
@@ -235,7 +284,8 @@ export async function searchMore(q: string, type: SearchKind): Promise<Track[] |
   pages.set(key, next);
   const c = next.contents as Node | undefined;
   const items: Node[] = c?.contents ?? (Array.isArray(c) ? c.flatMap((s: Node) => s?.contents ?? []) : []);
-  if (type === "song" || type === "video") return items.map((i) => trackFromRow(i)).filter((t): t is Track => !!t);
+  if (type === "video") return songsFrom(items);
+  if (type === "song") return items.map((i) => trackFromRow(i)).filter((t): t is Track => !!t);
   return tilesOf(items, type);
 }
 
@@ -587,6 +637,8 @@ export async function findVideo(yt: Innertube, track: Track, client: AudioClient
   const likely = likelyVideos(track, hits.filter((x) => !NOT_A_VIDEO.test(x.title)));
   for (const h of likely.slice(0, 5)) if ((await ask(h.id)).type === "OMV" && (await moves(h.id, track.title))) return h.id;
   for (const h of likely.filter(wellKnown).slice(0, 2)) if ((await ask(h.id)).type !== "ATV" && (await moves(h.id, track.title))) return h.id;
+  // Smaller artists get no "official" mark, but their own channel's "… (Official Video)" is it.
+  for (const h of likely.filter((x) => ownVideo(track.artists[0]?.name ?? "", x)).slice(0, 2)) if ((await ask(h.id)).type !== "ATV" && (await moves(h.id, track.title))) return h.id;
   if (unsure || !sure) throw new Error("Couldn't find out if this song has a video.");
   return null;
 }

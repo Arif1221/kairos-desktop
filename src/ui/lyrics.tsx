@@ -35,8 +35,9 @@ export const MOTIONS = { grow: "Grow", wave: "Wave", slide: "Slide", glow: "Glow
 
 const SOURCES: [SourceId, string][] = [
   ["auto", "Best match"],
-  ["youtube", "YouTube Music"],
   ["lrclib", "LRCLIB"],
+  ["kugou", "KuGou"],
+  ["youtube", "YouTube Music"],
   ["netease", "NetEase"],
   ["custom", "Your lyrics"],
 ];
@@ -140,7 +141,7 @@ export function LyricsView({ track, focus, page, settings }: ViewProps) {
     : sameLang ? "These lyrics are already in that language."
     : prefs.extra === "romanize" && !extra.data.rm.some(Boolean) ? "These lyrics are already in Latin letters."
     : null;
-  const anySource = useSettings((s) => s.fromLrclib || s.fromNetease || s.fromYoutube);
+  const anySource = useSettings((s) => s.fromLrclib || s.fromKugou || s.fromNetease || s.fromYoutube);
   const reading = useRef(0);
   const read = () => {
     // Reading ahead: the list stops following, and blurred lines turn sharp, for 4 s.
@@ -301,7 +302,7 @@ const Clock = createContext(songClock);
 /** A song's lyrics under the user's choices. While its video plays, lyrics timed to the video, when there are any. */
 function useLyricsOf(track: Track) {
   const prefs = useLyricsPrefs();
-  useSettings((s) => [s.fromLrclib, s.fromNetease, s.fromYoutube].map(Number).join("")); // part of the key
+  useSettings((s) => [s.fromLrclib, s.fromKugou, s.fromNetease, s.fromYoutube].map(Number).join("")); // part of the key
   const vid = useVideo(shownVideo(track.id));
   const plan = lyricsPlan(track, prefs);
   const other = vid && vid !== track.id && plan.source === "auto" && !plan.custom ? vid : null;
@@ -321,19 +322,21 @@ export function useSungLine(track: Track) {
   return { lines, i, offset };
 }
 
-/** How many of these words have started. Reads the clock every frame, but redraws only when a word starts. */
+/** How many of these words have started. Sleeps until the next one is near, and never long, as the song can jump. */
 export function useSung(words: Word[], offset: number): number {
   const [sung, setSung] = useState(0);
   const clock = useContext(Clock);
   useEffect(() => {
-    let frame = 0;
+    let nap = 0;
     const look = () => {
       const t = clock() + 0.05 - offset;
       setSung(words.filter((w) => w.time <= t).length);
-      frame = requestAnimationFrame(look);
+      const next = words.find((w) => w.time > t);
+      // Half the way each time, so it is on time at a faster speed too.
+      nap = window.setTimeout(look, next ? Math.min(50, Math.max(4, (next.time - t) * 500)) : 50);
     };
     look();
-    return () => cancelAnimationFrame(frame);
+    return () => clearTimeout(nap);
   }, [words, offset, clock]);
   return sung;
 }

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { appleSongs, deezerSongs, likeness, linkFrom, MAYBE, shortLink, songsFrom, spotifySong, spotifySongs, SURE } from "../src/lib/importText.ts";
-import { blend, taste } from "../src/library/insights.ts";
+import { blend, taste, autoPlaylist, dailyMixes } from "../src/library/insights.ts";
 
 test("knows playlist links from each service", () => {
   assert.equal(linkFrom("https://music.youtube.com/playlist?list=PLabcdefghij123")?.service, "youtube");
@@ -52,7 +52,30 @@ test("follows recent listening, not old favourites", () => {
   assert.equal(r.artists[0].id, "N");
   assert.equal(r.last?.id, "new2");
   assert.deepEqual(taste([], {}, [], () => true).songs, []);
+  // With many artists the favourites stay and the others take turns, an hour each.
+  const many = Array.from({ length: 12 }, (_, i) => t(`s${i}`, `A${i}`));
+  const all = Object.fromEntries(many.map((x) => [x.id, x]));
+  const heard = many.flatMap((x, i) => Array(12 - i).fill({ id: x.id, at: now }));
+  const at = (h: number) => taste(heard, all, [], () => true, now + h * 3_600_000).artists.map((a) => a.id);
+  assert.deepEqual(at(1).slice(0, 2), ["A0", "A1"]);
+  assert.equal(new Set([0, 1, 2, 3].flatMap(at)).size, 12);
   assert.deepEqual(blend([[t("a", "1"), t("b", "1")], [t("a", "1"), t("c", "2")]], new Set(["b"]), 9).map((x) => x.id), ["a", "c"]);
+});
+
+test("auto playlists: around this time, new finds, daily mixes", () => {
+  const now = new Date(2026, 5, 20, 1).getTime(); // 1 am: two hours either way crosses midnight
+  const H = 3_600_000;
+  const t = (id: string, a: string) => ({ id, title: id, artists: [{ name: a, id: a }] });
+  const known = Object.fromEntries([t("late", "L"), t("noon", "N"), t("old", "L")].map((x) => [x.id, x]));
+  const at = (id: string, h: number) => ({ id, at: now - h * H });
+  const plays = [at("old", 24 * 40 + 13), at("late", 26), at("noon", 13), at("noon", 12.5), at("old", 12), at("old", 11)].sort((a, b) => a.at - b.at);
+  assert.deepEqual(autoPlaylist("this-time", plays, known, [], now).map((x) => x.id), ["late"]);
+  assert.deepEqual(autoPlaylist("new-finds", plays, known, [], now).map((x) => x.id), ["noon"]);
+  const mixes = dailyMixes(plays, known, [], () => true, now);
+  assert.equal(new Set(mixes.map((m) => m.artist)).size, mixes.length);
+  assert.deepEqual(mixes.find((m) => m.artist === "L")?.yours.map((x) => x.id), ["old", "late"]);
+  assert.deepEqual(dailyMixes([...plays, { id: "noon", at: now + H }], known, [], () => true, now + 2 * H), mixes); // what you play today waits for tomorrow
+  assert.deepEqual(dailyMixes([], {}, [], () => true, now), []);
 });
 
 test("finds the link in what a phone's Share button copies", () => {

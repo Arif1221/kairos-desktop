@@ -66,6 +66,18 @@ export function readings(title: string, artist: string): Asked[] {
   const first = bare.split(/\s*[|｜]\s*/)[0].replace(/^(?:full video|full song|lyrical|lyric video|official video|video|audio)\s*:\s*/i, "").trim();
   const sides = first.split(/\s+[-–—]\s+/);
   if (sides.length > 1) out.push({ title: sides[1], artist: sides[0] }, { title: sides[0], artist: `${sides[1]} ${artist}` });
-  else if (first && first !== bare) out.push({ title: first, artist });
+  else if (first && first !== bare) {
+    // "Film: Song 8K Full Song | Actor | Singer | Label": the song is after the colon, the singer in one of the parts.
+    const people = `${bare.split(/\s*[|｜]\s*/).slice(1).join(", ")}, ${artist}`;
+    const short = first.replace(/(?:\s+(?:official|full|hd|4k|8k|hq|lyrical|lyrics?|music|video|audio|song)){2,}$/i, "");
+    const song = short.replace(/^[^:]+:\s+/, "");
+    for (const title of new Set([song, short, first])) if (title) out.push({ title, artist: people });
+  }
   return out;
+}
+
+/** What to type into a service's search box: the likeliest reading, without a long list of actors and labels. */
+export function freeText(asked: Asked[], artist: string): string {
+  const r = asked[1] ?? { title: asked[0].title, artist };
+  return words(r.artist).length > 4 ? r.title : `${r.title} ${r.artist}`;
 }

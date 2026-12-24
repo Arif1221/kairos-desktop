@@ -3,6 +3,22 @@
 Each version's notes are also on its [release page](https://github.com/Arif1221/kairos-desktop/releases).
 The release workflow takes them from this file.
 
+## 0.7.0
+
+**New**
+- **Auto playlists.** Four Daily mixes around artists you play, with songs you know and new ones, fresh every day. Also "Around this time" and "New finds". They are on Home and in your library.
+- **Home follows what you play.** The slideshow and "Made for you" count recent plays more and take turns between your artists every hour. Explore loads again every hour too.
+- **Word by word lyrics from KuGou.** LRCLIB is asked first now. Each source can be switched off in Settings.
+- **The cover flies** between the bottom bar and the full player.
+
+**Better**
+- Search also shows YouTube's own video results, and tells you when a part didn't load.
+- Lyrics are found for more songs, such as those with long film titles.
+- Uses less of the processor and graphics chip while music plays, and saves to disk far less often.
+
+**Fixed**
+- In Marquee, the header no longer covers the side menu when you scroll.
+
 ## 0.6.2
 
 **New**

@@ -1,5 +1,6 @@
-import { best, readings } from "../src/lib/lyricsMatch.ts";
-import { coreTitle, movement, NOT_A_VIDEO, otherVersion, rankVideos, viewCount, wellKnown, type VideoHit } from "../src/lib/videoMatch.ts";
+import { calmStorage } from "../src/player/keep.ts";
+import { best, freeText, readings } from "../src/lib/lyricsMatch.ts";
+import { coreTitle, movement, NOT_A_VIDEO, otherVersion, ownVideo, rankVideos, viewCount, wellKnown, type VideoHit } from "../src/lib/videoMatch.ts";
 import { fly } from "../src/lib/toss.ts";
 import { pickUpload } from "../src/lib/uploads.ts";
 import { cueFor } from "../src/lib/petCues.ts";
@@ -126,6 +127,13 @@ test("the relaxed look finds a slightly different title", () => {
   assert.equal(video(long, "Arijit Singh", 262, hits, true), 0);
 });
 
+test("takes a small artist's own video, but nobody else's", () => {
+  assert.equal(ownVideo("Oh well.", hit("Need You (Official Video)", "Oh Well", 200, 900)), true);
+  assert.equal(ownVideo("Oh well.", hit("Need You (Official Video)", "Fan Uploads", 200, 900)), false);
+  assert.equal(ownVideo("Oh well.", hit("Need You (Official Lyric Video)", "Oh Well", 200, 900)), false);
+  assert.equal(ownVideo("Oh well.", hit("Need You", "Oh Well", 200, 900)), false);
+});
+
 test("tells a still picture from a video by its preview frames", () => {
   const frames = (moves: number) => Array.from({ length: 40 }, (_, f) => Uint8Array.from({ length: 200 }, (_, i) => (i < 200 * moves ? (f % 2) * 200 : 90)));
   assert.equal(movement(frames(0)), 0);
@@ -177,6 +185,14 @@ test("picks the file type from the streams", () => {
   assert.equal(kindOfFile("audio/webm", false), "opus");
   assert.equal(kindOfFile("audio/mp4", false), "m4a");
   assert.equal(kindOfFile("audio/mp4", true), "mp4");
+});
+
+test("reads the song and singer out of a film label's title", () => {
+  const asked = readings("Aashiqui 2: Tum Hi Ho 8K Full Song | Aditya Roy Kapur | Arijit Singh | Mithoon", "T-Series");
+  assert.equal(freeText(asked, "T-Series"), "Tum Hi Ho");
+  assert.equal(best(asked, 262, [{ title: "Tum Hi Ho", artist: "Arijit Singh", duration: 262, ref: "right" }]), "right");
+  assert.equal(freeText(readings("Coldplay - Yellow", "Coldplay"), "Coldplay"), "Yellow Coldplay");
+  assert.equal(freeText(readings("Love Song", "Sara"), "Sara"), "Love Song Sara");
 });
 
 test("finds the video in a YouTube link", () => {
@@ -244,4 +260,25 @@ test("a picture is asked for in the size it is shown at", () => {
   assert.equal(picture(clip, 56, undefined, 1.25), clip);
   assert.equal(picture(clip, 900, undefined, 1), "https://i.ytimg.com/vi/tIOBLlehkpA/hq720.jpg");
   assert.equal(picture("stream://localhost/cover/1", 900, undefined, 2), "stream://localhost/cover/1");
+});
+
+test("the queue saves at once, a moving position only now and then", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 1_000_000 });
+  let writes = 0;
+  let last = "";
+  const had = globalThis.localStorage;
+  Object.defineProperty(globalThis, "localStorage", { configurable: true, value: { getItem: () => last || null, setItem: (_: string, v: string) => (writes++, (last = v)), removeItem: () => {} } });
+  const song = { id: "a" };
+  const store = calmStorage<{ queue: unknown[]; position: number; index: number }>();
+  const put = (position: number, queue: unknown[] = [song], index = 0) => store.setItem("q", { state: { queue, position, index }, version: 0 });
+  put(0);
+  for (let i = 1; i <= 40; i++) (put(i / 4), t.mock.timers.tick(250)); // ten seconds of playing
+  assert.ok(writes <= 3, `${writes} writes`);
+  put(11, [song, { id: "b" }]);
+  assert.equal(JSON.parse(last).state.queue.length, 2);
+  put(12, [song, { id: "b" }].slice(0, 1), 0);
+  put(13);
+  t.mock.timers.tick(5000);
+  assert.equal(JSON.parse(last).state.position, 13); // the last one always lands
+  Object.defineProperty(globalThis, "localStorage", { configurable: true, value: had });
 });

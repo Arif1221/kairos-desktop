@@ -84,7 +84,7 @@
 
 /* ---- B: the floating strip ---- */
 .app.rail { grid-template-columns: 88px minmax(0, 1fr) !important; }
-.sidebar.sd-rail { z-index: 24; margin: 12px 4px 12px 12px; padding: 12px 0; align-items: center; gap: 4px; overflow: hidden; border: 1px solid rgb(var(--line)); border-radius: 26px; background: rgb(var(--text) / 0.07); }
+.sidebar.sd-rail { z-index: 26; margin: 12px 4px 12px 12px; padding: 12px 0; align-items: center; gap: 4px; overflow: hidden; border: 1px solid rgb(var(--line)); border-radius: 26px; background: rgb(var(--text) / 0.07); }
 .sd-rail > button { position: relative; flex: none; width: 48px; height: 44px; display: grid; place-items: center; border-radius: 16px; color: rgb(var(--text)); transition: background-color 0.2s ease, color 0.2s ease; }
 .sd-rail > button:is(:hover, .open) { background: rgb(var(--text) / 0.13); }
 .sd-rail > button.on { background: var(--on-bg); color: var(--on-ink); }

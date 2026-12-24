@@ -3,13 +3,13 @@
 
 import { httpFetch } from "./http";
 import type { Track } from "../yt/types";
-import { best, readings, type Candidate } from "./lyricsMatch";
+import { best, freeText, readings, type Candidate } from "./lyricsMatch";
 
 /** One sung word, for word-by-word highlighting. Times in seconds. */
 export type Word = { time: number; end: number; text: string };
 export type LyricLine = { time: number; text: string; words?: Word[]; tr?: string };
 export type Lyrics = { synced: LyricLine[] | null; plain: string | null; source: string };
-export type SourceId = "auto" | "lrclib" | "netease" | "youtube" | "custom";
+export type SourceId = "auto" | "lrclib" | "kugou" | "netease" | "youtube" | "custom";
 
 /**
  * Parses LRC text: "[01:02.50]words". A line may carry several stamps
@@ -154,16 +154,64 @@ export async function lrclib(track: Track, signal?: AbortSignal): Promise<Lyrics
   const search = (q: Record<string, string>) => getJson<LrcLibHit[]>(`${LRCLIB}/search?${new URLSearchParams(q)}`, HEADERS, signal);
   const first = track.artists[0]?.name ?? "";
   // By field, and as free text, which also finds uploads filed as "Artist - Song".
-  const got = await Promise.allSettled([search({ track_name: asked[0].title, artist_name: first }), search({ q: `${asked.at(-1)!.title} ${asked.length > 1 ? asked[1].artist : first}` })]);
+  const got = await Promise.allSettled([search({ track_name: asked[0].title, artist_name: first }), search({ q: freeText(asked, first) })]);
   if (got.every((r) => r.status === "rejected")) throw (got[0] as PromiseRejectedResult).reason;
-  const hits = got.flatMap((r) => (r.status === "fulfilled" ? (r.value ?? []) : []));
   const as = (list: LrcLibHit[]) => list.map((h): Candidate<LrcLibHit> => ({ title: h.trackName ?? "", artist: h.artistName ?? "", duration: h.duration, ref: h }));
-  const hit =
-    best(asked, track.duration, as(hits.filter((h) => h.syncedLyrics))) ??
-    // Untimed words are right for any version of the song, so the length doesn't matter.
-    best(asked, undefined, as(hits.filter((h) => h.plainLyrics && !h.syncedLyrics))) ??
-    best(asked, track.duration, as(hits.filter((h) => h.instrumental)));
-  return !hit ? null : hit.instrumental ? { synced: null, plain: "Instrumental", source: "LRCLIB" } : read(hit);
+  const pick = (hits: LrcLibHit[]): Lyrics | null => {
+    const timed = best(asked, track.duration, as(hits.filter((h) => h.syncedLyrics)));
+    if (timed) return read(timed);
+    // The words are right for any version of the song, so the length doesn't matter; another version's timing isn't.
+    const untimed = best(asked, undefined, as(hits.filter((h) => h.plainLyrics)));
+    if (untimed) return read({ ...untimed, syncedLyrics: null });
+    return best(asked, track.duration, as(hits.filter((h) => h.instrumental))) ? { synced: null, plain: "Instrumental", source: "LRCLIB" } : null;
+  };
+  // The title alone finds a song filed under its band when the first name here is the singer.
+  return pick(got.flatMap((r) => (r.status === "fulfilled" ? (r.value ?? []) : []))) ?? pick((await search({ q: (asked[1] ?? asked[0]).title })) ?? []);
+}
+
+// ---- KuGou --------------------------------------------------------------------
+// Word-by-word timing, as in the Android app (WordLyricFormats.kt).
+
+const KUGOU = "https://lyrics.kugou.com";
+const KRC_KEY = [64, 71, 97, 119, 94, 50, 116, 71, 81, 54, 49, 45, 206, 210, 110, 105];
+const CREDIT = /^[^:：]{0,24}(?:\bby|作词|作詞|作曲|编曲|編曲|制作人|词|詞|曲|唱)\s*[:：]/i;
+type KuSong = { id: string; accesskey: string; song: string; singer: string; duration?: number };
+
+/** The text in a downloaded krc file: "krc1", then zlib data mixed with a fixed key. */
+export async function readKrc(base64: string): Promise<string> {
+  const packed = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0)).slice(4).map((b, i) => b ^ KRC_KEY[i % KRC_KEY.length]);
+  return new Response(new Blob([packed]).stream().pipeThrough(new DecompressionStream("deflate"))).text();
+}
+
+/** "[3500,2200]<0,300,0>Hel<300,200,0>lo", in milliseconds; a word's start counts from the start of its line. */
+export function parseKrc(krc: string): LyricLine[] {
+  const out: LyricLine[] = [];
+  for (const raw of krc.split(/\r?\n/)) {
+    const head = raw.match(/^\[(\d+),\d+\]/);
+    if (!head) continue;
+    const start = Number(head[1]) / 1000;
+    const words = [...raw.matchAll(/<(\d+),(\d+),-?\d+>([^<]*)/g)].filter((m) => m[3]).map((m): Word => ({ time: start + Number(m[1]) / 1000, end: start + (Number(m[1]) + Number(m[2])) / 1000, text: m[3] }));
+    const text = words.map((w) => w.text).join("").replace(/\s+/g, " ").trim();
+    if (text) out.push({ time: start, text, words });
+  }
+  return out.sort((a, b) => a.time - b.time);
+}
+
+export async function kugou(track: Track, signal?: AbortSignal): Promise<Lyrics | null> {
+  const { title } = track;
+  const artist = track.artists[0]?.name ?? "";
+  const asked = readings(track.title, artistsOf(track));
+  // It only understands "Artist - Song". A "Song | Actor | Singer" title doesn't say who sings, so the uploader is tried.
+  const guess = title.includes("|") || !asked[1] ? { title: (asked[1] ?? asked[0]).title, artist } : asked[1];
+  const q = new URLSearchParams({ ver: "1", man: "yes", client: "pc", keyword: `${guess.artist} - ${guess.title}`, duration: String(Math.round((track.duration ?? 0) * 1000)) });
+  const res = await getJson<{ candidates?: KuSong[] }>(`${KUGOU}/search?${q}`, HEADERS, signal);
+  const song = best(asked, track.duration, (res?.candidates ?? []).map((s) => ({ title: s.song, artist: s.singer, duration: s.duration && s.duration / 1000, ref: s })));
+  if (!song) return null;
+  const file = await getJson<{ content?: string }>(`${KUGOU}/download?${new URLSearchParams({ ver: "1", client: "pc", id: song.id, accesskey: song.accesskey, fmt: "krc", charset: "utf8" })}`, HEADERS, signal);
+  if (!file?.content) return null;
+  // It opens with "Artist - Song" and who wrote it.
+  const lines = parseKrc(await readKrc(file.content)).filter((l, i) => !CREDIT.test(l.text) && !(i === 0 && l.text.includes(" - ")));
+  return lines.length ? { synced: lines, plain: null, source: "KuGou" } : null;
 }
 
 // ---- NetEase Cloud Music ----------------------------------------------------
@@ -179,7 +227,7 @@ type NeLyric = { lrc?: { lyric?: string }; tlyric?: { lyric?: string }; yrc?: { 
 
 export async function netease(track: Track, signal?: AbortSignal): Promise<Lyrics | null> {
   const asked = readings(track.title, artistsOf(track));
-  const q = new URLSearchParams({ s: `${asked.at(-1)!.title} ${asked.length > 1 ? asked[1].artist : (track.artists[0]?.name ?? "")}`, type: "1", limit: "10" });
+  const q = new URLSearchParams({ s: freeText(asked, track.artists[0]?.name ?? ""), type: "1", limit: "10" });
   const res = await getJson<{ result?: { songs?: NeSong[] } }>(`${NETEASE}/search/get?${q}`, NE_HEADERS, signal);
   const song = best(asked, track.duration, (res?.result?.songs ?? []).map((s) => ({ title: s.name, artist: (s.artists ?? []).map((a) => a.name).join(", "), duration: s.duration && s.duration / 1000, ref: s })));
   if (!song) return null;

@@ -109,7 +109,7 @@ const INDEX: [string, Section, number, string][] = [
   ["Follow the song", "lyrics", 0, "auto scroll autoscroll"],
   ["Word by word", "lyrics", 1, "karaoke sync highlight"],
   ["Word animation", "lyrics", 1, "sweep rise pop glow"],
-  ["Lyrics sources", "lyrics", 1, "lrclib netease youtube provider fetch"],
+  ["Lyrics sources", "lyrics", 1, "lrclib kugou netease youtube provider fetch"],
   ["Translate or romanise", "lyrics", 2, "translation romanization latin letters"],
   ["Translate into", "lyrics", 2, "language translation"],
   ["Beat effects", "effects", 0, "bass pulse reactive glow"],
@@ -519,9 +519,10 @@ function LyricsSettings({ tab }: { tab: number }) {
           {ly.words && <Item title="Word animation" note="For the Scroll style"><Pick of="lyricsWord" label="Word animation" list={named(WORD_MOTIONS)} /></Item>}
         </Card>
         <Card title="Lyrics sources" note="Kairos asks these for you. You can still pick any of them for one song, in the player.">
-          <Switch of="fromYoutube" title="YouTube Music" note="Timed to the exact recording that plays, for most songs" />
-          <Switch of="fromLrclib" title="LRCLIB" note="Timed lines, also for files on this PC" />
+          <Switch of="fromLrclib" title="LRCLIB" note="Asked first. Timed lines, also for files on this PC" />
+          <Switch of="fromKugou" title="KuGou" note="Has the timing of each word for many songs. Used when Word by word is on." />
           <Switch of="fromNetease" title="NetEase" note="Has the timing of each word for many songs. Some networks can't reach it; Kairos then skips it." />
+          <Switch of="fromYoutube" title="YouTube Music" note="Asked last. Timed to the exact recording that plays, for most songs" />
         </Card>
       </>
     );
@@ -789,7 +790,7 @@ const PAGE_KEYS: Partial<Record<Section, (keyof Values)[]>> = {
   online: ["offline", "quality", "videoHeight", "cacheMb", "hideExplicit", "hideVideos", "country", "dlAsk", "dlVideo", "dlSound", "dlHeight", "dlCover", "dlLyrics", "dlAtOnce", "dlFolder"],
   look: ["template", "side", "slides", "theme", "followArt", "accent", "blur", "blurDepth", "uiSize", "font", "corners"],
   player: ["seekScene", "seekTint", "seekFx", "seekFxAmount", "seekBeat", "seekSmooth", "motion", "timeLeft", "playerLayout", "coverShape", "videoFit", "videoSubs", "subSize", "subPlace", "subBox", "videoMini"],
-  lyrics: ["lyricsSize", "lyricsAlign", "lyricsMotion", "lyricsSpacing", "lyricsNow", "lyricsWord", "lyricsDim", "lyricsFollow", "fromLrclib", "fromNetease", "fromYoutube"],
+  lyrics: ["lyricsSize", "lyricsAlign", "lyricsMotion", "lyricsSpacing", "lyricsNow", "lyricsWord", "lyricsDim", "lyricsFollow", "fromLrclib", "fromKugou", "fromNetease", "fromYoutube"],
   effects: ["beat", "beatCover", "beatBack", "beatLyrics", "visual", "pet", "pet2", "petName", "petPlace", "petSize", "petSing", "petX", "petY", "pet2X", "pet2Y"],
   playback: ["autoplay", "smartShuffle", "resume", "gapless", "prefetch", "fade", "pauseMuted"],
   general: ["startPage", "sideMini", "sideWidth", "panelWidth", "hidden", "widget", "widgetTop", "awake"],

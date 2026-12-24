@@ -435,12 +435,13 @@ export function TrackList({ tracks, showAlbum = true, showArt = true, numbered =
 
 // ---- cards and shelves ----------------------------------------------------
 
-export function CardTile({ card }: { card: Card }) {
+export function CardTile({ card, onOpen }: { card: Card; onOpen?: () => void }) {
   const go = useNav((s) => s.go);
   const playTrack = usePlayer((s) => s.playTrack);
   const showMenu = useMenu((s) => s.show);
   const open = () => {
-    if (card.track) playTrack(card.track);
+    if (onOpen) onOpen();
+    else if (card.track) playTrack(card.track);
     else if (card.kind === "album") go({ name: "album", id: card.id });
     else if (card.kind === "artist") go({ name: "artist", id: card.id });
     else go({ name: "playlist", id: card.id });

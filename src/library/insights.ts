@@ -5,10 +5,12 @@ import type { Play } from "./store";
 
 const DAY = 86_400_000;
 
-export type AutoId = "most-played" | "on-repeat" | "forgotten" | "recent-likes";
+export type AutoId = "most-played" | "on-repeat" | "this-time" | "new-finds" | "forgotten" | "recent-likes";
 export const AUTO_LISTS: { id: AutoId; title: string; about: string }[] = [
   { id: "most-played", title: "Most played", about: "The songs you've played most, all time" },
   { id: "on-repeat", title: "On repeat", about: "What you've played most in the last 30 days" },
+  { id: "this-time", title: "Around this time", about: "What you usually play at this time of day" },
+  { id: "new-finds", title: "New finds", about: "Songs from the last two weeks that you came back to" },
   { id: "forgotten", title: "Forgotten gems", about: "Songs you loved that you haven't played for a month" },
   { id: "recent-likes", title: "Recently liked", about: "The last songs you liked" },
 ];
@@ -32,6 +34,15 @@ export function autoPlaylist(id: AutoId, plays: Play[], known: Record<string, Tr
       return top(counts(plays), known, 2, 50);
     case "on-repeat":
       return top(counts(plays, now - 30 * DAY), known, 3, 30);
+    case "this-time": {
+      const hour = new Date(now).getHours();
+      const near = (at: number) => (new Date(at).getHours() - hour + 26) % 24 <= 4; // two hours either way
+      return top(counts(plays.filter((p) => near(p.at))), known, 1, 40);
+    }
+    case "new-finds": {
+      const before = counts(plays, 0, now - 14 * DAY);
+      return top(counts(plays, now - 14 * DAY), known, 2, 60).filter((t) => !before.has(t.id)).slice(0, 40);
+    }
     case "forgotten": {
       const recent = counts(plays, now - 30 * DAY);
       return top(counts(plays, 0, now - 30 * DAY), known, 3, 40).filter((t) => !recent.has(t.id));
@@ -97,8 +108,15 @@ export function stats(plays: Play[], known: Record<string, Track>, now = Date.no
 
 export type Taste = { songs: Track[]; artists: { name: string; id: string }[]; last?: Track; heard: Set<string> };
 
-/** What you're into now: recent listens count most, and halve in weight every 10 days. Likes fill in while there are few listens. */
-export function taste(plays: Play[], known: Record<string, Track>, liked: Track[], online: (id: string) => boolean, now = Date.now()): Taste {
+/** The first `keep` stay; `n` more take turns from the 18 after them, a new set for each `turn`. */
+function turns<T>(list: T[], keep: number, n: number, turn: number): T[] {
+  const rest = list.slice(keep, keep + 18);
+  const from = turn * n;
+  return [...list.slice(0, keep), ...rest.slice(0, n).map((_, i) => rest[(from + i) % rest.length])];
+}
+
+/** What you're into now: recent listens count most, and halve in weight every 2 days. Likes fill in while there are few listens. */
+export function taste(plays: Play[], known: Record<string, Track>, liked: Track[], online: (id: string) => boolean, now = Date.now(), turn = Math.floor(now / 3_600_000)): Taste {
   const songs = new Map<string, number>();
   const artists = new Map<string, { name: string; id: string; w: number }>();
   const add = (t: Track, w: number) => {
@@ -108,7 +126,7 @@ export function taste(plays: Play[], known: Record<string, Track>, liked: Track[
   };
   const all = { ...known };
   for (const t of liked) all[t.id] ??= t;
-  for (const p of plays) if (all[p.id] && online(p.id)) add(all[p.id], 0.5 ** ((now - p.at) / (10 * DAY)));
+  for (const p of plays) if (all[p.id] && online(p.id)) add(all[p.id], 0.5 ** ((now - p.at) / (2 * DAY)));
   liked.slice(0, 30).forEach((t, i) => online(t.id) && add(t, 0.3 / (i + 1)));
   // One song per artist, so one favourite doesn't fill the page.
   const seen = new Set<string>();
@@ -118,15 +136,30 @@ export function taste(plays: Play[], known: Record<string, Track>, liked: Track[
     .filter((t) => {
       const who = t.artists[0]?.name ?? t.id;
       return !seen.has(who) && !!seen.add(who);
-    })
-    .slice(0, 4);
+    });
   const last = [...plays].reverse().find((p) => all[p.id] && online(p.id));
   return {
-    songs: picks,
-    artists: [...artists.values()].sort((a, b) => b.w - a.w).slice(0, 5).map(({ name, id }) => ({ name, id })),
+    songs: turns(picks, 2, 2, turn),
+    artists: turns([...artists.values()].sort((a, b) => b.w - a.w), 2, 3, turn).map(({ name, id }) => ({ name, id })),
     last: last && all[last.id],
     heard: new Set(plays.filter((p) => p.at > now - 7 * DAY).map((p) => p.id)),
   };
+}
+
+export type MixId = "mix-1" | "mix-2" | "mix-3" | "mix-4";
+/** A playlist around one artist you play: `yours` are songs you know, and the page adds new ones after `seed`. */
+export type DailyMix = { id: MixId; title: string; artist: string; seed: Track; yours: Track[] };
+
+/** The same all day: worked out from what was played before today, except on the very first day. */
+export function dailyMixes(plays: Play[], known: Record<string, Track>, liked: Track[], online: (id: string) => boolean, now = Date.now()): DailyMix[] {
+  const today = new Date(now).setHours(0, 0, 0, 0);
+  const before = plays.filter((p) => p.at < today);
+  const used = before.length ? before : plays;
+  const played = top(counts(used), known, 1, Infinity).concat(liked).filter((t) => online(t.id));
+  return taste(used, known, liked, online, today, Math.round(today / DAY)).songs.map((seed, i) => {
+    const artist = seed.artists[0]?.name ?? seed.title;
+    return { id: `mix-${i + 1}` as MixId, title: `Daily mix ${i + 1}`, artist, seed, yours: [seed, ...played.filter((t) => t.id !== seed.id && t.artists.some((a) => a.name === artist))].slice(0, 12) };
+  });
 }
 
 /** Takes turns between the lists; skips songs in `skip` and the same song under another id. */

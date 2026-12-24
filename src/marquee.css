@@ -23,7 +23,7 @@
 }
 [data-template="marquee"][data-theme="light"] { --sheen: linear-gradient(rgb(255 255 255 / 0.5), rgb(255 255 255 / 0.36)); }
 [data-template="marquee"] .page { padding-top: calc(var(--top-h) + 14px); padding-left: var(--left, var(--pad)); gap: 38px; }
-[data-template="marquee"] .app:not(.now) > .topbar::before { content: ""; position: absolute; z-index: -1; inset: 0 0 0 calc(var(--side-w) * -1); background: var(--sheen), var(--pane); border-bottom: 1px solid rgb(var(--line)); opacity: 0; transition: opacity 0.18s ease; pointer-events: none; }
+[data-template="marquee"] .app:not(.now) > .topbar::before { content: ""; position: absolute; z-index: -1; inset: 0; background: var(--sheen), var(--pane); border-bottom: 1px solid rgb(var(--line)); opacity: 0; transition: opacity 0.18s ease; pointer-events: none; }
 [data-template="marquee"] .app.under > .topbar::before { opacity: 1; }
 [data-template="marquee"] .topbar { position: relative; }
 [data-template="marquee"] .brand { font-size: 21px; font-weight: 800; letter-spacing: -0.01em; }
@@ -72,7 +72,7 @@
 .mq-hero .mq-words p { animation-delay: 0.07s; }
 @keyframes mq-up { from { opacity: 0; transform: translateY(14px); } }
 .mq-pick button { position: relative; overflow: hidden; }
-.mq-pick i { position: absolute; left: 6px; right: 6px; bottom: 5px; height: 3px; border-radius: 2px; background: #fff; box-shadow: 0 0 5px rgb(0 0 0 / 0.6); transform-origin: 0 50%; animation: mq-clock 8s linear both; }
+.mq-pick i { position: absolute; left: 6px; right: 6px; bottom: 5px; height: 3px; border-radius: 2px; background: #fff; box-shadow: 0 0 5px rgb(0 0 0 / 0.6); transform-origin: 0 50%; animation: mq-clock 8s steps(96) both; /* a step is half a pixel: smooth to the eye, without redrawing 144 times a second */ }
 @keyframes mq-clock { from { transform: scaleX(0); } }
 /* It waits while you're about to press something, have scrolled on, or the player is open. */
 :is(.mq-hero:has(.mq-row :hover, h1 :hover, :focus-visible), .app.under .mq-hero, .app.now .mq-hero) .mq-pick i { animation-play-state: paused; }

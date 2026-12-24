@@ -34,6 +34,7 @@
         { "url": "https://*.ggpht.com/*" },
         { "url": "https://lrclib.net/*" },
         { "url": "https://music.163.com/*" },
+        { "url": "https://lyrics.kugou.com/*" },
         { "url": "https://open.spotify.com/embed/*" },
         { "url": "https://music.apple.com/*" },
         { "url": "https://api.deezer.com/*" },

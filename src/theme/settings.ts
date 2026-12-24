@@ -103,6 +103,7 @@ export type Values = { [K in keyof typeof CHOICES]: Pick<K> } & {
   country: string; // two letters, or "" for where you are
   lyricsFollow: boolean; // the list scrolls with the song
   fromLrclib: boolean; // where lyrics may come from
+  fromKugou: boolean;
   fromNetease: boolean;
   fromYoutube: boolean;
 };
@@ -196,6 +197,7 @@ export const DEFAULTS: Values = {
   country: "",
   lyricsFollow: true,
   fromLrclib: true,
+  fromKugou: true,
   fromNetease: true,
   fromYoutube: true,
 };

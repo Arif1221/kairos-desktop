@@ -7,12 +7,12 @@ import { askDownload } from "./sheets";
 import { yt } from "../yt/client";
 import * as music from "../yt/music";
 import type { ArtistPage, Card, Collection as CollectionData, Track } from "../yt/types";
-import { useAsync } from "../lib/useAsync";
+import { remembered, useAsync } from "../lib/useAsync";
 import { useCutOff } from "../lib/online";
 import { totalTime } from "../lib/format";
 import { usePlayer } from "../player/store";
 import { useLibrary, type SavedItem, type SortBy } from "../library/store";
-import { AUTO_LISTS, autoPlaylist, blend, stats, taste, type AutoId } from "../library/insights";
+import { AUTO_LISTS, autoPlaylist, blend, dailyMixes, stats, taste, type AutoId, type MixId } from "../library/insights";
 import { useNav } from "./nav";
 import { toast } from "./toast";
 import { deleteList, inOrder, ManagedList, playlistMenu, renameList } from "./lists";
@@ -36,13 +36,22 @@ function Description({ text }: { text: string }) {
   );
 }
 
+const thisHour = () => Math.floor(Date.now() / 3_600_000);
+
 /** Shelves built from your own listening. YouTube can't do this part: Kairos reads it without an account. */
 function useForYou() {
   const plays = useLibrary((s) => s.plays);
   const known = useLibrary((s) => s.known);
   const liked = useLibrary((s) => s.liked);
-  const t = useMemo(() => taste(plays, known, liked, (id) => !isLocalId(id)), [plays, known, liked]);
+  // Picked again each time Home opens and every hour, not at every song: the page would move under your eyes.
+  const hour = thisHour();
+  const some = plays.length + liked.length > 0;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const t = useMemo(() => taste(plays, known, liked, (id) => !isLocalId(id)), [hour, some]);
   const { last } = t;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const auto = useMemo(() => AUTO_LISTS.map((a) => ({ ...a, tracks: autoPlaylist(a.id, plays, known, liked) })).filter((a) => a.tracks.length >= 4), [hour, some]);
+  const mixes = useMixes();
   const marquee = useMarquee();
   const [fan, other, ...more] = t.artists;
   // The keys change with your taste, so each shelf loads again when that moves. The old one stays up until then.
@@ -55,7 +64,7 @@ function useForYou() {
     title: last!.title,
     tracks: (await music.upNext(await yt(), last!.id)).filter((x) => x.id !== last!.id),
   }));
-  const artist = async (a: { id: string }) => music.artist(await yt(), a.id);
+  const artist = (a: { id: string }) => remembered(`artist:${a.id}`, async () => music.artist(await yt(), a.id));
   const one = useAsync(fan ? `fan:${fan.id}` : null, () => artist(fan));
   const two = useAsync(other ? `fan:${other.id}` : null, () => artist(other));
   // Marquee's slideshow has room for a few more.
@@ -64,6 +73,8 @@ function useForYou() {
   const inMix = new Set(mix.data?.map((x) => x.id));
   return {
     any: t.songs.length > 0,
+    auto,
+    mixes,
     mix: mix.data ?? [],
     because: because.data && { ...because.data, tracks: because.data.tracks.filter((x) => !inMix.has(x.id)).slice(0, 20) },
     // While a new favourite loads, both can be the same artist for a moment.
@@ -71,6 +82,14 @@ function useForYou() {
     stars: t.artists.map((a): Star => ({ ...a, page: pages.find((p) => p?.id === a.id), songs: [...plays].reverse().map((p) => known[p.id]).concat(liked).filter((x, i, all) => !!x?.artists.some((y) => y.id === a.id) && all.findIndex((y) => y?.id === x.id) === i).slice(0, 20) })),
     repeat: useMemo(() => autoPlaylist("on-repeat", plays, known, liked), [plays, known, liked]),
   };
+}
+
+/** Today's mixes. They only change with the day, so not at every song. */
+function useMixes() {
+  const { plays, known, liked } = useLibrary();
+  const day = new Date().toDateString();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  return useMemo(() => dailyMixes(plays, known, liked, (id) => !isLocalId(id)), [day, plays.length + liked.length > 0]);
 }
 
 const songCard = (t: Track): Card => ({ kind: "song", id: t.id, title: t.title, subtitle: t.artists.map((a) => a.name).join(", "), thumb: t.thumb, track: t });
@@ -81,9 +100,10 @@ let lastTab: HomeTab = "you"; // Home opens where you left it, until the app clo
 const SHELVES = 4;
 
 export function Home() {
-  const res = useAsync("home", async () => music.home(await yt()));
+  const res = useAsync(`home:${thisHour()}`, async () => music.home(await yt()));
   const history = useLibrary((s) => s.history);
   const you = useForYou();
+  const nav = useNav((s) => s.go);
   const [picked, setPicked] = useState(lastTab);
   const [shelves, setShelves] = useState(SHELVES);
   const top = useRef<HTMLDivElement>(null);
@@ -138,6 +158,12 @@ export function Home() {
           {marquee && history.length > 0 && <Carousel title="">{cards(history.slice(0, 12).map(songCard))}</Carousel>}
           {cut && here.length > 0 && <QuickPicks title="On this PC" tracks={here} short={8} />}
           {!marquee && history.length > 0 && <div className="recent"><QuickPicks title="Jump back in" tracks={history.slice(0, 8)} /></div>}
+          {you.mixes.length + you.auto.length > 0 && (
+            <Carousel title="Your auto playlists">
+              {you.mixes.map((m) => <CardTile key={m.id} card={{ kind: "playlist", id: m.id, title: m.title, subtitle: `${m.artist} and more`, thumb: m.seed.thumb }} onOpen={() => nav({ name: "mix", id: m.id })} />)}
+              {you.auto.map((a) => <CardTile key={a.id} card={{ kind: "playlist", id: a.id, title: a.title, subtitle: `${a.tracks.length} songs`, thumb: a.tracks[0].thumb }} onOpen={() => nav({ name: "auto", id: a.id })} />)}
+            </Carousel>
+          )}
           <div className="home-pair">
             {you.mix.length > 0 && <QuickPicks title="Made for you" tracks={you.mix} short={5} />}
             {you.repeat.length >= 4 && <QuickPicks title="On repeat" tracks={you.repeat} short={5} />}
@@ -220,7 +246,7 @@ function SearchResultsPage({ q }: { q: string }) {
     const kind = kindOf[tab];
     if (!kind) return false;
     const got = await music.searchMore(q, kind);
-    if (!got?.length) return false;
+    if (!got) return false;
     setExtra((e) => ({ ...e, [tab]: [...(e[tab] ?? []), ...got] }));
     return true;
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -231,12 +257,13 @@ function SearchResultsPage({ q }: { q: string }) {
   const base = res.data!;
   const r = {
     songs: [...base.songs, ...((extra.songs ?? []) as Track[])],
-    videos: [...base.videos, ...((extra.videos ?? []) as Track[])],
+    videos: [...new Map([...base.videos, ...((extra.videos ?? []) as Track[])].map((t) => [t.id, t])).values()],
     albums: [...base.albums, ...((extra.albums ?? []) as Card[])],
     artists: [...base.artists, ...((extra.artists ?? []) as Card[])],
     playlists: [...base.playlists, ...((extra.playlists ?? []) as Card[])],
   };
   const nothing = !r.songs.length && !r.videos.length && !r.albums.length && !r.artists.length && !r.playlists.length;
+  if (nothing && base.missing) return <Unreachable message="Part of this search didn't load." retry={res.reload} />;
   if (nothing) return <div className="page"><Empty icon={ISearch} title={`Nothing found for “${q}”`} text="Check the spelling, or try just the artist or the song's name." /></div>;
   const tabs: [Tab, string, number][] = [
     ["top", "Top results", 1],
@@ -256,6 +283,7 @@ function SearchResultsPage({ q }: { q: string }) {
   return (
     <div className="page">
       <h1>Results for “{q}”</h1>
+      {base.missing && <p className="muted">Some results didn't load. <button className="link more-link" onClick={res.reload}>Try again</button></p>}
       <div className="tabs" role="tablist">
         {tabs
           .filter(([, , n]) => n > 0)
@@ -271,6 +299,12 @@ function SearchResultsPage({ q }: { q: string }) {
             <section className="shelf">
               <h2>Songs</h2>
               <TrackList tracks={r.songs.slice(0, 6)} onPlay={(i) => usePlayer.getState().playList(r.songs, i, { radio: true })} />
+            </section>
+          )}
+          {r.videos.length > 0 && (
+            <section className="shelf">
+              <h2>Videos</h2>
+              <TrackList tracks={r.videos.slice(0, 5)} showAlbum={false} onPlay={(i) => usePlayer.getState().playList(r.videos, i, { radio: true })} />
             </section>
           )}
           {r.artists.length > 0 && (
@@ -688,6 +722,7 @@ export function Library() {
   const [find, setFind] = useState("");
   const [sort, setSort] = useState<"added" | "name" | "size">("added");
   const has = (text: string) => text.toLocaleLowerCase().includes(find.trim().toLocaleLowerCase());
+  const mixes = useMixes();
   const byName = (a: string, b: string) => a.localeCompare(b);
   const mine = inOrder(
     playlists.filter((p) => has(p.name)).sort((a, b) => (sort === "name" ? byName(a.name, b.name) : sort === "size" ? b.tracks.length - a.tracks.length : b.created - a.created)),
@@ -728,6 +763,7 @@ export function Library() {
         {tile("Downloads", `${downloadCount === 1 ? "1 song" : `${downloadCount} songs`} on this PC`, () => go({ name: "downloads" }))}
         {tile("Music on this PC", "Folders you added", () => go({ name: "localfiles" }))}
         {tile("Stats", "What you listen to", () => go({ name: "stats" }))}
+        {mixes.map((m) => tile(m.title, `${m.artist} and more`, () => go({ name: "mix", id: m.id }), m.seed.thumb))}
         {AUTO_LISTS.map((a) => {
           const list = autoPlaylist(a.id, plays, known, liked);
           return tile(a.title, list.length ? `${list.length} songs` : "Fills up as you listen", () => go({ name: "auto", id: a.id }), list[0]?.thumb);
@@ -764,7 +800,28 @@ export function Library() {
   );
 }
 
-/** An auto playlist (Most played, On repeat, Forgotten gems, Recently liked). */
+/** A daily mix: songs you know by one artist, taking turns with new ones that go with them. */
+export function Mix({ id }: { id: MixId }) {
+  const m = useMixes().find((x) => x.id === id);
+  const more = useAsync(m ? `daily:${m.seed.id}` : null, async () => music.upNext(await yt(), m!.seed.id));
+  if (!m) return <Empty icon={IWave} title="Still learning" text="Keep listening. The daily mixes come from what you play." />;
+  if (more.loading && !more.data) return <Spinner />;
+  const tracks = blend([m.yours, more.data ?? []], new Set(), 40);
+  return (
+    <div className="page">
+      <Hero thumb={m.seed.thumb} kind="Made from your listening" title={m.title} meta={<span>{m.artist} and more, new every day · {tracks.length === 1 ? "1 song" : `${tracks.length} songs`}</span>}>
+        <PlayButtons tracks={tracks} />
+        <button className="btn" onClick={() => (useLibrary.getState().saveAsPlaylist(m.title, tracks), toast("Saved as one of your playlists"))}>
+          Save as playlist
+        </button>
+      </Hero>
+      {more.error && <p className="muted">The new songs didn't load, so these are only ones you know. <button className="link more-link" onClick={more.reload}>Try again</button></p>}
+      <TrackList tracks={tracks} showArt />
+    </div>
+  );
+}
+
+/** An auto playlist: Most played, On repeat and the rest of AUTO_LISTS. */
 export function AutoList({ id }: { id: AutoId }) {
   const { plays, known, liked } = useLibrary();
   const meta = AUTO_LISTS.find((a) => a.id === id)!;
