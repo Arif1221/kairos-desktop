@@ -2,46 +2,58 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { isLocalId } from "../library/localFiles";
+import { useCutOff } from "../lib/online";
 import { skipUpdate, useUpdate } from "../lib/updates";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { usePlayer } from "../player/store";
 import { next, prev, setSleep, setSpeed, retryVideo, setVideoMode, shownVideo, toggle, useSleep, useSpeed, useVideo } from "../player/engine";
-import { useOffline } from "../library/offline";
 import { useLibrary } from "../library/store";
 import { CHOICES, useSettings, type Values } from "../theme/settings";
 import { yt } from "../yt/client";
 import { suggestions } from "../yt/music";
 import type { Track } from "../yt/types";
-import { useFull, useNav, usePanel, type Route } from "./nav";
+import { useFull, useNav, usePanel } from "./nav";
 import { toast, useToasts } from "./toast";
-import { Art, Artists, askText, LikeButton, trackMenu, useMenu, type MenuItem } from "./common";
+import { Art, Artists, LikeButton, trackMenu, useMenu, type MenuItem } from "./common";
 import { Cover, Visualiser } from "./effects";
-import { inOrder, playlistMenu } from "./lists";
 import { LyricsView, spaced, useSung, useSungLine, wordsOf } from "./lyrics";
 import { PET_NAMES } from "./pets";
 import { QueueView } from "./queue";
 import { Seek, SEEK_SCENES, SIMPLE_SEEKS } from "./seek";
+import { NetPill, NextUp, NothingPlaying, SongTrouble } from "./states";
+import { useMarquee } from "./marquee";
+import { askDownload } from "./sheets";
 import { BEATS, COVERS, LAYOUTS, openSettings, UpdateSteps, VISUALS } from "./settings";
 import { pickVideo } from "./sheets";
 import { VideoView } from "./video";
 import {
-  IBack, IClock, IClose, IDownload, IDown, IExpand, IForward, IHeartFill, IHome, ILyrics, IMute, INext, IPause, IPlay,
-  IMusic, IPlus, IPrev, IQueue, IMore, IRepeat, IRepeatOne, ISearch, ISettings, IShuffle, IVideo, IVideoOff, IVolume,
+  IBack, IClock, IClose, IDownload, IDown, IExpand, IForward, ILyrics, IMute, INext, IPause, IPlay,
+  IMusic, IPrev, IQueue, IMore, IRepeat, IRepeatOne, ISearch, IShuffle, IVideo, IVideoOff, IVolume,
 } from "./icons";
 
-/** Our own window title bar (the window has no Windows frame), so it matches the app. */
+const win = () => {
+  try {
+    return getCurrentWindow();
+  } catch {
+    return null; // running in a plain browser during development
+  }
+};
+/**
+ * For empty parts of the header: they move the window, and a double click makes it big or small again (Tauri does both).
+ * In full screen there is nothing to move, and a double click leaves it.
+ */
+export function useGrip() {
+  const full = useFull((f) => f.on);
+  return full ? { onDoubleClick: (e: MouseEvent) => e.target === e.currentTarget && useFull.setState({ on: false }) } : { "data-tauri-drag-region": true };
+}
+const Drag = () => <div className="drag" {...useGrip()} />;
+
+/** The window's buttons (it has no Windows frame), at the end of the header row. In full screen, a bar at the top edge. */
 export function TitleBar() {
-  const win = () => {
-    try {
-      return getCurrentWindow();
-    } catch {
-      return null; // running in a plain browser during development
-    }
-  };
   const full = useFull((f) => f.on);
   return (
-    <div className="titlebar" data-tauri-drag-region onDoubleClick={() => (full ? useFull.setState({ on: false }) : win()?.toggleMaximize())}>
-      <span className="titlebar-name" data-tauri-drag-region>
+    <div className="titlebar">
+      <span className="titlebar-name" {...useGrip()}>
         Kairos Music
       </span>
       <button className="wbtn" aria-label={full ? "Leave full screen" : "Full screen"} title={full ? "Leave full screen (F11)" : "Full screen (F11)"} onDoubleClick={(e) => e.stopPropagation()} onClick={(e) => (e.currentTarget.blur(), useFull.setState({ on: !full }))}>
@@ -62,124 +74,15 @@ export function TitleBar() {
   );
 }
 
-/** The highlight behind the open page's menu item. It slides from one to the next. */
-function NavPill({ at }: { at: string }) {
-  const pill = useRef<HTMLSpanElement>(null);
-  useLayoutEffect(() => {
-    const el = pill.current!;
-    const bar = el.parentElement!;
-    let first = !el.dataset.set;
-    const place = () => {
-      const on = bar.querySelector<HTMLElement>(":scope > .nav-item.on"); // playlists scroll, so they keep their own
-      el.style.opacity = on ? "1" : "0";
-      if (!on) return void delete el.dataset.set;
-      el.style.transition = first ? "none" : "";
-      Object.assign(el.style, { translate: `${on.offsetLeft}px ${on.offsetTop}px`, width: `${on.offsetWidth}px`, height: `${on.offsetHeight}px` });
-      if (first) void el.offsetWidth; // so the next move glides again
-      el.style.transition = "";
-      el.dataset.set = "1";
-      first = false;
-    };
-    place();
-    const seen = new ResizeObserver(place); // another layout, or a smaller window
-    seen.observe(bar);
-    return () => seen.disconnect();
-  }, [at]);
-  return <span ref={pill} className="nav-pill" aria-hidden="true" />;
-}
-
-export function Sidebar() {
-  const route = useNav((s) => s.stack[s.index]);
-  const nav = useNav((s) => s.go);
-  const go = (r: Route) => {
-    usePlayer.getState().patch({ nowOpen: false }); // also when you're already on that page
-    nav(r);
-  };
-  const playlists = useLibrary((s) => s.playlists);
-  const create = useLibrary((s) => s.createPlaylist);
-  const downloading = useOffline((s) => s.queue.length);
-  const hidden = useSettings((s) => s.hidden);
-  const template = useSettings((s) => s.template);
-  const show = (name: string) => !hidden.includes(name);
-  const on = (name: string, id?: string) => route.name === name && (!id || ("id" in route && route.id === id));
-  return (
-    <nav className="sidebar" aria-label="Main">
-      <NavPill at={`${JSON.stringify(route)}${hidden}${template}`} />
-      <div className="brand">
-        <img src="/icon.webp" alt="" />
-        <span className="lbl">Kairos</span>
-      </div>
-      <button title="Home" className={`nav-item ${on("home") ? "on" : ""}`} onClick={() => go({ name: "home" })}>
-        <IHome /> <span className="lbl">Home</span>
-      </button>
-      <button title="Search" className={`nav-item nav-search ${on("search") ? "on" : ""}`} onClick={() => document.getElementById("search")?.focus()}>
-        <ISearch /> <span className="lbl">Search</span>
-      </button>
-      <button title="Library" className={`nav-item ${on("library") ? "on" : ""}`} onClick={() => go({ name: "library" })}>
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M5 4v16M9 4v16M14 4l5 16" /></svg> <span className="lbl">Library</span>
-      </button>
-      {show("stats") && (<button title="Stats" className={`nav-item extra ${on("stats") ? "on" : ""}`} onClick={() => go({ name: "stats" })}>
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M6 20V10M12 20V4M18 20v-7" /></svg> <span className="lbl">Stats</span>
-        </button>)}
-      <div className="nav-label">Your library</div>
-      {show("liked") && (<button title="Liked songs" className={`nav-item ${on("liked") ? "on" : ""}`} onClick={() => go({ name: "liked" })}>
-          <IHeartFill /> <span className="lbl">Liked songs</span>
-        </button>)}
-      {show("history") && (<button title="Recently played" className={`nav-item extra ${on("history") ? "on" : ""}`} onClick={() => go({ name: "history" })}>
-          <IClock /> <span className="lbl">Recently played</span>
-        </button>)}
-      {show("downloads") && (<button title="Downloads" className={`nav-item extra ${on("downloads") ? "on" : ""}`} onClick={() => go({ name: "downloads" })}>
-          <IDownload size={22} /> <span className="lbl">Downloads</span>
-          {downloading > 0 && <span className="nav-count" aria-label={`${downloading} downloading`}>{downloading}</span>}
-        </button>)}
-      {show("localfiles") && (<button title="Music on this PC" className={`nav-item extra ${on("localfiles") ? "on" : ""}`} onClick={() => go({ name: "localfiles" })}>
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M3 6a2 2 0 012-2h4l2 2h8a2 2 0 012 2v10a2 2 0 01-2 2H5a2 2 0 01-2-2z" /><circle cx="11" cy="15" r="2" /><path d="M13 15V9l3 1" /></svg> <span className="lbl">Music on this PC</span>
-        </button>)}
-      <div className="nav-label with-action">
-        Playlists
-        <button
-          className="icon-btn"
-          title="Add a playlist"
-          onClick={(e) =>
-            useMenu.getState().show(e, [
-              {
-                label: "New playlist…",
-                onClick: async () => {
-                  const name = await askText("New playlist", "My playlist", "Create");
-                  if (name != null) go({ name: "local", id: create(name) });
-                },
-              },
-              { label: "Import from Spotify, Apple Music…", onClick: () => go({ name: "import" }) },
-            ])
-          }
-        >
-          <IPlus size={16} />
-        </button>
-      </div>
-      <div className="nav-playlists">
-        {playlists.length === 0 && <p className="nav-empty">No playlists yet.</p>}
-        {inOrder(playlists).map((p) => (
-          <button key={p.id} className={`nav-item small ${on("local", p.id) ? "on" : ""}`} onClick={() => go({ name: "local", id: p.id })} onContextMenu={(e) => playlistMenu(e, p)}>
-            <span className="ellipsis">{p.name}</span>
-          </button>
-        ))}
-      </div>
-      <UpdateNote />
-      <button title="Settings" className={`nav-item bottom ${on("settings") ? "on" : ""}`} onClick={() => go({ name: "settings" })}>
-        <ISettings /> <span className="lbl">Settings</span>
-      </button>
-    </nav>
-  );
-}
-
 export function TopBar() {
+  const grip = useGrip();
   const { back, forward, go, index, stack } = useNav();
   const route = stack[index];
   const [q, setQ] = useState(route.name === "search" ? route.q : "");
   const [hints, setHints] = useState<string[]>([]);
   const [open, setOpen] = useState(false);
   useEffect(() => {
-    if (route.name === "search") setQ(route.q);
+    setQ(route.name === "search" ? route.q : "");
   }, [route]);
   useEffect(() => {
     // Ask for suggestions once typing pauses for a moment.
@@ -205,7 +108,7 @@ export function TopBar() {
     if (text.trim()) go({ name: "search", q: text.trim() });
   };
   return (
-    <div className="topbar">
+    <div className="topbar" {...grip}>
       <button className="icon-btn round" aria-label="Back" disabled={index === 0} onClick={back}>
         <IBack />
       </button>
@@ -247,6 +150,7 @@ export function TopBar() {
           </div>
         )}
       </form>
+      <NetPill />
     </div>
   );
 }
@@ -257,23 +161,29 @@ function Transport({ big = false }: { big?: boolean }) {
   const shuffle = usePlayer((s) => s.shuffle);
   const repeat = usePlayer((s) => s.repeat);
   const { toggleShuffle, cycleRepeat } = usePlayer.getState();
+  const none = usePlayer((s) => !s.queue.length);
+  const finding = usePlayer((s) => s.finding);
+  const cut = useCutOff();
+  const goesOn = useSettings((s) => s.autoplay) && !cut;
+  const last = usePlayer((s) => s.index >= s.queue.length - 1 && s.repeat !== "all" && !s.radio) && !goesOn;
   return (
     <div className={`transport ${big ? "big" : ""}`}>
-      <button className={`icon-btn ${shuffle ? "on" : ""}`} title="Shuffle" aria-pressed={shuffle} onClick={toggleShuffle}>
+      <button className={`icon-btn ${shuffle ? "on" : ""}`} title="Shuffle" aria-pressed={shuffle} disabled={none} onClick={toggleShuffle}>
         <IShuffle size={18} />
       </button>
-      <button className="icon-btn" title="Previous (Shift+←)" onClick={prev}>
+      <button className="icon-btn" title="Previous (Shift+←)" disabled={none} onClick={prev}>
         <IPrev size={big ? 26 : 22} />
       </button>
-      <button className={`play-btn ${buffering ? "busy" : ""}`} title={playing ? "Pause (Space)" : "Play (Space)"} onClick={toggle}>
+      <button className={`play-btn ${buffering || finding ? "busy" : ""}`} title={playing ? "Pause (Space)" : "Play (Space)"} onClick={toggle}>
         {playing ? <IPause size={big ? 30 : 22} /> : <IPlay size={big ? 30 : 22} />}
       </button>
-      <button className="icon-btn" title="Next (Shift+→)" onClick={next}>
+      <button className={`icon-btn ${last ? "last" : ""}`} title={last ? "This is the last song" : "Next (Shift+→)"} disabled={none} onClick={next}>
         <INext size={big ? 26 : 22} />
       </button>
       <button
         className={`icon-btn ${repeat !== "off" ? "on" : ""}`}
         title={repeat === "off" ? "Repeat off" : repeat === "all" ? "Repeat all" : "Repeat one"}
+        disabled={none}
         onClick={cycleRepeat}
       >
         {repeat === "one" ? <IRepeatOne size={18} /> : <IRepeat size={18} />}
@@ -312,6 +222,7 @@ export function PlayerBar() {
   const panel = usePlayer((s) => s.panel);
   const patch = usePlayer((s) => s.patch);
   const showMenu = useMenu((s) => s.show);
+  const heard = useLibrary((s) => s.history.length + s.liked.length > 0);
   const open = (p: "lyrics" | "queue") => {
     usePanel.setState({ shown: true });
     patch(nowOpen && panel === p ? { nowOpen: false } : { nowOpen: true, panel: p });
@@ -337,7 +248,10 @@ export function PlayerBar() {
             <LikeButton track={track} />
           </>
         ) : (
-          <span className="muted">Pick something to play</span>
+          <>
+            <span className="pb-art"><span className="art"><IMusic size={24} /></span></span>
+            <div className="t-text"><div className="t-title">Nothing playing</div><div className="t-artists">{heard ? "Press play to carry on" : "Pick a song to start"}</div></div>
+          </>
         )}
       </div>
       <div className="pb-center">
@@ -345,14 +259,14 @@ export function PlayerBar() {
         <Seek />
       </div>
       <div className="pb-right">
-        <button className={`icon-btn ${nowOpen && panel === "lyrics" ? "on" : ""}`} title="Lyrics (L)" onClick={() => open("lyrics")}>
+        <button className={`icon-btn ${nowOpen && panel === "lyrics" ? "on" : ""}`} title="Lyrics (L)" disabled={!track} onClick={() => open("lyrics")}>
           <ILyrics size={18} />
         </button>
-        <button className={`icon-btn ${nowOpen && panel === "queue" ? "on" : ""}`} title="Queue" onClick={() => open("queue")}>
+        <button className={`icon-btn ${nowOpen && panel === "queue" ? "on" : ""}`} title="Queue" disabled={!track} onClick={() => open("queue")}>
           <IQueue size={18} />
         </button>
         <Volume />
-        <button className="icon-btn" title={nowOpen ? "Close Now Playing" : "Now Playing"} onClick={toggleNow}>
+        <button className="icon-btn" title={nowOpen ? "Close Now Playing" : "Now Playing"} disabled={!track} onClick={toggleNow}>
           {nowOpen ? <IDown size={18} /> : <IExpand size={18} />}
         </button>
       </div>
@@ -361,7 +275,7 @@ export function PlayerBar() {
 }
 
 /** A small card in the sidebar when a newer Kairos is out. */
-function UpdateNote() {
+export function UpdateNote() {
   const { update, hidden } = useUpdate();
   if (!update || hidden) return null;
   return (
@@ -438,11 +352,10 @@ function Meta({ track, like = true }: { track: Track; like?: boolean }) {
 
 /** Everything under the cover: title, seek bar, buttons, volume and tools. */
 function Controls({ track, panels }: { track: Track; panels: ReactNode }) {
-  const error = usePlayer((s) => s.error);
   return (
     <>
       <Meta track={track} />
-      {error && <div className="np-error">{error}</div>}
+      <SongTrouble />
       <Seek big />
       <Transport big />
       <Tools track={track}><Volume />{panels}</Tools>
@@ -592,8 +505,7 @@ export function SleevePanel() {
   if (!track) {
     return (
       <aside className="sleeve" aria-label="Player">
-        <Cover />
-        <p className="muted">Pick something to play</p>
+        <NothingPlaying />
       </aside>
     );
   }
@@ -605,6 +517,7 @@ export function SleevePanel() {
     <aside className="sleeve" aria-label="Player" onContextMenu={(e) => useMenu.getState().show(e, trackMenu(track))}>
       <CoverBox track={track} />
       <Controls track={track} panels={<>{tab("lyrics")}{tab("queue")}</>} />
+      <NextUp onClick={() => patch(nowOpen && panel === "queue" ? { nowOpen: false } : { nowOpen: true, panel: "queue" })} />
     </aside>
   );
 }
@@ -617,14 +530,14 @@ export function NowPlaying({ split, wide }: { split: boolean; wide: boolean }) {
   const [focus, setFocus] = useState(false);
   const video = useVideo((s) => !!shownVideo(track?.id)(s));
   const theater = useVideo((s) => s.theater) && video;
-  const error = usePlayer((s) => s.error);
+  const marquee = useMarquee();
   const picked = useSettings((s) => s.playerLayout);
   const shown = usePanel((s) => s.shown);
   if (!track) return null;
   const lyricsFocus = focus && panel === "lyrics";
   // Sleeve, a video over everything and full-page lyrics have arrangements of their own. Small windows only fit Stage.
   const watch = theater && !lyricsFocus;
-  const layout = split || watch || lyricsFocus ? null : wide ? picked : "stage";
+  const layout = split || watch || lyricsFocus ? null : !wide ? "stage" : marquee ? "split" : picked;
   const deck = layout === "centre" && !shown;
   // Lyrics are what you see; one button swaps them for the queue. Centre shows its covers until you pick one of the two.
   const tab = (id: "lyrics" | "queue") => {
@@ -645,7 +558,7 @@ export function NowPlaying({ split, wide }: { split: boolean; wide: boolean }) {
   );
   const dock = (
     <div className="np-dock">
-      {error && <div className="np-error">{error}</div>}
+      <SongTrouble />
       <Seek big />
       <div className="dock-row">
         {layout === "stage" ? <Meta track={track} /> : <div className="dock-left">{layout === "cover" && <LikeButton track={track} size={20} />}<Volume /></div>}
@@ -654,10 +567,40 @@ export function NowPlaying({ split, wide }: { split: boolean; wide: boolean }) {
       </div>
     </div>
   );
+  if (layout === "split")
+    return (
+      <div className={`nowplaying lay-split ${video ? "film" : ""}`} role="dialog" aria-label="Now Playing">
+        <Drag />
+        <Visualiser />
+        {video && <Film track={track} bare subs={panel === "queue"} chip />}
+        <section className="mq-list">
+          <div className="mq-tabs">
+            <button className="icon-btn round big" title="Close (Esc)" aria-label="Close Now Playing" onClick={() => patch({ nowOpen: false })}><IDown /></button>
+            <div role="tablist" aria-label="Beside the cover">
+              {([["queue", "Up next"], ["lyrics", "Lyrics"]] as const).map(([id, label]) => <button key={id} role="tab" aria-selected={panel === id} className={`pill ${panel === id ? "on" : ""}`} onClick={() => patch({ panel: id })}>{label}</button>)}
+            </div>
+          </div>
+          {side}
+        </section>
+        <section className="mq-now" aria-label="Player">
+          {video ? <div className="video-slot" /> : <CoverBox track={track} />}
+          <Meta track={track} like={false} />
+          <SongTrouble />
+          <Seek big />
+          <Transport big />
+        </section>
+        <aside className="mq-tools" aria-label="Song tools">
+          <LikeButton track={track} size={20} />
+          {!isLocalId(track.id) && <button className="tool" title="Download" aria-label="Download" onClick={() => askDownload([track])}><IDownload size={20} /></button>}
+          <Tools track={track}><Volume /></Tools>
+        </aside>
+      </div>
+    );
   return (
     <div className={`nowplaying ${split ? "beside" : ""} ${lyricsFocus ? "focus" : watch ? "watch" : video ? "film" : ""} ${layout ? `lay-${layout}` : ""} ${deck ? "decked" : ""}`} role="dialog" aria-label="Now Playing">
       <Visualiser />
       {video && <Film track={track} bare={!watch} subs={watch || (panel === "queue" && !deck)} chip={!split && layout !== "cover"} />}
+      <Drag />
       <div className="np-head">
         <button className="icon-btn round big" title={lyricsFocus ? "Back" : "Close (Esc)"} aria-label={lyricsFocus ? "Leave full-page lyrics" : "Close Now Playing"} onClick={() => (lyricsFocus ? setFocus(false) : patch({ nowOpen: false }))}>
           <IDown />

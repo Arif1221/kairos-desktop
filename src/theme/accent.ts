@@ -86,6 +86,12 @@ export function deep(rgb: RGB): RGB {
   return hslToRgb(h, Math.min(s, 0.75), Math.max(l, 0));
 }
 
+/** The cover's overall colour, a bit stronger; or its accent when the cover is mostly grey. For a whole page in one colour. */
+export function vivid(tone: RGB, accent: RGB): RGB {
+  const [h, s, l] = rgbToHsl(tone);
+  return s < 0.14 ? accent : hslToRgb(h, Math.min(0.8, s * 1.35 + 0.08), l);
+}
+
 /** The least of `over` (0 to 1) to lay on the cover so `text` reads on its hardest spot. */
 export function cover(over: RGB, spot: RGB, text: RGB, least: number, ratio: number): number {
   let share = least;

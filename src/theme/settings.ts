@@ -4,7 +4,7 @@ import { persist } from "zustand/middleware";
 const PETS = ["off", "dj", "guitar", "idol", "lofi", "ninja", "cat", "ghost"] as const;
 const GONE = ["kai", "dog", "bunny", "fox", "panda", "penguin", "robot"]; // pets up to 0.4
 
-export const LOOKS = ["studio", "sleeve", "gallery"] as const;
+export const LOOKS = ["marquee", "studio", "sleeve"] as const;
 
 /** Every setting that is a pick from a list. Saved and restored values are checked against these. */
 export const CHOICES = {
@@ -24,7 +24,12 @@ export const CHOICES = {
   lyricsWord: ["rise", "sweep", "pop", "glow", "fade"], // how each word lights up
   lyricsDim: ["bright", "soft", "faint", "blur"], // the lines that aren't sung
   quality: ["high", "normal", "low"], // which audio stream to pick
-  seekScene: ["classic", "thick", "hair", "dashes", "dots", "squiggle", "bars", "glow", "starry", "waves", "sunset", "aurora", "rain", "pulse"],
+  seekScene: ["classic", "thick", "hair", "dashes", "dots", "squiggle", "bars", "waveform", "glow", "starry", "waves", "sunset", "aurora", "rain", "pulse"],
+  seekFx: ["off", "sparks", "comet", "notes", "bubbles", "rings"], // what flies off the playhead
+  side: ["shelf", "rail", "words"], // the design of the side menu; Sleeve has its own
+  seekFxAmount: ["few", "normal", "many"],
+  seekBeat: ["off", "gentle", "normal", "strong"], // the seek bar moves with the music, also when the other beat effects are off
+  seekSmooth: ["crisp", "smooth", "silky"], // how softly it does that
   motion: ["off", "slow", "normal", "fast"], // how fast scene animations run
   beat: ["off", "gentle", "normal", "strong"], // effects that follow the sound
   visual: ["off", "bars", "wave", "dots"], // moving picture of the sound behind the full player
@@ -57,6 +62,8 @@ export type Values = { [K in keyof typeof CHOICES]: Pick<K> } & {
   beatCover: boolean;
   beatBack: boolean;
   beatLyrics: boolean;
+  slides: boolean; // Marquee's Home goes from artist to artist
+  seekTint: boolean; // picture seek bars in the accent colour
   petName: string;
   petX: number; // its place, as a share of what it stands on (or of the window, where you put it)
   petY: number;
@@ -64,6 +71,9 @@ export type Values = { [K in keyof typeof CHOICES]: Pick<K> } & {
   pet2Y: number;
   widget: boolean; // the small player on the desktop
   widgetTop: boolean; // keep it above other windows
+  sideWidth: number; // of the menu, in pixels
+  panelWidth: number; // of Sleeve's player panel; 0: fits the window
+  sideMini: boolean; // the side menu as icons; in Sleeve, the player panel put away
   hidden: string[]; // menu items turned off
   cacheMb: number; // keep songs you play, up to this size (0 = off)
   videoSubs: boolean; // lyrics as subtitles over the video
@@ -94,9 +104,12 @@ export type Values = { [K in keyof typeof CHOICES]: Pick<K> } & {
   fromYoutube: boolean;
 };
 
+/** How wide the menu can be. */
+export const SIDE = { least: 204, usual: 268, most: 380 };
+
 export const DEFAULTS: Values = {
-  theme: "dark",
-  template: "studio",
+  theme: "system",
+  template: "marquee",
   blur: "soft",
   blurDepth: "clear",
   font: "look",
@@ -111,7 +124,12 @@ export const DEFAULTS: Values = {
   lyricsWord: "rise",
   lyricsDim: "soft",
   quality: "high",
-  seekScene: "classic",
+  seekScene: "glow",
+  side: "shelf",
+  seekFx: "notes",
+  seekFxAmount: "few",
+  seekBeat: "normal",
+  seekSmooth: "silky",
   motion: "normal",
   beat: "off",
   visual: "off",
@@ -129,6 +147,8 @@ export const DEFAULTS: Values = {
   beatCover: true,
   beatBack: true,
   beatLyrics: true,
+  slides: true,
+  seekTint: true,
   petName: "",
   petX: 0.94,
   petY: 0.86,
@@ -136,6 +156,9 @@ export const DEFAULTS: Values = {
   pet2Y: 0.86,
   widget: false,
   widgetTop: true,
+  sideWidth: SIDE.usual,
+  panelWidth: 0,
+  sideMini: false,
   hidden: [],
   cacheMb: 1024,
   videoSubs: true,
@@ -175,12 +198,14 @@ export const DEFAULTS: Values = {
 export function clean(raw: Record<string, unknown>): Partial<Values> {
   const out: Record<string, unknown> = {};
   for (const [k, d] of Object.entries(DEFAULTS)) {
-    const v = k === "pet" && GONE.includes(raw[k] as string) ? "dj" : raw[k];
+    const v = k === "pet" && GONE.includes(raw[k] as string) ? "dj" : k === "template" && raw[k] === "gallery" ? "marquee" : raw[k];
     const ok =
       k in CHOICES ? (CHOICES[k as keyof typeof CHOICES] as readonly unknown[]).includes(v)
       : k === "accent" ? typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v)
       : k === "country" ? typeof v === "string" && /^([A-Z]{2})?$/.test(v)
       : k === "fade" ? typeof v === "number" && v >= 0 && v <= 12
+      : k === "sideWidth" ? typeof v === "number" && v >= SIDE.least && v <= SIDE.most
+      : k === "panelWidth" ? v === 0 || (typeof v === "number" && v >= 260 && v <= 640)
       : k === "dlAtOnce" ? Number.isInteger(v) && (v as number) >= 1 && (v as number) <= 5
       : k === "hidden" ? Array.isArray(v) && v.every((x) => typeof x === "string")
       : typeof d === "number" ? Number.isFinite(v)
@@ -198,14 +223,18 @@ type Settings = Values & { set: (patch: Partial<Values>) => void };
 export const useSettings = create<Settings>()(
   persist((set) => ({ ...DEFAULTS, set: (patch) => set(patch) }), {
     name: "kairos.settings.v2",
-    version: 5,
+    version: 9,
     // Version 0 had other templates (Kairos, Meadow, Midnight, Mono). Midnight was always dark.
     // Version 4 took most animals out; clean() gives you another pet instead.
     // Version 5 centres the lyrics; before it "left" was only how they came.
+    // Version 6 has Marquee in place of Gallery; clean() moves you over, also from an old backup.
+    // Version 7 has Glow as the usual seek bar; before it that was the plain line.
+    // Version 8: a few notes, moving silkily. The versions between were never out, so nobody chose the others yet.
+    // Version 9: the new side menu wants a little more room.
     // Before version 3 videos came at 720p unless you changed it, which looked soft on most screens.
     migrate: (old, from) => {
       const s = (old ?? {}) as Record<string, unknown>;
-      return { ...clean(s), ...(s.template === "midnight" && { theme: "dark" }), ...(from < 3 && s.videoHeight === 720 && { videoHeight: 1080 }), ...(from < 5 && s.lyricsAlign === "left" && { lyricsAlign: "center" }) } as Settings;
+      return { ...clean(s), ...(s.template === "midnight" && { theme: "dark" }), ...(from < 3 && s.videoHeight === 720 && { videoHeight: 1080 }), ...(from < 5 && s.lyricsAlign === "left" && { lyricsAlign: "center" }), ...(from < 7 && s.seekScene === "classic" && { seekScene: "glow" }), ...(from < 8 && { seekFx: "notes", seekFxAmount: "few", seekSmooth: "silky" }), ...(from < 9 && { sideWidth: SIDE.usual }) } as Settings;
     },
   }),
 );

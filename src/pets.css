@@ -60,9 +60,9 @@
 /* It stands on the seek bar, or in the bottom player on the bar's top edge, clear of the buttons. */
 .seek-pet { position: absolute; z-index: 2; left: clamp(20px, var(--pct), 100% - 20px); bottom: calc(100% + 34px); transform: translateX(-50%); }
 .seek-pet.big { bottom: calc(50% + 1px); }
-.scene .seek-pet.big, .sk-bars .seek-pet.big { bottom: calc(100% - 3px); }
+.sk:is(.scene, .sk-bars, .sk-waveform) .seek-pet.big { bottom: calc(100% - 3px); }
 .seek-big:has(.seek-pet) { padding-top: 22px; }
 [data-template="studio"] .seek-pet:not(.big) { bottom: calc(100% + 26px); }
-[data-template="gallery"] .seek-pet:not(.big) { bottom: calc(50% + 1px); }
+[data-template="marquee"] .seek-pet:not(.big) { bottom: calc(50% + 1px); }
 .loose-pet { position: fixed; z-index: 80; transform: translate(-50%, -100%); touch-action: none; will-change: transform; }
 .app:has(.np-video.full) .loose-pet { display: none; }

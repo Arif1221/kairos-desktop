@@ -8,6 +8,8 @@ import { ManagedList } from "./lists";
 import { Hero, PlayButtons } from "./pages";
 import { openSettings } from "./settings";
 import { setVideoMode } from "../player/engine";
+import { Empty } from "./states";
+import { IDownload } from "./icons";
 import { toast } from "./toast";
 import type { Track } from "../yt/types";
 
@@ -88,9 +90,11 @@ export function Downloads() {
       {list.length ? (
         <ManagedList key={tab} tracks={tracks} removeLabel="Remove from this PC" onRemove={remove} note={(t) => sizeText((tab === "video" ? videos : saved)[t.id]?.size ?? 0)} onPlay={tab === "video" ? () => void setVideoMode(true) : undefined} />
       ) : (
-        <p className="center-msg">
-          {tab === "cache" ? "Songs you play are kept here for a while, so they start at once and play offline." : tab === "video" ? "Right-click a song, press Download, and pick Video to keep it here." : "Right-click a song, or press Download on an album or playlist, to keep it here."}
-        </p>
+        <Empty
+          icon={IDownload}
+          title={tab === "cache" ? "Nothing kept yet" : tab === "video" ? "No videos downloaded" : "No songs downloaded"}
+          text={tab === "cache" ? "Songs you play are kept here for a while, so they start at once and play offline." : tab === "video" ? "Right-click a song, press Download, and pick Video." : "Right-click a song, or press Download on an album or playlist. Downloads play without the internet."}
+        />
       )}
     </div>
   );

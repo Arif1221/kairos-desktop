@@ -12,16 +12,16 @@ import { usePlayer } from "../player/store";
 import { useLibrary } from "../library/store";
 import { useLocalFiles } from "../library/localFiles";
 import { resetYt } from "../yt/client";
-import { IClose, IGlobe, IHeadphones, IInfo, ILayout, IMusic, ILyrics, IPalette, IPaw, ISearch, ISettings, ISliders, IWave } from "./icons";
+import { IClose, IGlobe, IHeadphones, IInfo, IMusic, ILyrics, IPalette, IPaw, ISearch, ISettings, ISliders, IWave } from "./icons";
 import { clearCache, sizeText, useOffline } from "../library/offline";
 import { backUp, lastAuto } from "../library/backup";
-import { DEFAULTS, LOOKS, useSettings, values, type Template, type Theme, type Values } from "../theme/settings";
+import { DEFAULTS, LOOKS, useSettings, values, type Template, type Values } from "../theme/settings";
 import { confirmed } from "./common";
 import { DIMS, LyricsPreview, MODES, MOTIONS, NOW_SIZES, WORD_MOTIONS } from "./lyrics";
 import { useNav } from "./nav";
 import { PetArt } from "./petArt";
 import { PET_NAMES, PET_PLACES } from "./pets";
-import { SEEK_SCENES, SeekArt, SIMPLE_SEEKS } from "./seek";
+import { SEEK_FX, SEEK_SCENES, SeekArt, SIMPLE_SEEKS } from "./seek";
 import { HEIGHTS, pickFolder, restoreSheet, SOUNDS, useFolder } from "./sheets";
 import { toast } from "./toast";
 
@@ -32,28 +32,27 @@ export const BEATS: Choice<"beat"> = [["off", "Off"], ["gentle", "Gentle"], ["no
 export const VISUALS: Choice<"visual"> = [["off", "No visualiser"], ["bars", "Bars"], ["wave", "Wave"], ["dots", "Dots"]];
 
 const SECTIONS = {
-  online: "Online",
-  templates: "Templates",
   look: "Appearance",
   player: "Player",
   lyrics: "Lyrics",
   effects: "Beat and pets",
   playback: "Audio and playback",
   sound: "Equaliser",
+  online: "Online and downloads",
   general: "General",
   library: "Library and backup",
   about: "About",
 } as const;
 export type Section = keyof typeof SECTIONS;
-/** What sits together in the menu: online, how it looks, how it plays, your music. */
-const MENU_GROUPS: Section[][] = [["online"], ["templates", "look", "player", "lyrics", "effects"], ["playback", "sound", "general"], ["library", "about"]];
+/** What sits together in the menu: how it looks, how it plays, the app and your music. */
+const MENU_GROUPS: Section[][] = [["look", "player", "lyrics", "effects"], ["playback", "sound", "online"], ["general", "library", "about"]];
 const TABS: Partial<Record<Section, readonly string[]>> = {
   online: ["Streaming", "Downloads", "Filters"],
   player: ["Seek bar", "Cover and video"],
   lyrics: ["Style", "Words and sources", "Translation"],
 };
 
-const useSection = create<{ at: Section; tab: number; find: string | null }>(() => ({ at: "online", tab: 0, find: null }));
+const useSection = create<{ at: Section; tab: number; find: string | null }>(() => ({ at: "look", tab: 0, find: null }));
 
 export function openSettings(at: Section, tab = 0) {
   useSection.setState({ at, tab, find: null });
@@ -75,15 +74,21 @@ const INDEX: [string, Section, number, string][] = [
   ["Hide explicit songs", "online", 2, "filter clean swear"],
   ["Hide video songs", "online", 2, "filter youtube videos"],
   ["Country", "online", 2, "region charts trends location"],
-  ["Layout", "templates", 0, "sleeve studio gallery look whole app"],
+  ["Layout", "look", 0, "template sleeve studio marquee look whole app"],
+  ["Side menu", "look", 0, "sidebar navigation collection rail strip words covers library design"],
+  ["Slideshow on Home", "look", 0, "marquee artists carousel auto change"],
   ["Theme", "look", 0, "dark light black night day amoled system windows auto"],
   ["Accent colour", "look", 0, "color swatch album cover custom"],
   ["Blurred cover", "look", 0, "background blur wallpaper"],
   ["Font", "look", 0, "typeface text urbanist serif mono"],
   ["Corners", "look", 0, "round square radius shape"],
   ["Interface size", "look", 0, "zoom scale bigger smaller text"],
-  ["Simple seek bars", "player", 0, "progress slider line"],
-  ["Picture seek bars", "player", 0, "progress scene starry waves sunset"],
+  ["Style", "player", 0, "seek bar progress slider line glow waveform"],
+  ["Pictures", "player", 0, "seek bar scene starry waves sunset"],
+  ["Effects", "player", 0, "seek bar sparks comet notes bubbles rings particles"],
+  ["Beat", "player", 0, "seek bar move with the music reactive bass pulse dance animation"],
+  ["Smoothness", "player", 0, "seek bar crisp silky smooth"],
+  ["Pictures in the accent colour", "player", 0, "seek bar tint match cover"],
   ["Movement", "player", 0, "animation motion speed still"],
   ["Show the time left", "player", 0, "remaining length duration"],
   ["Player layout", "player", 1, "stage big cover centre now playing design style"],
@@ -118,6 +123,7 @@ const INDEX: [string, Section, number, string][] = [
   ["Even out loud and quiet songs", "sound", 0, "normalise volume replaygain loudness"],
   ["Desktop widget", "general", 0, "mini player small window floating always on top"],
   ["Start page", "general", 0, "open home library startup"],
+  ["Collapse the side", "general", 0, "sidebar menu icons hide panel narrow resize width wider"],
   ["Menu items", "general", 0, "sidebar hide show navigation tabs"],
   ["Keep the screen on", "general", 0, "sleep display awake"],
   ["Reset settings", "general", 0, "default start over factory restore defaults"],
@@ -262,38 +268,55 @@ function OnlineSettings({ tab }: { tab: number }) {
   );
 }
 
-// Each look: name, what it's like, and the theme it starts with.
-const LOOK_INFO: Record<Template, { label: string; about: string; theme?: Theme }> = {
+const LOOK_INFO: Record<Template, { label: string; about: string }> = {
   sleeve: { label: "Sleeve", about: "The album you're playing stays on the left" },
-  studio: { label: "Studio", about: "Compact, with a sidebar and lists", theme: "dark" },
-  gallery: { label: "Gallery", about: "Menu on top, big square covers", theme: "light" },
+  studio: { label: "Studio", about: "Compact, with a sidebar and lists" },
+  marquee: { label: "Marquee", about: "Big artist pictures, coloured by the page you're on" },
 };
 const ACCENTS = ["#f0b13c", "#ff7a59", "#f0577a", "#c678f0", "#7d8cff", "#45b4f0", "#3fc9a4", "#8fcf4a"];
 const MENU: [string, string][] = [["stats", "Stats"], ["liked", "Liked songs"], ["history", "Recently played"], ["downloads", "Downloads"], ["localfiles", "Music on this PC"]];
 
-function TemplateSettings() {
-  const s = useSettings();
-  return (
-    <Card title="Layout" note="The whole look in one tap: where things sit, corners, type and theme.">
-      <div className="looks">
-        {LOOKS.map((id) => (
-          <button key={id} className={`look ${s.template === id ? "on" : ""}`} aria-pressed={s.template === id} onClick={() => s.set({ template: id, theme: s.theme === "system" ? "system" : LOOK_INFO[id].theme ?? s.theme })}>
-            <span className={`sw sw-${id}`} aria-hidden="true"><i /><i /><i /></span>
-            <b>{LOOK_INFO[id].label}</b>
-            <span className="fine">{LOOK_INFO[id].about}</span>
-          </button>
-        ))}
-      </div>
-    </Card>
-  );
-}
+const SIDES: [Values["side"], string, string][] = [["shelf", "Collection", "Your whole library, with tabs"], ["rail", "Floating strip", "Slim, the library slides out"], ["words", "Words and covers", "Big names and a wall of covers"]];
+const THEMES: [Values["theme"], string][] = [["system", "System"], ["light", "Light"], ["dark", "Dark"], ["black", "Pure black"]];
 
 function LookSettings() {
   const s = useSettings();
   return (
     <>
-      <Card title="Colours">
-        <Item title="Theme" note="System follows the light or dark setting in Windows"><Pick of="theme" label="Theme" list={[["system", "System"], ["light", "Light"], ["dark", "Dark"], ["black", "Pure black"]]} /></Item>
+      <Card title="Layout" note="Where things sit, with its own corners and type.">
+        <div className="looks">
+          {LOOKS.map((id) => (
+            <button key={id} className={`look ${s.template === id ? "on" : ""}`} aria-pressed={s.template === id} onClick={() => s.set({ template: id })}>
+              <span className={`sw sw-${id}`} aria-hidden="true"><i /><i /><i /></span>
+              <b>{LOOK_INFO[id].label}</b>
+              <span className="fine">{LOOK_INFO[id].about}</span>
+            </button>
+          ))}
+        </div>
+        {s.template === "marquee" && <Switch of="slides" title="Slideshow on Home" note="Goes through the artists you play most. It waits while you point at its buttons." />}
+      </Card>
+      {s.template !== "sleeve" && (
+        <Card title="Side menu" note={s.side === "rail" ? "The library button on the strip, or Ctrl+B, opens your playlists beside it." : "Collapsed with Ctrl+B, or by pulling its edge in, it becomes the slim strip."}>
+          <div className="looks">
+            {SIDES.map(([id, label, about]) => (
+              <button key={id} className={`look ${s.side === id ? "on" : ""}`} aria-pressed={s.side === id} onClick={() => s.set({ side: id, sideMini: false })}>
+                <span className={`sw sw-side sw-${id}`} aria-hidden="true"><i /><i /><i /><i /></span>
+                <b>{label}</b>
+                <span className="fine">{about}</span>
+              </button>
+            ))}
+          </div>
+        </Card>
+      )}
+      <Card title="Theme" note="System follows the light or dark setting in Windows.">
+        <div className="looks four">
+          {THEMES.map(([id, label]) => (
+            <button key={id} className={`look ${s.theme === id ? "on" : ""}`} aria-pressed={s.theme === id} onClick={() => s.set({ theme: id })}>
+              <span className={`sw th th-${id}`} aria-hidden="true"><i /><i /><i /></span>
+              <b>{label}</b>
+            </button>
+          ))}
+        </div>
         <Switch of="followArt" title="Accent colour" note="Take it from the cover of the song that's playing" />
         {!s.followArt && (
           <div className="swatches" role="group" aria-label="Accent colour">
@@ -330,7 +353,8 @@ function GeneralSettings() {
         <Item title="Start page" note="Kairos opens on this page">
           <Pick of="startPage" label="Start page" list={[["home", "Home"], ["library", "Library"], ["liked", "Liked songs"], ["history", "Recently played"], ["downloads", "Downloads"], ["stats", "Stats"]]} />
         </Item>
-        <Item title="Menu items" note="Home, Search and Library are always there. Hidden pages still open from Library.">
+        <Switch of="sideMini" title="Collapse the side" note="In Studio and Marquee the menu becomes a slim strip. Sleeve puts its player panel away. Ctrl+B does the same. Pull its edge to make it wider or narrower; double-click the edge for the usual size." />
+        <Item title="Menu items" note="Home and Library are always there. Hidden pages still open from Library.">
           <div className="tabs">
             {MENU.map(([id, label]) => {
               const on = !s.hidden.includes(id);
@@ -377,19 +401,41 @@ function PlaybackSettings() {
   );
 }
 
-function PlayerSettings({ tab }: { tab: number }) {
-  const s = useSettings();
+/** One style to pick, half played. Only the one you point at moves. */
+function SeekChoice({ scene, label, kind, id }: { scene: Values["seekScene"]; label: string; kind: string; id: string }) {
+  const on = useSettings((s) => s.seekScene === scene);
+  const [live, setLive] = useState(false);
+  return (
+    <button className={on ? "on" : ""} aria-pressed={on} onClick={() => useSettings.getState().set({ seekScene: scene })} onPointerEnter={() => setLive(true)} onPointerLeave={() => setLive(false)}>
+      <span className={`sk sk-${scene} ${kind}`}><SeekArt scene={scene} id={id} share={0.46} big live={live} /></span>
+      {label}
+    </button>
+  );
+}
+
+/** The chosen seek bar, playing. It stays in sight while you change things under it. */
+function SeekDemo() {
+  const scene = useSettings((s) => s.seekScene);
+  const fx = useSettings((s) => s.seekFx);
+  const playing = usePlayer((p) => p.playing);
   const id = usePlayer((p) => p.queue[p.index]?.id ?? "");
+  const simple = SIMPLE_SEEKS.some(([s]) => s === scene);
+  return (
+    <div className="seek-demo seek-big" aria-hidden="true">
+      <span className={`sk sk-${scene} ${simple ? "simple" : "scene"}`}><SeekArt scene={scene} id={id} share={0.58} big live fx={fx} mode={playing ? "music" : "demo"} /></span>
+    </div>
+  );
+}
+
+function PlayerSettings({ tab }: { tab: number }) {
+  const id = usePlayer((p) => p.queue[p.index]?.id ?? "");
+  const fx = useSettings((s) => s.seekFx);
+  const beat = useSettings((s) => s.seekBeat);
+  const still = useSettings((s) => s.motion === "off");
   const bars = (list: typeof SIMPLE_SEEKS, kind: string) => (
     <div className="scene-pick">
       {list.map(([scene, label]) => (
-        <button key={scene} className={s.seekScene === scene ? "on" : ""} aria-pressed={s.seekScene === scene} onClick={() => s.set({ seekScene: scene })}>
-          <span className={`sk sk-${scene} ${kind}`} style={{ ["--pct" as string]: "45%" }}>
-            <span className="sk-clip"><SeekArt scene={scene} id={id} /></span>
-            <i className="sk-knob" />
-          </span>
-          {label}
-        </button>
+        <SeekChoice key={scene} scene={scene} label={label} kind={kind} id={id} />
       ))}
     </div>
   );
@@ -397,7 +443,7 @@ function PlayerSettings({ tab }: { tab: number }) {
     return (
       <>
         <Card title="Player">
-          <Item title="Player layout" note="Stage: cover and lyrics side by side. Big cover: the artwork fills the left. Centre: the covers of your queue. For the Studio and Gallery looks."><Pick of="playerLayout" label="Player layout" list={LAYOUTS} /></Item>
+          <Item title="Player layout" note="Stage: cover and lyrics side by side. Big cover: the artwork fills the left. Centre: the covers of your queue. For the Studio look; Sleeve and Marquee have their own."><Pick of="playerLayout" label="Player layout" list={LAYOUTS} /></Item>
           <Item title="Cover"><Pick of="coverShape" label="Cover" list={COVERS} /></Item>
         </Card>
         <Card title="Video">
@@ -414,8 +460,20 @@ function PlayerSettings({ tab }: { tab: number }) {
     );
   return (
     <>
-      <Card title="Simple seek bars">{bars(SIMPLE_SEEKS, "simple")}</Card>
-      <Card title="Picture seek bars" note="These show in the big player. The bottom bar shows a line instead.">{bars(SEEK_SCENES, "scene")}</Card>
+      <SeekDemo />
+      <Card title="Style">
+        {bars(SIMPLE_SEEKS, "simple")}
+        <h3 className="s-sub" data-set="Pictures">Pictures</h3>
+        <p className="setting-note">For the big player. The bottom bar shows Glow instead.</p>
+        {bars(SEEK_SCENES, "scene")}
+        <Switch of="seekTint" title="Pictures in the accent colour" note="Off gives them their own colours" />
+      </Card>
+      <Card title="Animation" note={still ? "Movement is set to No motion, so the seek bar stays still." : undefined}>
+        <Item title="Beat" note="How strongly it moves with the music"><Pick of="seekBeat" label="Beat" list={BEATS} /></Item>
+        {beat !== "off" && <Item title="Smoothness" note="Crisp hits every beat hard, silky flows"><Pick of="seekSmooth" label="Smoothness" list={[["crisp", "Crisp"], ["smooth", "Smooth"], ["silky", "Silky"]]} /></Item>}
+        <Item title="Effects" note="They fly off the playhead"><Pick of="seekFx" label="Effects" list={SEEK_FX} /></Item>
+        {fx !== "off" && <Item title="Amount"><Pick of="seekFxAmount" label="Amount" list={[["few", "A few"], ["normal", "Normal"], ["many", "Many"]]} /></Item>}
+      </Card>
       <Card title="Behaviour">
         <Item title="Movement" note="No motion also stops beat effects, the visualiser and the pet's dancing.">
           <Pick of="motion" label="Movement" list={[["off", "No motion"], ["slow", "Slow"], ["normal", "Normal"], ["fast", "Fast"]]} />
@@ -630,6 +688,7 @@ const KEYS = [
   ["F", "Full screen, in the player"],
   ["Alt + ←", "Back a page"],
   ["Ctrl + K", "Search"],
+  ["Ctrl + B", "Collapse or open the side"],
   ["Esc", "Close Now Playing"],
 ];
 
@@ -708,7 +767,7 @@ function AboutSettings() {
 }
 
 const PAGES: Record<Section, [typeof ISettings, (p: { tab: number }) => ReactNode]> = {
-  online: [IGlobe, OnlineSettings], templates: [ILayout, TemplateSettings], look: [IPalette, LookSettings], player: [IWave, PlayerSettings],
+  online: [IGlobe, OnlineSettings], look: [IPalette, LookSettings], player: [IWave, PlayerSettings],
   lyrics: [ILyrics, LyricsSettings], effects: [IPaw, EffectSettings], playback: [IHeadphones, PlaybackSettings], sound: [ISliders, SoundSettings],
   general: [ISettings, GeneralSettings], library: [IMusic, LibrarySettings], about: [IInfo, AboutSettings],
 };
@@ -716,13 +775,12 @@ const PAGES: Record<Section, [typeof ISettings, (p: { tab: number }) => ReactNod
 // Which settings each page holds, for resetting one page.
 const PAGE_KEYS: Partial<Record<Section, (keyof Values)[]>> = {
   online: ["offline", "quality", "videoHeight", "cacheMb", "hideExplicit", "hideVideos", "country", "dlAsk", "dlVideo", "dlSound", "dlHeight", "dlCover", "dlLyrics", "dlAtOnce", "dlFolder"],
-  templates: ["template"],
-  look: ["theme", "followArt", "accent", "blur", "blurDepth", "uiSize", "font", "corners"],
-  player: ["seekScene", "motion", "timeLeft", "playerLayout", "coverShape", "videoFit", "videoSubs", "subSize", "subPlace", "subBox", "videoMini"],
+  look: ["template", "side", "slides", "theme", "followArt", "accent", "blur", "blurDepth", "uiSize", "font", "corners"],
+  player: ["seekScene", "seekTint", "seekFx", "seekFxAmount", "seekBeat", "seekSmooth", "motion", "timeLeft", "playerLayout", "coverShape", "videoFit", "videoSubs", "subSize", "subPlace", "subBox", "videoMini"],
   lyrics: ["lyricsSize", "lyricsAlign", "lyricsMotion", "lyricsSpacing", "lyricsNow", "lyricsWord", "lyricsDim", "lyricsFollow", "fromLrclib", "fromNetease", "fromYoutube"],
   effects: ["beat", "beatCover", "beatBack", "beatLyrics", "visual", "pet", "pet2", "petName", "petPlace", "petSize", "petSing", "petX", "petY", "pet2X", "pet2Y"],
   playback: ["autoplay", "smartShuffle", "resume", "gapless", "prefetch", "fade", "pauseMuted"],
-  general: ["startPage", "hidden", "widget", "widgetTop", "awake"],
+  general: ["startPage", "sideMini", "sideWidth", "panelWidth", "hidden", "widget", "widgetTop", "awake"],
   library: ["autoBackup"],
 };
 const SOUND0 = { on: false, preset: "Flat", gains: PRESETS.Flat, bass: 0, level: false };
@@ -827,7 +885,7 @@ export function Settings() {
               )}
             </div>
             <Body tab={tab} />
-            {at !== "about" && at !== "templates" && <button className="btn sm set-reset" onClick={() => reset(at)}>Reset this page</button>}
+            {at !== "about" && <button className="btn sm set-reset" onClick={() => reset(at)}>Reset this page</button>}
           </div>
         )}
       </div>

@@ -123,7 +123,7 @@ export function taste(plays: Play[], known: Record<string, Track>, liked: Track[
   const last = [...plays].reverse().find((p) => all[p.id] && online(p.id));
   return {
     songs: picks,
-    artists: [...artists.values()].sort((a, b) => b.w - a.w).slice(0, 2).map(({ name, id }) => ({ name, id })),
+    artists: [...artists.values()].sort((a, b) => b.w - a.w).slice(0, 5).map(({ name, id }) => ({ name, id })),
     last: last && all[last.id],
     heard: new Set(plays.filter((p) => p.at > now - 7 * DAY).map((p) => p.id)),
   };

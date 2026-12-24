@@ -13,6 +13,7 @@ import { toast } from "./toast";
 import { useMenu, type MenuItem } from "./common";
 import { useBeat } from "./effects";
 import { isKinetic, KINETIC, KineticStage } from "./kinetic";
+import { LyricsEmpty, LyricsWait } from "./states";
 
 export const MODES: [LyricsStyle, string][] = [
   ["list", "Scroll"],
@@ -136,6 +137,7 @@ export function LyricsView({ track, focus, page, settings }: ViewProps) {
     : sameLang ? "These lyrics are already in that language."
     : prefs.extra === "romanize" && !extra.data.rm.some(Boolean) ? "These lyrics are already in Latin letters."
     : null;
+  const anySource = useSettings((s) => s.fromLrclib || s.fromNetease || s.fromYoutube);
   const reading = useRef(0);
   const read = () => {
     // Reading ahead: the list stops following, and blurred lines turn sharp, for 4 s.
@@ -186,27 +188,13 @@ export function LyricsView({ track, focus, page, settings }: ViewProps) {
       />
     );
   }
-  if (res.loading && !res.data) return <div className="lyr-wrap"><div className="lyrics-msg">Looking for lyrics…</div></div>;
-  if (!res.data && res.error) {
-    return (
-      <div className="lyr-wrap">
-        <div className="lyrics-msg">
-          <p>Couldn't reach the lyrics services just now.</p>
-          <button className="pill" onClick={res.reload}>Try again</button>
-        </div>
-      </div>
-    );
-  }
-  if (!res.data) {
-    return (
-      <div className="lyr-wrap">
-        <div className="lyrics-msg">
-          <p>No lyrics found{source === "auto" ? "" : ` on ${SOURCES.find(([id]) => id === source)?.[1]}`}.</p>
-          <button className="pill" onClick={(e) => showMenu(e, sources())}>Try another source</button>
-          <button className="pill" onClick={() => setEditing(true)}>Write them</button>
-        </div>
-      </div>
-    );
+  if (res.loading && !res.data) return <LyricsWait />;
+  // Services mark a song without words in their own ways: one word, or timed lines with nothing in them.
+  const wordless = lines ? !lines.some((l) => /[\p{L}\p{N}]/u.test(l.text)) : !!res.data?.plain && /^\W*instrumental\W*$/i.test(res.data.plain);
+  if (!res.data || wordless) {
+    const why = wordless ? "instrumental" : !anySource && source === "auto" ? "off" : res.error ? "failed" : "none";
+    const from = source === "auto" ? undefined : SOURCES.find(([id]) => id === source)?.[1];
+    return <LyricsEmpty why={why} from={from} again={res.reload} write={() => setEditing(true)} source={(e) => showMenu(e, sources())} settings={settings} />;
   }
   if (!lines) {
     return (
@@ -220,7 +208,7 @@ export function LyricsView({ track, focus, page, settings }: ViewProps) {
               {l && sub(i) && <span className="lyr-sub">{sub(i)}</span>}
             </p>
           ))}
-          <div className="lyrics-source">Lyrics from {res.data.source}</div>
+          <div className="lyrics-source">Lyrics from {res.data.source}. They have no times, so they don't move along.</div>
         </div>
       </div>
     );

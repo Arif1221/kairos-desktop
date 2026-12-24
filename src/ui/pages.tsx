@@ -1,13 +1,14 @@
 // The screens that appear in the main area.
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { addFolder, isLocalId, removeFolder, scan, useLocalFiles } from "../library/localFiles";
 import { removeSaved, useOffline } from "../library/offline";
 import { askDownload } from "./sheets";
 import { yt } from "../yt/client";
 import * as music from "../yt/music";
-import type { Card, Collection as CollectionData, Track } from "../yt/types";
+import type { ArtistPage, Card, Collection as CollectionData, Track } from "../yt/types";
 import { useAsync } from "../lib/useAsync";
+import { useCutOff } from "../lib/online";
 import { totalTime } from "../lib/format";
 import { usePlayer } from "../player/store";
 import { useLibrary, type SavedItem, type SortBy } from "../library/store";
@@ -15,8 +16,10 @@ import { AUTO_LISTS, autoPlaylist, blend, stats, taste, type AutoId } from "../l
 import { useNav } from "./nav";
 import { toast } from "./toast";
 import { deleteList, inOrder, ManagedList, playlistMenu, renameList } from "./lists";
-import { Art, Artists, confirmed, CardTile, Carousel, ErrorBox, QuickPicks, Spinner, TrackList, useMenu } from "./common";
-import { IDownload, IEdit, IPlus, IHeart, IHeartFill, IMore, IPlay, IRadio, IShuffle, ITrash } from "./icons";
+import { Art, Artists, confirmed, CardTile, Carousel, QuickPicks, Spinner, TrackList, useMenu } from "./common";
+import { speck, StarHero, useColoursOf, useMarquee, Wide, type Star } from "./marquee";
+import { AddSongs, Empty, Unreachable } from "./states";
+import { IClock, IDownload, IEdit, IPlus, IHeart, IHeartFill, IMore, IPlay, IRadio, ISearch, IShuffle, ITrash, IWave } from "./icons";
 
 /** Long album and artist texts start folded to four lines. */
 function Description({ text }: { text: string }) {
@@ -40,7 +43,8 @@ function useForYou() {
   const liked = useLibrary((s) => s.liked);
   const t = useMemo(() => taste(plays, known, liked, (id) => !isLocalId(id)), [plays, known, liked]);
   const { last } = t;
-  const [fan, other] = t.artists;
+  const marquee = useMarquee();
+  const [fan, other, ...more] = t.artists;
   // The keys change with your taste, so each shelf loads again when that moves. The old one stays up until then.
   const mix = useAsync(t.songs.length ? `mix:${t.songs.map((s) => s.id)}` : null, async () => {
     const client = await yt();
@@ -54,6 +58,9 @@ function useForYou() {
   const artist = async (a: { id: string }) => music.artist(await yt(), a.id);
   const one = useAsync(fan ? `fan:${fan.id}` : null, () => artist(fan));
   const two = useAsync(other ? `fan:${other.id}` : null, () => artist(other));
+  // Marquee's slideshow has room for a few more.
+  const rest = useAsync(marquee && more.length ? `fans:${more.map((a) => a.id)}` : null, async () => (await Promise.allSettled(more.map(artist))).map((p) => (p.status === "fulfilled" ? p.value : undefined)));
+  const pages = [one.data, two.data, ...(rest.data ?? [])];
   const inMix = new Set(mix.data?.map((x) => x.id));
   return {
     any: t.songs.length > 0,
@@ -61,6 +68,7 @@ function useForYou() {
     because: because.data && { ...because.data, tracks: because.data.tracks.filter((x) => !inMix.has(x.id)).slice(0, 20) },
     // While a new favourite loads, both can be the same artist for a moment.
     artists: [one.data, two.data].filter((a, i, all) => !!a && all.findIndex((x) => x?.id === a.id) === i).filter((a) => !!a),
+    stars: t.artists.map((a): Star => ({ ...a, page: pages.find((p) => p?.id === a.id), songs: [...plays].reverse().map((p) => known[p.id]).concat(liked).filter((x, i, all) => !!x?.artists.some((y) => y.id === a.id) && all.findIndex((y) => y?.id === x.id) === i).slice(0, 20) })),
     repeat: useMemo(() => autoPlaylist("on-repeat", plays, known, liked), [plays, known, liked]),
   };
 }
@@ -79,9 +87,13 @@ export function Home() {
   const [picked, setPicked] = useState(lastTab);
   const [shelves, setShelves] = useState(SHELVES);
   const top = useRef<HTMLDivElement>(null);
+  const marquee = useMarquee();
+  const cut = useCutOff();
+  const kept = useOffline((s) => s.saved);
+  const here = useMemo(() => Object.values(kept).sort((a, b) => Number(b.kind === "download") - Number(a.kind === "download") || b.at - a.at).map((x) => x.track), [kept]);
   if (!you.any && !history.length) {
     if (res.loading && !res.data) return <Spinner />;
-    if (res.error) return <ErrorBox message={res.error} retry={res.reload} />;
+    if (res.error) return <Unreachable message={res.error} retry={res.reload} />;
   }
   const hour = new Date().getHours();
   const part = hour < 12 ? "morning" : hour < 17 ? "afternoon" : "evening";
@@ -102,14 +114,17 @@ export function Home() {
     top.current?.closest(".main")?.scrollTo(0, 0);
   };
   return (
-    <div className="page" ref={top}>
+    <div className={`page ${marquee ? "mq-home" : ""}`} ref={top}>
+      {marquee && <StarHero stars={you.stars} greeting={<h1>Good {part}</h1>} />}
       <div className="home-head">
+        {marquee ? <h2>{tab === "explore" ? "From YouTube Music" : tab === "artists" ? "From the artists you play most" : "Jump back in"}</h2> : (
         <div className="greeting-box">
           <h1 className="greeting">
             Good <b>{part}</b>
           </h1>
           <p className="muted">{tab === "explore" ? "From YouTube Music" : tab === "artists" ? "From the artists you play most" : "Picked from what you play"}</p>
         </div>
+        )}
         {open.length > 1 && (
           <div className="seg" role="tablist" aria-label="Home">
             {open.map(([id, label]) => (
@@ -120,7 +135,9 @@ export function Home() {
       </div>
       {tab === "you" && (
         <>
-          {history.length > 0 && <div className="recent"><QuickPicks title="Jump back in" tracks={history.slice(0, 8)} /></div>}
+          {marquee && history.length > 0 && <Carousel title="">{cards(history.slice(0, 12).map(songCard))}</Carousel>}
+          {cut && here.length > 0 && <QuickPicks title="On this PC" tracks={here} short={8} />}
+          {!marquee && history.length > 0 && <div className="recent"><QuickPicks title="Jump back in" tracks={history.slice(0, 8)} /></div>}
           <div className="home-pair">
             {you.mix.length > 0 && <QuickPicks title="Made for you" tracks={you.mix} short={5} />}
             {you.repeat.length >= 4 && <QuickPicks title="On repeat" tracks={you.repeat} short={5} />}
@@ -208,9 +225,9 @@ function SearchResultsPage({ q }: { q: string }) {
     return true;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [q, tab]);
-  if (!q) return <div className="page center-msg">Search for songs, albums, artists and playlists.</div>;
+  if (!q) return <div className="page"><Empty icon={ISearch} title="Search YouTube Music" text="Songs, albums, artists and playlists." /></div>;
   if (res.loading && !res.data) return <Spinner />;
-  if (res.error) return <ErrorBox message={res.error} retry={res.reload} />;
+  if (res.error) return <Unreachable message={res.error} retry={res.reload} />;
   const base = res.data!;
   const r = {
     songs: [...base.songs, ...((extra.songs ?? []) as Track[])],
@@ -220,7 +237,7 @@ function SearchResultsPage({ q }: { q: string }) {
     playlists: [...base.playlists, ...((extra.playlists ?? []) as Card[])],
   };
   const nothing = !r.songs.length && !r.videos.length && !r.albums.length && !r.artists.length && !r.playlists.length;
-  if (nothing) return <div className="page center-msg">No results for “{q}”. Try other words.</div>;
+  if (nothing) return <div className="page"><Empty icon={ISearch} title={`Nothing found for “${q}”`} text="Check the spelling, or try just the artist or the song's name." /></div>;
   const tabs: [Tab, string, number][] = [
     ["top", "Top results", 1],
     ["songs", "Songs", r.songs.length],
@@ -290,8 +307,9 @@ function SearchResultsPage({ q }: { q: string }) {
 }
 
 export function Hero({ thumb, kind, title, meta, children, round }: { thumb?: string; kind: string; title: string; meta: ReactNode; children?: ReactNode; round?: boolean }) {
+  useColoursOf(thumb);
   return (
-    <header className="hero">
+    <header className="hero" style={thumb ? ({ "--speck": `url("${speck(thumb)}")` } as CSSProperties) : undefined}>
       <Art src={thumb} className="hero-art" round={round} />
       <div className="hero-text">
         <div className="eyebrow">{kind}</div>
@@ -362,9 +380,10 @@ export function LocalFiles() {
       {shown.length ? (
         <TrackList tracks={shown} />
       ) : (
-        <p className="center-msg">
-          {folders.length ? (scanning ? "Looking for music…" : "No music files found in these folders.") : "Add a folder with MP3, M4A, FLAC, OGG or WAV files to play them here."}
-        </p>
+        <Empty
+          title={q.trim() ? `Nothing matches “${q.trim()}”` : scanning ? "Looking for music…" : folders.length ? "No music in these folders" : "Play the music on this PC"}
+          text={q.trim() || scanning ? undefined : folders.length ? "Kairos reads MP3, M4A, FLAC, OGG and WAV files." : "Pick a folder with MP3, M4A, FLAC, OGG or WAV files."}
+        />
       )}
     </div>
   );
@@ -400,7 +419,7 @@ export function PlayButtons({ tracks }: { tracks: Track[] }) {
 export function Collection({ kind, id }: { kind: "album" | "playlist"; id: string }) {
   const res = useAsync<CollectionData>(`${kind}:${id}`, async () => (kind === "album" ? music.album(await yt(), id) : music.playlist(await yt(), id)));
   if (res.loading && !res.data) return <Spinner />;
-  if (res.error) return <ErrorBox message={res.error} retry={res.reload} />;
+  if (res.error) return <Unreachable message={res.error} retry={res.reload} />;
   const c = res.data!;
   return (
     <div className="page">
@@ -435,6 +454,7 @@ export function Collection({ kind, id }: { kind: "album" | "playlist"; id: strin
         </button>
       </Hero>
       {c.description && <Description text={c.description} />}
+      {!c.tracks.length && <Empty title="No songs to show" text={kind === "album" ? "This album isn't out yet, or YouTube Music doesn't offer it here." : "This playlist is empty or private."} />}
       <TrackList tracks={c.tracks} showAlbum={kind === "playlist"} showArt={kind === "playlist"} />
     </div>
   );
@@ -444,12 +464,15 @@ export function Artist({ id }: { id: string }) {
   const res = useAsync(`artist:${id}`, async () => music.artist(await yt(), id));
   const playList = usePlayer((s) => s.playList);
   const playTrack = usePlayer((s) => s.playTrack);
+  const marquee = useMarquee();
+  useColoursOf(res.data?.thumb);
   if (res.loading && !res.data) return <Spinner />;
-  if (res.error) return <ErrorBox message={res.error} retry={res.reload} />;
+  if (res.error) return <Unreachable message={res.error} retry={res.reload} />;
   const a = res.data!;
+  if (marquee) return <MarqueeArtist a={a} />;
   return (
     <div className="page">
-      <header className="artist-hero" style={a.thumb ? { backgroundImage: `url("${a.thumb}")` } : undefined}>
+      <header className="artist-hero" style={a.thumb ? ({ "--pic": `url("${a.thumb}")` } as CSSProperties) : undefined}>
         <div className="artist-hero-fade" />
         <div className="artist-hero-text">
           <div className="eyebrow">Artist</div>
@@ -475,6 +498,21 @@ export function Artist({ id }: { id: string }) {
           <TrackList tracks={a.topSongs} onPlay={(i) => playList(a.topSongs, i, { radio: true })} />
         </section>
       )}
+      <ArtistRest a={a} />
+      {a.description && (
+        <section className="shelf">
+          <h2>About</h2>
+          <Description text={a.description} />
+        </section>
+      )}
+    </div>
+  );
+}
+
+function ArtistRest({ a }: { a: ArtistPage }) {
+  return (
+    <>
+      {!a.topSongs.length && !a.shelves.length && <Empty title="Nothing here yet" text={`YouTube Music has no songs by ${a.name} to show.`} />}
       {a.shelves.map((s, i) =>
         s.tracks.length ? (
           <QuickPicks key={i} title={s.title} tracks={s.tracks} />
@@ -486,12 +524,43 @@ export function Artist({ id }: { id: string }) {
           </Carousel>
         ),
       )}
-      {a.description && (
-        <section className="shelf">
-          <h2>About</h2>
-          <Description text={a.description} />
-        </section>
-      )}
+    </>
+  );
+}
+
+/** Marquee's artist page: a big portrait with the name across it, and the songs beside it. */
+function MarqueeArtist({ a }: { a: ArtistPage }) {
+  const { playList, playTrack } = usePlayer.getState();
+  const plays = useLibrary((s) => s.plays.reduce((n, p) => n + Number(!!s.known[p.id]?.artists.some((x) => x.id === a.id)), 0));
+  // As big as fits: long names go over two lines, but no word is broken.
+  const n = Math.max(5, ...a.name.split(/\s+/).map((w) => w.length), a.name.length <= 13 ? a.name.length : Math.ceil(a.name.length / 2) + 1);
+  return (
+    <div className="page mq-artist">
+      <header className="mq-top">
+        <div className="mq-face"><Wide src={a.thumb} w={1240} h={860} /></div>
+        <h1 style={{ "--n": n } as CSSProperties}>{a.name}</h1>
+        <div className="mq-side">
+          <p className="mq-about">{plays > 1 ? `You've played them ${plays} times. ` : ""}{a.description}</p>
+          <div className="mq-row">
+            {a.topSongs.length > 0 && (
+              <>
+                <button className="btn primary" onClick={() => playList(a.topSongs, 0, { radio: true })}><IPlay size={18} /> Play</button>
+                <button className="btn" onClick={() => playList(a.topSongs, Math.floor(Math.random() * a.topSongs.length), { shuffle: true })}><IShuffle size={18} /> Shuffle</button>
+                <button className="btn" onClick={() => playTrack(a.topSongs[0])}><IRadio size={18} /> Radio</button>
+              </>
+            )}
+            <SaveButton item={{ kind: "artist", id: a.id, title: a.name, thumb: a.thumb }} />
+          </div>
+          {a.topSongs.length > 0 && (
+            <section>
+              <h2>Top songs</h2>
+              <TrackList tracks={a.topSongs.slice(0, 5)} showAlbum={false} onPlay={(i) => playList(a.topSongs, i, { radio: true })} />
+            </section>
+          )}
+        </div>
+      </header>
+      <ArtistRest a={a} />
+      {(a.description?.length ?? 0) > 180 && <section className="shelf"><h2>About</h2><Description text={a.description!} /></section>}
     </div>
   );
 }
@@ -500,11 +569,11 @@ export function Liked() {
   const liked = useLibrary((s) => s.liked);
   return (
     <div className="page">
-      <Hero kind="Your library" title="Liked songs" meta={<span>{liked.length} songs · {totalTime(liked.map((t) => t.duration))}</span>}>
+      <Hero thumb={liked[0]?.thumb} kind="Your library" title="Liked songs" meta={<span>{liked.length} songs · {totalTime(liked.map((t) => t.duration))}</span>}>
         <PlayButtons tracks={liked} />
         <DownloadButton tracks={liked} />
       </Hero>
-      {liked.length ? <ManagedList tracks={liked} save={useLibrary.getState().setLiked} removeLabel="Remove from Liked songs" /> : <p className="center-msg">Songs you like (♥) show up here.</p>}
+      {liked.length ? <ManagedList tracks={liked} save={useLibrary.getState().setLiked} removeLabel="Remove from Liked songs" /> : <Empty icon={IHeart} title="No liked songs yet" text="Press the heart on any song to keep it here."><button className="btn primary" onClick={() => useNav.getState().go({ name: "home" })}>Find songs</button></Empty>}
     </div>
   );
 }
@@ -514,7 +583,7 @@ export function History() {
   const clear = useLibrary((s) => s.clearHistory);
   return (
     <div className="page">
-      <Hero kind="Your library" title="Recently played" meta={<span>{history.length} songs</span>}>
+      <Hero thumb={history[0]?.thumb} kind="Your library" title="Recently played" meta={<span>{history.length} songs</span>}>
         <PlayButtons tracks={history} />
         {history.length > 0 && (
           <button className="btn ghost" onClick={async () => (await confirmed("Clear your listening history?", "This empties Recently played. Your stats stay.", "Clear")) && clear()}>
@@ -522,7 +591,7 @@ export function History() {
           </button>
         )}
       </Hero>
-      {history.length ? <TrackList tracks={history} numbered={false} /> : <p className="center-msg">Nothing played yet.</p>}
+      {history.length ? <TrackList tracks={history} numbered={false} /> : <Empty icon={IClock} title="Nothing played yet" text="Songs you listen to line up here, the newest first."><button className="btn primary" onClick={() => useNav.getState().go({ name: "home" })}>Find something to play</button></Empty>}
     </div>
   );
 }
@@ -532,7 +601,7 @@ export function LocalPlaylist({ id }: { id: string }) {
   const { sortPlaylist, removeDuplicates, duplicatePlaylist, setTracks, pinPlaylist } = useLibrary.getState();
   const go = useNav((s) => s.go);
   const showMenu = useMenu((s) => s.show);
-  if (!pl) return <div className="page center-msg">This playlist was deleted.</div>;
+  if (!pl) return <div className="page"><Empty title="This playlist is gone" text="It was deleted."><button className="btn primary" onClick={() => go({ name: "library" })}>Your library</button></Empty></div>;
   const undo = (label: string, tracks: Track[]) => toast(label, { label: "Undo", run: () => setTracks(pl.id, tracks) });
   return (
     <div className="page">
@@ -604,8 +673,9 @@ export function LocalPlaylist({ id }: { id: string }) {
       {pl.tracks.length ? (
         <ManagedList key={pl.id} tracks={pl.tracks} save={(t) => setTracks(pl.id, t)} removeLabel="Remove from this playlist" />
       ) : (
-        <p className="center-msg">Right-click any song and choose “Add to playlist”.</p>
+        <Empty title="This playlist is empty" text="Add songs below, or right-click any song and choose “Add to playlist”."><button className="btn" onClick={() => go({ name: "import" })}>Import a playlist</button></Empty>
       )}
+      {pl.tracks.length < 5 && <AddSongs id={pl.id} />}
     </div>
   );
 }
@@ -688,7 +758,7 @@ export function Library() {
           </Carousel>
         );
       })}
-      {find.trim() && !mine.length && !saved.some((x) => has(`${x.title} ${x.subtitle ?? ""}`)) && <p className="muted">Nothing in your library matches “{find.trim()}”.</p>}
+      {find.trim() && !mine.length && !saved.some((x) => has(`${x.title} ${x.subtitle ?? ""}`)) && <Empty icon={ISearch} title={`Nothing matches “${find.trim()}”`} text="This looks through your playlists and what you saved." />}
       {!saved.length && !find.trim() && <p className="muted">Albums, playlists and artists you save with the heart on their page show up here.</p>}
     </div>
   );
@@ -709,7 +779,7 @@ export function AutoList({ id }: { id: AutoId }) {
           </button>
         )}
       </Hero>
-      {tracks.length ? <TrackList tracks={tracks} showArt /> : <p className="center-msg">Keep listening: this fills up as Kairos learns what you play.</p>}
+      {tracks.length ? <TrackList tracks={tracks} showArt /> : <Empty icon={IWave} title="Still learning" text="Keep listening. This list fills up from what you play." />}
     </div>
   );
 }
@@ -726,6 +796,7 @@ export function Stats() {
       <h1 className="greeting">
         Your <b>stats</b>
       </h1>
+      {!st.plays ? <Empty icon={IWave} title="No stats yet" text="Play some music and they start here. Everything stays on this PC."><button className="btn primary" onClick={() => go({ name: "home" })}>Find something to play</button></Empty> : (<>
       <div className="stat-row">
         <div className="stat"><b>{hours ? `${hours} h ${st.minutes % 60} min` : `${st.minutes} min`}</b><span>listened</span></div>
         <div className="stat"><b>{st.plays}</b><span>plays</span></div>
@@ -761,7 +832,8 @@ export function Stats() {
           </div>
         </section>
       )}
-      {!st.plays && <p className="muted">Play some music and your stats start here. Everything stays on this PC.</p>}
+      </>)}
+      
     </div>
   );
 }

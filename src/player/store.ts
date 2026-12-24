@@ -6,6 +6,7 @@ import { persist } from "zustand/middleware";
 import type { Track } from "../yt/types";
 import { shuffleTracks } from "./shuffle";
 import { useSettings } from "../theme/settings";
+import type { Trouble } from "../lib/trouble";
 
 export type Repeat = "off" | "all" | "one";
 
@@ -19,7 +20,10 @@ type Player = {
   buffering: boolean;
   position: number;
   duration: number;
-  error: string | null;
+  error: string | null; // the technical message, for Details
+  trouble: Trouble | null; // what went wrong with this song, if anything
+  finding: boolean; // looking for similar songs, as the queue ran out
+  ended: boolean; // the last song has played to its end
   volume: number; // 0..1
   muted: boolean;
   shuffle: boolean;
@@ -62,6 +66,9 @@ export const usePlayer = create<Player>()(
       position: 0,
       duration: 0,
       error: null,
+      trouble: null,
+      finding: false,
+      ended: false,
       volume: 0.8,
       muted: false,
       shuffle: false,

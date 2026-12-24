@@ -38,22 +38,23 @@ const LRCLIB = (t: Track) => ask("LRCLIB", 9000, (s) => lrclib(t, s));
 const NETEASE = (t: Track) => ask("NetEase", 4000, (s) => netease(t, s));
 const YOUTUBE = (t: Track) => (isLocalId(t.id) ? Promise.resolve(null) : ask("YouTube Music", 9000, async () => songLyrics(await yt(), t.id)));
 
-/** The best of every service. Throws when nothing was found and one of them couldn't be asked. */
+/** The best of every service. Throws when none of them could be asked, which must not pass for "no lyrics". */
 async function bestOf(t: Track, words: boolean): Promise<Lyrics | null> {
   const { fromLrclib, fromNetease, fromYoutube } = useSettings.getState();
   const failed: unknown[] = [];
-  const safe = (on: boolean, find: () => Promise<Lyrics | null>) => (on ? find() : Promise.resolve(null)).catch((e: unknown) => (failed.push(e), null));
+  let answered = 0;
+  const safe = (on: boolean, find: () => Promise<Lyrics | null>) => (on ? find().then((l) => (answered++, l)) : Promise.resolve(null)).catch((e: unknown) => (failed.push(e), null));
   // All at once, so a slow one costs nothing when another already has the answer.
-  const own = safe(fromYoutube, () => YOUTUBE(t));
+  const own = safe(fromYoutube && !isLocalId(t.id), () => YOUTUBE(t));
   const lib = safe(fromLrclib, () => LRCLIB(t));
-  const ne = fromNetease && (words || !(fromYoutube || fromLrclib)) ? safe(true, () => NETEASE(t)) : Promise.resolve(null);
+  const ne = fromNetease && (words || !(fromYoutube || fromLrclib)) ? safe(Date.now() >= (resting.get("NetEase") ?? 0), () => NETEASE(t)) : Promise.resolve(null);
   // YouTube's lyrics are timed to the very recording that plays, so they win over LRCLIB's for a song of that name.
   const [a, b] = await Promise.all([own, lib]);
   const timed = a?.synced ? a : b?.synced ? b : null;
   const byWord = await (timed ? Promise.race([ne, new Promise<null>((done) => setTimeout(done, 1200, null))]) : ne);
   if (words && byWord?.synced?.some((l) => l.words)) return byWord;
   const got = timed ?? (byWord?.synced ? byWord : (a ?? b ?? byWord));
-  if (!got && failed.length) throw failed[0];
+  if (!got && failed.length && !answered) throw failed[0];
   return got;
 }
 

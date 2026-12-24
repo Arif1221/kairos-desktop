@@ -5,6 +5,10 @@ import "@fontsource-variable/urbanist";
 import "./styles.css";
 import "./pets.css";
 import "./nowplaying.css";
+import "./looks.css";
+import "./marquee.css";
+import "./sidebar.css";
+import "./states.css";
 import "./player/engine"; // starts the audio engine
 import "./player/sound"; // equaliser, built when turned on
 import "./widget/host"; // desktop widget and taskbar buttons

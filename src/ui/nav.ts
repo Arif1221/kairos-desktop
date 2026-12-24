@@ -34,6 +34,12 @@ type Nav = {
 /** In the Centre layout the lyrics and Up next open on demand: whether they are. */
 export const usePanel = create<{ shown: boolean }>(() => ({ shown: false }));
 
+/** In Marquee: the picture the open page takes its colours from, when that isn't the playing cover. */
+export const useMood = create<{ thumb?: string }>(() => ({}));
+
+/** The library panel beside the slim side menu. */
+export const useFly = create<{ open: boolean }>(() => ({ open: false }));
+
 /** The window over the whole screen, as F11 does in a browser. */
 export const useFull = create<{ on: boolean }>(() => ({ on: false }));
 

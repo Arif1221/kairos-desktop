@@ -1,15 +1,19 @@
-// The seek bar, in both players. The simple styles are a pattern drawn twice, dim and bright;
-// the scenes are small pictures (big player only, the bottom bar shows a line instead).
+// The seek bar, in both players. seekArt.ts draws it; the scenes are small pictures
+// (big player only, the bottom bar shows Glow instead).
 
-import { useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { seek } from "../player/engine";
 import { usePlayer } from "../player/store";
 import { useSettings, type SeekScene } from "../theme/settings";
 import { time } from "../lib/format";
 import { hash } from "../lib/lyricsPrefs";
 import { SeekPet } from "./pets";
+import { drawSeek, isPicture, moves, playhead, ROOM, type Frame } from "./seekArt";
+import { Effects, type SeekFx } from "./seekFx";
+import { demo, feel, follower, pulse, STILL } from "../player/pulse";
 
 export const SIMPLE_SEEKS: [SeekScene, string][] = [
+  ["glow", "Glow"],
   ["classic", "Line"],
   ["thick", "Thick"],
   ["hair", "Hairline"],
@@ -17,77 +21,172 @@ export const SIMPLE_SEEKS: [SeekScene, string][] = [
   ["dots", "Dots"],
   ["squiggle", "Squiggle"],
   ["bars", "Song bars"],
-  ["glow", "Glow"],
+  ["waveform", "Waveform"],
 ];
 export const SEEK_SCENES: [SeekScene, string][] = [
-  ["starry", "Starry Horizon"],
-  ["waves", "Ocean Waves"],
-  ["sunset", "Sunset Hills"],
-  ["aurora", "Aurora"],
-  ["rain", "Rainy Night"],
+  ["starry", "Moonlit Sky"],
+  ["waves", "Sailing Boat"],
+  ["sunset", "Setting Sun"],
+  ["aurora", "Northern Lights"],
+  ["rain", "Night Bus"],
   ["pulse", "Neon Pulse"],
+];
+export const SEEK_FX: [SeekFx, string][] = [
+  ["off", "None"],
+  ["sparks", "Sparks"],
+  ["comet", "Comet"],
+  ["notes", "Notes"],
+  ["bubbles", "Bubbles"],
+  ["rings", "Rings"],
 ];
 const simple = (s: SeekScene) => SIMPLE_SEEKS.some(([id]) => id === s);
 
-const STARS = [6, 13, 21, 29, 37, 46, 53, 61, 69, 77, 84, 92].map((x, i) => ({ x, y: [22, 60, 34, 70, 18, 52, 28, 66, 40, 20, 58, 32][i], d: i * 0.37 }));
-const STREAKS = [[38, 18, 54], [58, 42, 40], [72, 12, 62], [86, 34, 38]];
+const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+const AMOUNT = { few: 0.45, normal: 1, many: 2 };
+const GLIDE = { crisp: 22, smooth: 14, silky: 8 }; // how fast the playhead catches up after a jump
+const SPEED = { off: 0, slow: 0.55, normal: 1, fast: 1.8 };
 
-/** The decorations of each scene; the colours and motion are in styles.css. */
-function SceneArt({ scene }: { scene: SeekScene }) {
-  switch (scene) {
-    case "starry":
-      return (
-        <>
-          {STREAKS.map(([x, y, w], i) => <i key={`s${i}`} className="streak" style={{ left: `${x}%`, top: `${y}%`, width: w }} />)}
-          {STARS.map((st, i) => <i key={i} className="star" style={{ left: `${st.x}%`, top: `${st.y}%` }} />)}
-        </>
-      );
-    case "waves":
-      return <><i className="wave w1" /><i className="wave w2" /></>;
-    case "sunset":
-      return <><i className="sun" /><i className="hill h1" /><i className="hill h2" /></>;
-    case "pulse":
-      return <span className="bars">{Array.from({ length: 28 }, (_, i) => <i key={i} style={{ animationDelay: `${(i * 0.13) % 1.1}s` }} />)}</span>;
-    case "rain":
-      return <>{STARS.map((st, i) => <i key={i} className="drop" style={{ left: `${(st.x + 3) % 100}%`, animationDelay: `${st.d * 1.7}s` }} />)}</>;
-    case "aurora":
-      return <><i className="band b1" /><i className="band b2" /></>;
-    default:
-      return null;
-  }
-}
-
-/** Bars whose heights come from the song's id: each song gets its own pattern. It isn't its real waveform. */
-function songBars(id: string): string {
-  let n = parseInt(hash(id || "kairos"), 36);
-  const rand = () => ((n = (Math.imul(n, 1103515245) + 12345) >>> 0) >>> 8) / 0xffffff;
-  let h = 0.5;
-  const rects = Array.from({ length: 64 }, (_, i) => {
-    h = Math.min(1, Math.max(0.18, h + (rand() - 0.5) * 0.7));
-    return `<rect x='${i * 5 + 1}' y='${16 - h * 15}' width='3' height='${h * 30}' rx='1.5'/>`;
-  }).join("");
-  return `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 320 32' preserveAspectRatio='none'>${rects}</svg>`)}")`;
-}
-
-/** What a seek bar looks like, at --pct. Also used for the previews in Settings. */
-export function SeekArt({ scene, id }: { scene: SeekScene; id: string }) {
-  const bars = useMemo(() => (scene === "bars" ? { maskImage: songBars(id) } : undefined), [scene, id]);
-  if (simple(scene)) return <><i className="sk-rest" style={bars} /><i className="sk-done" style={bars} /></>;
-  return <><SceneArt scene={scene} /><i className="sk-shade" /></>;
+type Art = { scene: SeekScene; id: string; share: number; big: boolean; live: boolean; peek?: number | null; held?: boolean; fx?: SeekFx; mode?: "still" | "music" | "demo" };
+/**
+ * The bar itself, on a canvas. It draws when something changed, and by itself only while a moving style plays
+ * or while it moves with the music (`mode`; "demo" makes the music up). `share`: how far the song is, 0 to 1. `peek`: the pointer's place. `held`: being dragged.
+ */
+export function SeekArt({ scene, id, share, big, live, peek = null, held = false, fx = "off", mode = "still" }: Art) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const motion = useSettings((s) => s.motion);
+  const strength = useSettings((s) => s.seekBeat);
+  const soft = useSettings((s) => s.seekSmooth);
+  const amount = useSettings((s) => s.seekFxAmount);
+  const tint = useSettings((s) => s.seekTint);
+  const react = mode !== "still" && strength !== "off";
+  const theme = useSettings((s) => s.theme + s.template + s.accent + s.followArt);
+  const now = useRef({ share, peek, held });
+  now.current = { share, peek, held };
+  const wake = useRef<() => void>(() => undefined);
+  useEffect(() => {
+    const el = canvas.current!;
+    const g = el.getContext("2d");
+    if (!g) return;
+    const seed = parseInt(hash(id || "kairos"), 36) % 9973;
+    const speed = reduced.matches ? 0 : SPEED[motion];
+    const hears = react && live && speed > 0;
+    const goes = live && speed > 0 && (hears || moves(scene) || fx !== "off");
+    const effects = new Effects(speed ? fx : "off", AMOUNT[amount]);
+    const picture = isPicture(scene);
+    const rest = scene === "aurora" ? 32 : 19; // the northern lights are many strips, and slow anyway
+    const every = picture && fx === "off" ? rest : 12; // ms between drawings: every second one on a 144 Hz screen, all of them at 60 Hz
+    // With an effect on top, a picture still redraws less often: the effect flies over a copy of it.
+    const copy = picture && fx !== "off" && live ? document.createElement("canvas") : null;
+    let painted = 0;
+    const still = hears && mode === "music" ? feel() : undefined;
+    const follow = follower(strength, soft);
+    let [w, h, lift, x, t, frame, last, drawn] = [0, 0, 0, -1, el.dataset.t ? Number(el.dataset.t) : 0, 0, 0, 0];
+    let [held, jumping, dropped] = [false, false, false];
+    const css = getComputedStyle(el);
+    // Reading styles is slow, so not at every drawing.
+    let look: Frame["look"] | null = null;
+    let readAt = 0;
+    const colour = (stamp: number) => {
+      if (look && stamp - readAt < 500) return look;
+      const v = (name: string) => css.getPropertyValue(name).trim();
+      const accent = v("--accent");
+      if (!accent) return null;
+      readAt = stamp;
+      const pale = document.documentElement.dataset.theme === "light" && !el.closest(".np-video, .app:has(> .watch)");
+      return (look = { accent, accent2: pale ? accent : v("--accent-fill"), text: v("--text"), knob: pale ? accent : "255 255 255" });
+    };
+    const draw = (stamp: number) => {
+      frame = 0;
+      const since = last ? Math.min(0.1, (stamp - last) / 1000) : 0;
+      last = stamp;
+      const { share: to, peek: at, held: grab } = now.current;
+      const goal = to * w;
+      const up = at !== null || grab ? 1 : 0;
+      lift += (up - lift) * (speed ? Math.min(1, since * 14 || 0.2) : 1);
+      if (Math.abs(up - lift) < 0.02) lift = up;
+      // A jump glides over; the song's own small steps and your finger don't need that.
+      const far = Math.abs(goal - x);
+      // While it moves anyway, it also evens out the song's steps, four a second, into one motion.
+      const step = far < w * 0.012;
+      if (x < 0 || grab || !speed || far < 0.05 || (step && !goes)) x = goal;
+      else x += (goal - x) * Math.min(1, since * (step ? 5 : GLIDE[soft]) || 0.02);
+      if ((held && !grab) || (jumping && step)) dropped = true; // it has landed: time for a burst
+      held = grab;
+      jumping = !grab && !step && x !== goal;
+      if (goes) t += since * speed;
+      const settling = lift !== up || (x !== goal && !step);
+      if (w <= 0 || h <= 0) return; // put away, as the bottom bar is under the open player
+      if (settling || !goes || effects.busy || stamp - drawn > every) {
+        const dt = drawn ? Math.min(0.05, (stamp - drawn) / 1000) : 0;
+        drawn = stamp;
+        const dpr = window.devicePixelRatio || 1;
+        const paint = colour(stamp);
+        if (!paint) return;
+        g.setTransform(dpr, 0, 0, dpr, ROOM * dpr, ROOM * dpr);
+        g.clearRect(-ROOM, -ROOM, w + ROOM * 2, h + ROOM * 2);
+        const f: Frame = { g, w, h, x, lift, peek: at === null || grab ? null : at * w, t, going: live, big, seed, beat: hears ? follow(mode === "demo" ? demo(stamp / 1000) : pulse, dt) : STILL, look: paint, tint };
+        const back = copy?.getContext("2d");
+        if (copy && back) {
+          if (settling || stamp - painted > rest || copy.width !== el.width || copy.height !== el.height) {
+            painted = stamp;
+            if (copy.width !== el.width || copy.height !== el.height) [copy.width, copy.height] = [el.width, el.height];
+            back.setTransform(dpr, 0, 0, dpr, ROOM * dpr, ROOM * dpr);
+            back.clearRect(-ROOM, -ROOM, w + ROOM * 2, h + ROOM * 2);
+            drawSeek(scene, { ...f, g: back });
+          }
+          g.drawImage(copy, -ROOM, -ROOM, w + ROOM * 2, h + ROOM * 2);
+        } else drawSeek(scene, f);
+        effects.draw({ ...f, x: playhead(scene, f) }, dt, dropped);
+        dropped = false;
+      }
+      if (settling || goes || effects.busy) ask();
+      else last = 0;
+    };
+    const ask = () => {
+      if (!frame) frame = requestAnimationFrame(draw);
+    };
+    wake.current = ask;
+    const size = new ResizeObserver(() => {
+      const dpr = window.devicePixelRatio || 1;
+      w = el.offsetWidth - ROOM * 2;
+      h = el.offsetHeight - ROOM * 2;
+      el.width = Math.round((w + ROOM * 2) * dpr);
+      el.height = Math.round((h + ROOM * 2) * dpr);
+      x = -1;
+      draw(performance.now()); // at once: a resized canvas is empty
+    });
+    size.observe(el);
+    // The colours sit on <html> and arrive a moment after the song.
+    const colours = new MutationObserver(() => {
+      look = null;
+      ask();
+    });
+    colours.observe(document.documentElement, { attributeFilter: ["style", "data-theme"] });
+    return () => {
+      el.dataset.t = String(t); // a paused scene stays as it was
+      cancelAnimationFrame(frame);
+      still?.();
+      size.disconnect();
+      colours.disconnect();
+    };
+  }, [scene, id, big, live, motion, theme, react, fx, mode, strength, soft, amount, tint]);
+  useEffect(() => wake.current(), [share, peek, held]);
+  return <canvas ref={canvas} className="sk-art" aria-hidden="true" />;
 }
 
 export function Seek({ big = false }: { big?: boolean }) {
   const chosen = useSettings((s) => s.seekScene);
   const timeLeft = useSettings((s) => s.timeLeft);
   const set = useSettings((s) => s.set);
-  const position = usePlayer((s) => s.position);
-  const duration = usePlayer((s) => s.duration);
+  const position = usePlayer((s) => (s.queue[s.index] ? s.position : 0));
+  const duration = usePlayer((s) => (s.queue[s.index] ? s.duration || (s.queue[s.index].duration ?? 0) : 0));
   const playing = usePlayer((s) => s.playing);
   const id = usePlayer((s) => s.queue[s.index]?.id ?? "");
+  const fx = useSettings((s) => s.seekFx);
   const [drag, setDrag] = useState<number | null>(null);
   const [hover, setHover] = useState<number | null>(null); // 0..1 under the pointer
   const bar = useRef<HTMLDivElement>(null);
-  const scene = big || simple(chosen) ? chosen : "classic";
+  const scene = big || simple(chosen) ? chosen : "glow";
   const shown = drag ?? position;
   const pct = duration ? Math.min(100, (shown / duration) * 100) : 0;
   const share = (e: PointerEvent) => {
@@ -138,8 +237,7 @@ export function Seek({ big = false }: { big?: boolean }) {
       onPointerLeave={() => setHover(null)}
       style={{ ["--pct" as string]: `${pct}%` }}
     >
-      <span className="sk-clip"><SeekArt scene={scene} id={id} /></span>
-      <i className="sk-knob" />
+      <SeekArt scene={scene} id={id} share={pct / 100} big={big} live={playing} peek={duration ? hover : null} held={drag != null} fx={fx} mode="music" />
       <SeekPet big={big} />
       {hover != null && duration > 0 && <span className="sk-tip" style={{ left: `${hover * 100}%` }}>{time(hover * duration)}</span>}
     </div>

@@ -1,0 +1,72 @@
+/* What makes Studio and Sleeve their own. Marquee has marquee.css, the side menu sidebar.css. */
+
+/* ---- Studio: the page is a panel on the cover's colours, with the player floating under it ---- */
+[data-template="studio"] .app { grid-template-columns: var(--side-w) minmax(0, 1fr); }
+[data-template="studio"] .main { margin-right: 8px; border-radius: 16px; background: rgb(var(--sheet)); }
+[data-template="studio"] { --sheet: 0 0 0 / 0.24; }
+[data-template="studio"][data-theme="light"] { --sheet: 255 255 255 / 0.52; }
+[data-template="studio"][data-theme="black"][data-blur="off"] { --sheet: 255 255 255 / 0.05; }
+[data-template="studio"][data-theme="dark"][data-blur="off"] { --sheet: 255 255 255 / 0.035; }
+[data-template="studio"] .playerbar { margin: 8px; border-radius: 16px; padding: 0 18px 0 10px; box-shadow: 0 8px 30px rgb(0 0 0 / 0.22); }
+[data-template="studio"][data-theme="light"] .playerbar { box-shadow: 0 4px 20px rgb(0 0 0 / 0.1); }
+[data-template="studio"] .now > .playerbar { box-shadow: none; }
+[data-template="studio"] .page { gap: 34px; padding-top: 16px; }
+[data-template="studio"] .search { height: 40px; border-radius: 20px; padding: 0 16px; border-color: transparent; background: rgb(var(--text) / 0.1); }
+[data-template="studio"] .search:focus-within { border-color: rgb(var(--accent)); }
+[data-template="studio"] .greeting { font-size: 36px; font-weight: 750; letter-spacing: -0.025em; }
+[data-template="studio"] :is(.shelf, .page) h2 { font-weight: 700; letter-spacing: -0.012em; }
+[data-template="studio"] .recent .quickpicks { gap: 12px; }
+[data-template="studio"] .recent .qp { background: rgb(var(--text) / 0.09); border-radius: 12px; }
+[data-template="studio"] .recent .qp:hover { background: rgb(var(--text) / 0.16); }
+[data-template="studio"] .recent .qp-art { width: 62px; }
+[data-template="studio"] .home-pair > .shelf { margin: 0; padding: 18px 18px 12px; border-radius: 16px; background: rgb(var(--text) / 0.055); }
+[data-template="studio"] .carousel { grid-auto-columns: 164px; }
+[data-template="studio"] .track { min-height: 52px; }
+[data-template="studio"] .t-art { width: 40px; }
+[data-template="studio"] .track.current { background: rgb(var(--accent) / 0.13); }
+[data-template="studio"] .hero { gap: 30px; }
+[data-template="studio"] .hero-art { width: 220px; box-shadow: 0 18px 46px rgb(0 0 0 / 0.34); }
+[data-template="studio"] .hero h1 { font-size: clamp(40px, 4.6vw, 68px); font-weight: 780; letter-spacing: -0.035em; line-height: 1; }
+/* The artist's picture reaches the panel's edges and fades into it. */
+[data-template="studio"] .artist-hero { height: 400px; margin: -16px calc(var(--pad) * -1) 0; padding: 0 var(--pad) 12px; border-radius: 0; }
+[data-template="studio"] .artist-hero::before { mask-image: linear-gradient(transparent, #000 16%, #000 58%, transparent); }
+[data-template="studio"] .artist-hero-fade { background: linear-gradient(180deg, transparent 34%, rgb(0 0 0 / 0.5) 74%, transparent); }
+[data-template="studio"][data-theme="light"] .artist-hero { --text: 22 22 22; --muted: 22 22 22 / 0.88; --card: 255 255 255; --line: 0 0 0 / 0.09; color: rgb(var(--text)); }
+[data-template="studio"][data-theme="light"] .artist-hero-fade { background: linear-gradient(180deg, transparent 34%, rgb(255 255 255 / 0.66) 76%, transparent); }
+[data-template="studio"] .artist-hero h1 { font-size: clamp(48px, 6vw, 88px); font-weight: 800; letter-spacing: -0.04em; line-height: 0.98; }
+[data-template="studio"] .artist-hero + .shelf { margin-top: -8px; }
+
+/* ---- Sleeve: the player is a card with the artwork filling its top ---- */
+.app.split { grid-template-columns: calc(var(--panel-w) + 12px) auto minmax(0, 1fr) !important; }
+.sleeve { margin: 12px 0 12px 12px; padding: 20px 22px 14px; gap: 14px; border-radius: 24px; box-shadow: 0 18px 50px rgb(0 0 0 / 0.3); --room: 440px; }
+[data-theme="light"] .sleeve { box-shadow: 0 10px 34px rgb(0 0 0 / 0.13); }
+/* Its own cover is right there, so what lies behind the controls is only a little darker than the page. */
+[data-template="sleeve"] .page { gap: 36px; padding-top: 18px; }
+[data-template="sleeve"] .greeting { font-size: 40px; font-weight: 760; letter-spacing: -0.03em; }
+[data-template="sleeve"] .page h2 { font-size: 22px; font-weight: 700; letter-spacing: -0.015em; }
+[data-template="sleeve"] .hero h1, [data-template="sleeve"] .artist-hero h1 { font-size: clamp(40px, 4.4vw, 64px); font-weight: 780; letter-spacing: -0.035em; line-height: 1; }
+[data-template="sleeve"] .hero-art { width: 232px; border-radius: 20px; box-shadow: 0 18px 46px rgb(0 0 0 / 0.3); }
+[data-template="sleeve"] .artist-hero { height: 360px; border-radius: 24px; }
+[data-template="sleeve"] .track + .track { box-shadow: none; }
+[data-template="sleeve"] .track { min-height: 58px; border-radius: 14px; }
+[data-template="sleeve"] .t-art { width: 46px; }
+[data-template="sleeve"] .track.current { background: rgb(var(--accent) / 0.13); }
+[data-template="sleeve"] .search { height: 42px; border-radius: 21px; border-color: transparent; background: rgb(var(--text) / 0.1); }
+[data-template="sleeve"] .search:focus-within { border-color: rgb(var(--accent)); }
+[data-template="sleeve"] .sidebar .nav-item { height: 40px; border-radius: 20px; padding: 0 13px; }
+[data-template="sleeve"] .nav-pill { border-radius: 20px; }
+[data-template="sleeve"] .brand { gap: 8px; }
+[data-template="sleeve"] .brand .side-toggle { order: -1; margin: 0; }
+[data-template="sleeve"] .narrow .side-toggle { display: none; }
+[data-template="sleeve"] .recent .quickpicks { grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; }
+[data-template="sleeve"] .recent .qp { border-radius: 14px; }
+[data-template="sleeve"] .recent .qp-art { width: 60px; }
+[data-template="sleeve"] .carousel { grid-auto-columns: 176px; }
+
+/* The next song, in one line under Sleeve's controls */
+.next-up { display: grid; grid-template-columns: 40px minmax(0, 1fr); align-items: center; gap: 12px; padding: 8px; border-radius: 14px; text-align: left; background: rgb(var(--text) / 0.08); }
+.next-up:hover { background: rgb(var(--text) / 0.14); }
+.next-up .t-art { width: 40px; border-radius: 9px; }
+.next-up .t-artists { font-size: 12px; }
+.next-up .spinner { width: 18px; height: 18px; border-width: 2px; }
+@media (max-height: 700px) { .next-up { display: none; } }

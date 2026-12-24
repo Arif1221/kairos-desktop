@@ -17,6 +17,8 @@ import type { VideoHit } from "../lib/videoMatch";
 import { lyricsPlan } from "../lib/lyricsLoad";
 import type { AudioSource, Track } from "../yt/types";
 import { inTauri, OFFLINE } from "../lib/http";
+import { cutOff, useNet } from "../lib/online";
+import { BLOCKED, GONE, nextThat, troubleOf, TROUBLES, type Trouble } from "../lib/trouble";
 import { useLibrary } from "../library/store";
 import { toast } from "../ui/toast";
 import { create } from "zustand";
@@ -97,9 +99,8 @@ export async function pictureFor(track: Track, videoId: string, maxHeight: numbe
 // Seen on 23 Dec 2026: YouTube cut its own song tracks off after about a minute, for every client
 // here, while other uploads of the same song played in full. So a refused song plays from one of those.
 const REFUSED = /refused the link/;
-// YouTube is turning this whole connection away (a "Sorry" page, or its bot question). Asking again,
-// or for another song, only makes that last longer.
-export const BLOCKED = /not a bot|sign in to confirm|status code (403|429)/i;
+// When YouTube turns this whole connection away, asking again, or for another song, only makes that last longer.
+export { BLOCKED };
 let toldOther = false;
 const others = new Map<string, Promise<string | undefined>>();
 let cutUntil = 0; // songs were just being cut: until then, look for the other upload right away
@@ -147,11 +148,13 @@ async function registerWorking(track: Track, first: number, token: number | null
   if (cut) void other(track).catch(() => undefined);
   const own = await attempt(track.id, cut ? 1 : AUDIO_CLIENTS.length);
   if (own !== undefined) return own;
-  if (!errors.some((e) => REFUSED.test(e))) throw new Error(errors[0] || "No audio link worked.");
-  const id = await other(track);
-  const got = id ? await attempt(id, AUDIO_CLIENTS.length) : undefined;
-  if (got === undefined) throw new Error("YouTube is cutting this song short right now, and no other full upload of it was found.");
-  if (got !== null) {
+  const refused = errors.some((e) => REFUSED.test(e));
+  const gone = !refused && errors.find((e) => GONE.test(e)); // taken down, or not offered here: another upload often is
+  if (!refused && !gone) throw new Error(errors[0] || "No audio link worked.");
+  const id = await other(track).catch(() => undefined);
+  const got = id && id !== track.id ? await attempt(id, AUDIO_CLIENTS.length) : undefined;
+  if (got === undefined) throw new Error(gone || "YouTube is cutting this song short right now, and no other full upload of it was found.");
+  if (got !== null && !gone) {
     cutUntil = Date.now() + 30 * 60_000;
     if (!toldOther) toast("YouTube is cutting some songs short, so Kairos plays another upload of them for now.");
     toldOther = true;
@@ -346,6 +349,7 @@ let preparing = false;
 function upcoming(): Track | undefined {
   const s = store.getState();
   if (s.repeat === "one") return undefined; // same song again: a seek, not a new load
+  if (cutOff()) return s.queue[nextThat(s.queue, s.index, s.repeat === "all", isHere)];
   return s.queue[s.index + 1] ?? (s.repeat === "all" ? s.queue[0] : undefined);
 }
 
@@ -442,7 +446,7 @@ async function load(track: Track, startAt = 0, autoplay = true, firstClient = pr
   const playId = playIdOf(track);
   const aim: Target = { id: track.id, playId, at: startAt, play: autoplay, live };
   target = aim;
-  store.getState().patch({ buffering: true, error: null, position: startAt, playing: autoplay, ...(live ? {} : { duration: track.duration ?? 0 }) });
+  store.getState().patch({ buffering: true, error: null, trouble: null, finding: false, ended: false, position: startAt, playing: autoplay, ...(live ? {} : { duration: track.duration ?? 0 }) });
   try {
     if (!inTauri) throw new Error("Playback needs the Kairos app (run it with `npm run tauri dev`).");
     if (!live) {
@@ -488,15 +492,64 @@ async function load(track: Track, startAt = 0, autoplay = true, firstClient = pr
     if (token !== loadToken) return;
     if ((e as Error)?.name === "AbortError") return; // paused before the first sound
     target = null;
-    let msg = e instanceof Error ? e.message : String(e);
-    // This is about the internet connection, not this song, so skipping ahead would only fail again.
-    const botCheck = BLOCKED.test(msg);
-    if (botCheck) msg = "YouTube is turning this internet connection away for now, because it saw too many requests. Songs on this PC still play. Try again in an hour or so.";
-    store.getState().patch({ error: msg, buffering: false, playing: false });
-    toast(botCheck ? msg : `Couldn't play "${track.title}": ${msg}`);
-    // Skip a broken song, but stop after 3 in a row so we don't race through the queue.
-    if (aim.play && !botCheck && ++failures < 3) setTimeout(() => token === loadToken && store.getState().next(true), 1500);
+    const msg = e instanceof Error ? e.message : String(e);
+    failed(track, msg, troubleOf(msg, useNet.getState().online, useSettings.getState().offline), aim.play);
   }
+}
+
+// ---- when a song won't play --------------------------------------------------
+
+/** Songs that play without the internet: files of yours, downloads, and songs kept from last time. */
+export const isHere = (t: Track) => isLocalId(t.id) || isSaved(t.id) || !!savedVideo(t.id);
+
+let waiting: { id: string; play: boolean } | null = null; // starts by itself once the internet is back
+let retryTimer = 0;
+
+function failed(track: Track, msg: string, trouble: Trouble, wanted: boolean) {
+  store.getState().patch({ error: msg, trouble, buffering: false, playing: false });
+  const s = store.getState();
+  clearTimeout(retryTimer);
+  if (trouble === "offline" || trouble === "mode") {
+    // About the connection, not this song: going on would only fail again, unless a later song is on this PC.
+    failures = 0;
+    waiting = trouble === "offline" ? { id: track.id, play: wanted } : null;
+    // Windows doesn't always notice that the internet is back, so look now and then too.
+    if (waiting && useNet.getState().online) retryTimer = window.setTimeout(comeBack, 20_000);
+    const here = nextThat(s.queue, s.index, false, isHere);
+    toast(TROUBLES[trouble].title, here > 0 ? { label: "Play what's on this PC", run: () => store.getState().playAt(here) } : undefined);
+    return;
+  }
+  if (trouble === "blocked") return toast(`${TROUBLES.blocked.title}: ${TROUBLES.blocked.text}`);
+  // Go on past a broken song, but stop after 3 in a row so we don't race through the queue.
+  const more = s.repeat !== "one" && (s.index < s.queue.length - 1 || (s.repeat === "all" && s.queue.length > 1));
+  if (wanted && more && ++failures < 3) {
+    const token = loadToken;
+    toast(`“${track.title}” can't be played. Going on to the next song.`);
+    setTimeout(() => token === loadToken && store.getState().next(), 1500);
+  } else toast(failures >= 3 ? "Three songs in a row wouldn't play, so Kairos stopped here." : `“${track.title}” can't be played.`);
+  if (failures >= 3) failures = 0;
+}
+
+/** Tries the song again that was waiting for the internet. */
+function comeBack() {
+  const cur = store.getState().current();
+  if (!waiting || !cur || cur.id !== waiting.id || store.getState().trouble !== "offline") return void (waiting = null);
+  const { play } = waiting;
+  waiting = null;
+  void load(cur, store.getState().position, play);
+}
+useNet.subscribe((n, was) => {
+  if (n.online && !was.online) setTimeout(comeBack, 800); // the connection needs a moment
+});
+useSettings.subscribe((s, was) => {
+  const { trouble, position } = store.getState();
+  const cur = store.getState().current();
+  if (was.offline && !s.offline && trouble === "mode" && cur) void load(cur, position, true);
+});
+
+export function tryAgain() {
+  const cur = store.getState().current();
+  if (cur) void load(cur, store.getState().position, true);
 }
 
 // ---- controls the UI calls -------------------------------------------------
@@ -504,7 +557,7 @@ async function load(track: Track, startAt = 0, autoplay = true, firstClient = pr
 export function toggle() {
   const s = store.getState();
   const cur = s.current();
-  if (!cur) return;
+  if (!cur) return startSomething();
   // Still on its way: it starts, or waits, when it's here.
   if (target && !target.live) {
     target.play = !target.play;
@@ -538,9 +591,58 @@ export function seek(t: number) {
 
 export const seekBy = (d: number) => seek((loadedId && !between() ? audio.currentTime : store.getState().position) + d);
 
-export function next() {
-  if (!store.getState().next()) toast("That's the end of the queue.");
+/** Play with nothing picked yet: on from what you played last, or your liked songs mixed. */
+export function startSomething() {
+  const { history, liked } = useLibrary.getState();
+  const can = (list: Track[]) => (cutOff() ? list.filter(isHere) : list);
+  const [recent, likes] = [can(history), can(liked)];
+  if (recent.length) store.getState().playList(recent, 0, { radio: true });
+  else if (likes.length) store.getState().playList(likes, Math.floor(Math.random() * likes.length), { shuffle: true });
+  else document.getElementById("search")?.focus();
 }
+
+/** Whether similar songs may follow the last one. */
+const mayGoOn = () => {
+  const s = store.getState();
+  return !cutOff() && (s.radio || useSettings.getState().autoplay) && s.queue.some((t) => !isLocalId(t.id));
+};
+
+let saidHere = false;
+/** Goes to the next song: when the queue runs out it waits for similar ones, and without internet it passes over songs that can't play. */
+async function moveOn(auto: boolean) {
+  const s = store.getState();
+  if (s.finding || !s.queue.length) return;
+  if (cutOff() && !(auto && s.repeat === "one")) {
+    const here = nextThat(s.queue, s.index, s.repeat === "all", isHere);
+    if (here >= 0 && here !== s.index) {
+      if (!isHere(s.queue[(s.index + 1) % s.queue.length]) && !saidHere) toast("No internet, so Kairos goes on to the songs that are on this PC.");
+      saidHere = true;
+      return s.playAt(here);
+    }
+  } else if (s.next(auto)) return;
+  if (mayGoOn()) {
+    s.patch({ finding: true, ...(auto && { playing: false, buffering: true }) });
+    await topUpRadio(true);
+    const now = store.getState();
+    if (now.seq !== s.seq) return; // you picked something else meanwhile
+    now.patch({ finding: false, ...(auto && { buffering: false }) });
+    if (now.next(auto)) return;
+  }
+  // Nothing more to play. The song that is on goes on, or it was the last one.
+  if (auto) {
+    store.getState().patch({ playing: false, position: 0, ended: true });
+    if (!store.getState().nowOpen) toast("That was the last song.", { label: "Play again", run: () => store.getState().playAt(0) });
+  } else toast(cutOff() ? "Nothing after this is on this PC." : "This is the last song.", cutOff() ? undefined : { label: "Play similar songs", run: goOnSimilar });
+}
+
+/** From the last song on, similar ones. */
+export function goOnSimilar() {
+  const { ended, patch } = store.getState();
+  patch({ radio: true });
+  void moveOn(ended);
+}
+
+export const next = () => void moveOn(false);
 
 export const prev = () => store.getState().prev();
 
@@ -612,22 +714,30 @@ function applyVolume() {
   for (const el of players) el.volume = v;
 }
 
-let radioBusy = false;
-async function topUpRadio() {
+let topping: Promise<void> | null = null;
+/** Adds similar songs when the queue is nearly through. `now`: also when Autoplay is off, as you asked for more. */
+function topUpRadio(now = false): Promise<void> {
   const s = store.getState();
-  const more = s.radio || (useSettings.getState().autoplay && s.repeat === "off");
-  if (!more || radioBusy || !s.queue.length || s.index < s.queue.length - 3) return;
-  // Radio needs a YouTube song to start from; files from this PC can't seed it.
-  const seed = [...s.queue].reverse().find((t) => !isLocalId(t.id));
-  if (!seed) return;
-  radioBusy = true;
-  try {
-    s.extend(await upNext(await yt(), seed.id));
-  } catch {
-    // Radio is a bonus; if it fails the queue simply ends.
-  } finally {
-    radioBusy = false;
-  }
+  const more = now || s.radio || (useSettings.getState().autoplay && s.repeat === "off");
+  if (topping) return topping;
+  if (!more || !s.queue.length || s.index < s.queue.length - 3 || cutOff()) return Promise.resolve();
+  // Radio needs a YouTube song to start from; files from this PC can't seed it. When the last song
+  // brings nothing new, the ones before it are asked.
+  const seeds = [...s.queue].reverse().filter((t) => !isLocalId(t.id)).slice(0, 3);
+  topping = (async () => {
+    for (const seed of seeds) {
+      const had = store.getState().queue;
+      try {
+        const found = await upNext(await yt(), seed.id);
+        if (store.getState().queue !== had && !store.getState().queue.some((t) => t.id === seed.id)) return; // another queue by now
+        store.getState().extend(found);
+      } catch {
+        return; // Radio is a bonus; if it fails the queue simply ends.
+      }
+      if (store.getState().queue.length > had.length) return;
+    }
+  })().finally(() => (topping = null));
+  return topping;
 }
 
 function prefetchNext() {
@@ -659,6 +769,7 @@ store.subscribe((s, prev) => {
     fadeIn = autoNext && !sameAlbum(prev.queue[prev.index], cur);
     autoNext = false;
     mutePaused = false;
+    waiting = null;
     if (cur) {
       void load(cur, 0);
       if (useVideo.getState().on) void ensureVideo(cur);
@@ -709,7 +820,7 @@ on("durationchange", () => {
 });
 on("play", () => {
   mutePaused = false;
-  store.getState().patch({ playing: true });
+  store.getState().patch({ playing: true, ended: false });
 });
 on("pause", () => store.getState().patch({ playing: false }));
 on("waiting", () => store.getState().patch({ buffering: true }));
@@ -733,16 +844,14 @@ on("ended", () => {
     return;
   }
   autoNext = true;
-  if (!store.getState().next(true)) store.getState().patch({ playing: false, position: 0 });
+  void moveOn(true);
   autoNext = false;
 });
 on("error", () => {
   const cur = store.getState().current();
   if (!cur || !loadedId || target) return;
   if (playingFile) {
-    store.getState().patch({ error: "This file couldn't be played. It may have been moved, or its format isn't supported.", playing: false, buffering: false });
-    toast(`Couldn't play "${cur.title}" from your music folder`);
-    return;
+    return failed(cur, audio.error?.message || "The file couldn't be read.", "file", true);
   }
   if (playingLocal) {
     // The saved file didn't play: use the online stream for now. The file
@@ -763,8 +872,7 @@ on("error", () => {
     void load(cur, at, true, (loadedClient + 1) % AUDIO_CLIENTS.length);
     return;
   }
-  store.getState().patch({ error: "YouTube stopped sending this song. Try another, or try again later.", playing: false, buffering: false });
-  toast(`"${cur.title}" stopped playing.`);
+  failed(cur, audio.error?.message || "YouTube stopped sending this song.", troubleOf("refused", useNet.getState().online, useSettings.getState().offline), false);
 });
 
 // ---- Windows media keys and the volume flyout ------------------------------

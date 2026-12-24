@@ -8,6 +8,7 @@ import { toast } from "./toast";
 import { Art, askText, Grip, trackMenu, useMenu } from "./common";
 import { useReorder } from "./reorder";
 import { useRows } from "./rows";
+import { QueueEnd } from "./states";
 import { IClose, IMore } from "./icons";
 
 export function QueueView() {
@@ -36,7 +37,7 @@ export function QueueView() {
   return (
     <>
       <div className="queue-tools">
-        <span className="muted">{after.length ? `${after.length === 1 ? "1 song" : `${after.length} songs`} left · ${totalTime(after.map((t) => t.duration))}` : "Nothing after this song"}</span>
+        <span className="muted">{after.length ? `${after.length === 1 ? "1 song" : `${after.length} songs`} left · ${totalTime(after.map((t) => t.duration))}` : "Last song"}</span>
         <button
           className="icon-btn"
           title="Queue options"
@@ -80,6 +81,7 @@ export function QueueView() {
           </div>
         ))}
         </div>
+        <QueueEnd />
       </div>
     </>
   );

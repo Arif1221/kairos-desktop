@@ -14,6 +14,7 @@ import { toast } from "./toast";
 import { useReorder } from "./reorder";
 import { useRows } from "./rows";
 import { time } from "../lib/format";
+import { useCutOff } from "../lib/online";
 import { IHeart, IHeartFill, IMore, IMusic, IPause, IPlay, IDownload } from "./icons";
 
 /** `small` is for rows: asks for a 120px copy, because decoding a big cover for every row makes scrolling stutter. */
@@ -82,38 +83,6 @@ export function Spinner({ label = "Loading" }: { label?: string }) {
         {Array.from({ length: 5 }, (_, i) => (
           <div key={i} className="skel skel-card" />
         ))}
-      </div>
-    </div>
-  );
-}
-
-/** A friendly error card with Retry, and the technical message behind Details. */
-export function ErrorBox({ message, retry }: { message: string; retry?: () => void }) {
-  const [open, setOpen] = useState(false);
-  const offline = typeof navigator !== "undefined" && !navigator.onLine;
-  return (
-    <div className="page">
-      <div className="error-card" role="alert">
-        <div className="error-head">
-          <span className="error-icon" aria-hidden="true">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 8v5M12 16.5v.5M12 3l10 18H2z" /></svg>
-          </span>
-          <div>
-            <h2>{offline ? "You're offline" : "Couldn't load this page"}</h2>
-            <p className="muted">{offline ? "Kairos will work again once you're back online." : "YouTube Music didn't answer. Check your internet and try again."}</p>
-          </div>
-        </div>
-        <div className="error-actions">
-          {retry && (
-            <button className="btn dark" onClick={retry}>
-              Retry
-            </button>
-          )}
-          <button className="btn" aria-expanded={open} onClick={() => setOpen(!open)}>
-            Details
-          </button>
-        </div>
-        {open && <pre className="error-detail">{message}</pre>}
       </div>
     </div>
   );
@@ -361,6 +330,7 @@ type RowProps = {
   numbered: boolean;
   note?: string;
   movable: boolean;
+  away: boolean; // can't play now: no internet, and it isn't on this PC
   act: { current: RowActions };
 };
 type RowActions = {
@@ -371,12 +341,12 @@ type RowActions = {
 };
 
 /** One song. Memoised, and its actions come through a ref, so scrolling only draws the rows that are new. */
-const TrackRow = memo(function TrackRow({ t, i, count, current, playing, picked, mark, showAlbum, showArt, numbered, note, movable, act }: RowProps) {
+const TrackRow = memo(function TrackRow({ t, i, count, current, playing, picked, mark, showAlbum, showArt, numbered, note, movable, away, act }: RowProps) {
   const go = useNav((s) => s.go);
   const picking = picked !== undefined;
   return (
     <div
-      className={`track ${current ? "current" : ""} ${picked ? "picked" : ""} ${mark}`}
+      className={`track ${away ? "away" : ""} ${current ? "current" : ""} ${picked ? "picked" : ""} ${mark}`}
       role="listitem"
       aria-setsize={count}
       aria-posinset={i + 1}
@@ -435,6 +405,9 @@ export function TrackList({ tracks, showAlbum = true, showArt = true, numbered =
   const playList = usePlayer((s) => s.playList);
   const current = usePlayer((s) => s.queue[s.index]?.id);
   const playing = usePlayer((s) => s.playing);
+  const cut = useCutOff() !== null;
+  const saved = useOffline((s) => s.saved);
+  const videos = useOffline((s) => s.videos);
   const { handle, mark, held } = useReorder((a, b) => onMove?.(a, b));
   const rows = useRows(tracks.length, held);
   // The newest versions of these, for rows that were drawn earlier.
@@ -451,7 +424,7 @@ export function TrackList({ tracks, showAlbum = true, showArt = true, numbered =
         const i = rows.from + n;
         return (
           <TrackRow key={`${t.id}-${i}`} t={t} i={i} count={tracks.length} current={t.id === current} playing={t.id === current && playing} picked={picked?.(i)}
-            mark={mark(i)} showAlbum={showAlbum} showArt={showArt} numbered={numbered} note={note?.(t)} movable={!!onMove} act={act} />
+            mark={mark(i)} showAlbum={showAlbum} showArt={showArt} numbered={numbered} note={note?.(t)} movable={!!onMove} away={cut && !isLocalId(t.id) && !saved[t.id] && !videos[t.id]} act={act} />
         );
       })}
     </div>
@@ -500,7 +473,7 @@ export function Carousel({ title, children, action }: { title: string; children:
   return (
     <section className="shelf">
       <div className="shelf-head">
-        <h2>{title}</h2>
+        {title && <h2>{title}</h2>}
         <div className="shelf-nav">
           {action}
           <button className="icon-btn" aria-label="Scroll left" onClick={() => scroll(-1)}>

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { usePlayer } from "./player/store";
 import { seekBy, shownVideo, toggle, next, prev, useVideo } from "./player/engine";
 import { useSettings, type Theme } from "./theme/settings";
@@ -6,8 +6,8 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { inTauri } from "./lib/http";
 import { checkForUpdate } from "./lib/updates";
 import { toast } from "./ui/toast";
-import { cover, deep, grain, mix, pastel, readCover, tune, type Cover, type RGB } from "./theme/accent";
-import { useFull, useNav, usePanel, type Route } from "./ui/nav";
+import { cover, deep, grain, mix, pastel, readCover, tune, vivid, type Cover, type RGB } from "./theme/accent";
+import { useFly, useFull, useMood, useNav, usePanel, type Route } from "./ui/nav";
 import { AskLayer, MenuLayer, useMenu } from "./ui/common";
 import { ErrorBoundary } from "./ui/ErrorBoundary";
 import { Downloads } from "./ui/downloads";
@@ -18,7 +18,8 @@ import { BeatBackdrop } from "./ui/effects";
 import { WindowPet } from "./ui/pets";
 import { Settings } from "./ui/settings";
 import { MiniVideo, wholeScreen } from "./ui/video";
-import { NowPlaying, PlayerBar, Sidebar, SleevePanel, TitleBar, Toasts, TopBar } from "./ui/shell";
+import { NowPlaying, PlayerBar, SleevePanel, TitleBar, Toasts, TopBar } from "./ui/shell";
+import { Sidebar, SideGrip } from "./ui/sidebar";
 
 
 function Page({ route }: { route: Route }) {
@@ -45,7 +46,8 @@ const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 
 // Light enough by default that you can still make out the artwork. In pixels of a 256px copy.
 const DEPTH = { clear: 4.5, soft: 12, dreamy: 24 };
 const SLATE: RGB = [72, 76, 86];
-const PAGE: Record<Theme, RGB> = { light: [246, 246, 244], dark: [18, 18, 19], black: [0, 0, 0] };
+const QUIET: RGB = [38, 38, 42]; // nothing playing
+const PAGE: Record<Theme, RGB> = { light: [246, 246, 244], dark: [21, 21, 23], black: [0, 0, 0] };
 const WHITE: RGB = [255, 255, 255];
 const BLACK: RGB = [0, 0, 0];
 const TEXT: Record<Theme, RGB> = { light: [22, 22, 22], dark: [240, 240, 238], black: [240, 240, 238] };
@@ -68,7 +70,11 @@ const onWindowsTheme = (tell: () => void) => {
  */
 function useTheme() {
   const { template, motion, theme: chosen, followArt, accent, blur, blurDepth, font, corners } = useSettings();
-  const thumb = usePlayer((s) => s.queue[s.index]?.thumb);
+  const playing = usePlayer((s) => s.queue[s.index]?.thumb);
+  // Marquee's pages bring their own colours; the open player always has its song's.
+  const mood = useMood((s) => s.thumb);
+  const player = usePlayer((s) => s.nowOpen);
+  const thumb = (template === "marquee" && !player && mood) || playing;
   const windowsDark = useSyncExternalStore(onWindowsTheme, () => WINDOWS_DARK.matches);
   const theme: Theme = chosen !== "system" ? chosen : windowsDark ? "dark" : "light";
   useEffect(() => {
@@ -82,17 +88,20 @@ function useTheme() {
       const colour = (followArt && c?.accent) || rgb(accent);
       const back = c && (theme === "light" ? c.pale ?? c.deep : c.deep);
       const spot = back?.spot;
-      const tint = showing && spot ? cover(PAGE[theme], spot, TEXT[theme], TINT[blur], 5.6) : 1;
-      const behind = spot ? mix(PAGE[theme], spot, tint) : PAGE[theme];
-      css("--bg", PAGE[theme]);
+      // Marquee has no picture behind its pages: they are one plain colour, taken from the cover.
+      const marquee = template === "marquee";
+      const base: RGB = !marquee || !c || !followArt || blur === "off" ? PAGE[theme] : theme === "black" ? BLACK : theme === "light" ? mix(PAGE.light, vivid(c.tone, colour), 0.92) : mix([18, 16, 20], deep(vivid(c.tone, colour)), 0.6);
+      const tint = marquee ? 1 : showing && spot ? cover(PAGE[theme], spot, TEXT[theme], TINT[blur], 5.6) : 1;
+      const behind = marquee ? base : spot ? mix(PAGE[theme], spot, tint) : PAGE[theme];
+      css("--bg", base);
       css("--accent", tune(colour, behind, theme));
       css("--accent-fill", pastel(colour));
       const light = theme === "light";
-      const plain = (followArt && c?.tone) || SLATE;
+      const plain = !c ? QUIET : (followArt && c.tone) || SLATE;
       const shade = showing ? cover(BLACK, c.deep.spot, WHITE, 0, 5.6) : 0;
       css("--hot", light ? tune(colour, behind, theme) : pastel(colour)); // the player's buttons and seek bar
       css("--panel", light ? mix(WHITE, plain, 0.86) : deep(plain));
-      root.style.setProperty("--cover", back && showing ? `url(${back.url})` : "none");
+      root.style.setProperty("--cover", back && showing && !marquee ? `url(${back.url})` : "none");
       root.style.setProperty("--cover-deep", showing ? `url(${c.deep.url})` : "none");
       root.style.setProperty("--tint", String(tint));
       root.style.setProperty("--shade", String(shade));
@@ -165,6 +174,12 @@ function useShortcuts() {
           box?.select();
         }, 60);
         return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "b") {
+        e.preventDefault();
+        const s = useSettings.getState();
+        if (s.side === "rail" && s.template !== "sleeve") return useFly.setState((f) => ({ open: !f.open }));
+        return s.set({ sideMini: !s.sideMini });
       }
       if (typing) {
         if (e.key === "Escape") el.blur();
@@ -265,7 +280,12 @@ export default function App() {
   // Sleeve keeps the player on the left all the time, so it has no bar and no separate full player.
   // A video over the whole player has its own controls, so the panel steps aside for it.
   const watching = useVideo((s) => s.theater && !!shownVideo(playing)(s)) && nowOpen;
-  const split = template === "sleeve" && wide && !watching;
+  const sideMini = useSettings((s) => s.sideMini);
+  const sideWidth = useSettings((s) => s.sideWidth);
+  const panelWidth = useSettings((s) => s.panelWidth);
+  const side = useSettings((s) => s.side);
+  const rail = template !== "sleeve" && (sideMini || !wide || side === "rail");
+  const split = template === "sleeve" && wide && !watching && !sideMini;
   const full = useFull((f) => f.on);
   useEffect(() => {
     if (!full) return;
@@ -282,7 +302,9 @@ export default function App() {
   useEffect(() => {
     const el = main.current;
     let t = 0;
+    let under = false; // something of the page is under the top bar
     const on = () => {
+      if (el && el.scrollTop > 30 !== under) el.parentElement?.classList.toggle("under", (under = !under));
       if (!t) el?.classList.add("scrolling");
       clearTimeout(t);
       t = window.setTimeout(() => {
@@ -310,12 +332,13 @@ export default function App() {
     usePlayer.getState().patch({ nowOpen: false });
   }, [route]);
   return (
-    <div className={`app ${split ? "split" : ""} ${nowOpen ? "now" : ""} ${leaving ? "leaving" : ""} ${full ? "fs" : ""}`} onContextMenu={(e) => e.preventDefault()}>
+    <div className={`app ${split ? "split" : ""} ${rail ? "rail" : ""} ${wide ? "" : "narrow"} ${nowOpen ? "now" : ""} ${leaving ? "leaving" : ""} ${full ? "fs" : ""} ${sideWidth < 232 ? "slim" : ""}`} style={{ "--side-w": `${sideWidth}px`, "--panel-w": panelWidth ? `min(${panelWidth}px, 44vw)` : "clamp(300px, 27vw, 400px)" } as CSSProperties} onContextMenu={(e) => e.preventDefault()}>
       <div className="backdrop" aria-hidden="true" />
       <TitleBar />
-      <Sidebar />
+      <Sidebar rail={rail} wide={wide} />
       <TopBar />
       {split && <SleevePanel />}
+      {wide && <SideGrip split={split} />}
       <main className="main" data-way={way} ref={main}>
         <ErrorBoundary key={JSON.stringify(route)} label="This page">
           <Page route={route} />

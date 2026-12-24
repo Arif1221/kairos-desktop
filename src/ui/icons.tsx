@@ -45,7 +45,6 @@ export const ISearch = make(["M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16z", "M21 21l-4
 export const IHome = make(["M3 10.5 12 3l9 7.5", "M5 9.5V21h14V9.5"], false);
 export const IClock = make(["M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z", "M12 7v5l3 2"], false);
 export const IGlobe = make(["M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z", "M3 12h18", "M12 3c5 5 5 13 0 18c-5-5-5-13 0-18z"], false);
-export const ILayout = make(["M4 4h16v16H4z", "M4 10h16", "M10 10v10"], false);
 export const IPalette = make(["M12 3a9 9 0 0 0 0 18c1.7 0 2-1.1 1.4-2.2-.7-1.3.1-2.8 1.8-2.8H18a3 3 0 0 0 3-3c0-5.500-4-10-9-10z", "M7.500 12h.01", "M10 8h.01", "M15 8h.01"], false);
 export const IWave = make(["M4 10v4", "M8 6v12", "M12 9v6", "M16 4v16", "M20 10v4"], false);
 export const ISliders = make(["M6 4v7", "M6 15v5", "M12 4v3", "M12 11v9", "M18 4v9", "M18 17v3", "M4 13h4", "M10 9h4", "M16 15h4"], false);
@@ -76,3 +75,10 @@ export function IDownload({ size = 20 }: { size?: number }) {
     </svg>
   );
 }
+
+export const IWifiOff = make(["M3 3l18 18", "M8.5 16.5a5 5 0 0 1 7 0", "M5 13a10 10 0 0 1 4.5-2.600", "M14.500 10.400A10 10 0 0 1 19 13", "M2 9.500A15 15 0 0 1 6.500 6.600", "M10.500 5.600A15 15 0 0 1 22 9.500", "M12 20h.01"], false);
+export const IWarn = make(["M12 3.500 22 20.500H2z", "M12 10v4.500", "M12 17.500h.01"], false);
+export const IMicOff = make(["M3 3l18 18", "M9 9v2a3 3 0 0 0 4.500 2.600", "M15 11V6a3 3 0 0 0-5.700-1.300", "M5.500 11a6.500 6.500 0 0 0 10.500 5", "M18.500 11a6.500 6.500 0 0 1-.6 2.700", "M12 17.500V21"], false);
+export const IDisc = make(["M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z", "M12 14a2 2 0 1 0 0-4 2 2 0 0 0 0 4z", "M6.500 12A5.500 5.500 0 0 1 12 6.500"], false);
+export const ISide = make(["M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z", "M9.500 4v16"], false);
+export const ICheck = make("M5 12.500l4.500 4.500L19 7.500", false);

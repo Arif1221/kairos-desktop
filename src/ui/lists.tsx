@@ -8,6 +8,8 @@ import { isLocalId } from "../library/localFiles";
 import { useLibrary, type LocalPlaylist } from "../library/store";
 import type { Track } from "../yt/types";
 import { useNav } from "./nav";
+import { Empty } from "./states";
+import { ISearch } from "./icons";
 import { toast } from "./toast";
 import { askText, confirmed, TrackList, useMenu, type MenuItem } from "./common";
 
@@ -65,7 +67,7 @@ export function ManagedList({ tracks, save, removeLabel, onRemove, note, onPlay 
           </>
         )}
       </div>
-      {!rows.length && <p className="center-msg">Nothing here matches “{find.trim()}”.</p>}
+      {!rows.length && <Empty small icon={ISearch} title={`Nothing here matches “${find.trim()}”`} />}
       <TrackList
         tracks={shown}
         note={note}

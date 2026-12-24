@@ -182,3 +182,51 @@ test("finds the video in a YouTube link", () => {
   for (const u of ["https://youtu.be/dQw4w9WgXcQ?si=1", "https://www.youtube.com/watch?list=PL1&v=dQw4w9WgXcQ", "youtube.com/shorts/dQw4w9WgXcQ", "https://music.youtube.com/watch?v=dQw4w9WgXcQ&feature=share"]) assert.equal(linkId(u), "dQw4w9WgXcQ");
   assert.equal(linkId("dandelions official video"), null);
 });
+
+import { nextThat, troubleOf } from "../src/lib/trouble.ts";
+
+test("tells what went wrong with a song", () => {
+  const at = (m: string, online = true, mode = false) => troubleOf(m, online, mode);
+  assert.equal(at("Sign in to confirm you’re not a bot"), "blocked");
+  assert.equal(at("Sign in to confirm your age"), "gone");
+  assert.equal(at("This video is not available"), "gone");
+  assert.equal(at("Video unavailable"), "gone");
+  assert.equal(at("error sending request for url (https://music.youtube.com)"), "offline");
+  assert.equal(at("youtube refused the link (403)"), "cut");
+  assert.equal(at("Request failed with status code 429"), "blocked");
+  assert.equal(at("anything", false), "offline");
+  assert.equal(at("anything", false, true), "mode");
+  assert.equal(at("Playback failed"), "other");
+});
+
+test("goes on to the next song that can play", () => {
+  const even = (n: number) => n % 2 === 0;
+  assert.equal(nextThat([1, 2, 3, 4], 1, false, even), 3);
+  assert.equal(nextThat([2, 1, 3], 0, false, even), -1);
+  assert.equal(nextThat([2, 1, 3], 1, true, even), 0);
+  assert.equal(nextThat([], 0, true, even), -1);
+});
+
+test("moves Gallery users to Marquee", () => {
+  assert.deepEqual(clean({ template: "gallery" }), { template: "marquee" });
+});
+
+import { BANDS, levels } from "../src/player/levels.ts";
+
+test("the seek bar dances as much to quiet music as to loud", () => {
+  const swing = (loud: number) => {
+    const read = levels();
+    let [min, max] = [1, 0];
+    for (let i = 0; i < 600; i++) {
+      const kick = i % 30 < 5 ? 1 : 0.55; // a beat twice a second, at 60 readings a second
+      const v = read(new Uint8Array(512).fill(Math.round(255 * loud * kick)), 47, 1 / 60)[2];
+      if (i > 240) [min, max] = [Math.min(min, v), Math.max(max, v)];
+    }
+    return max - min;
+  };
+  assert.ok(swing(0.95) > 0.6, `loud ${swing(0.95)}`);
+  assert.ok(swing(0.45) > 0.6, `quiet ${swing(0.45)}`);
+  const silent = levels();
+  for (let i = 0; i < 60; i++) silent(new Uint8Array(512), 47, 1 / 60);
+  assert.deepEqual([...silent(new Uint8Array(512), 47, 1 / 60)], new Array(BANDS).fill(0));
+});
