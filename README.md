@@ -64,8 +64,9 @@ playlist, select the songs in Spotify's desktop app (Ctrl+A), copy them (Ctrl+C)
 - Three looks (Marquee, Studio and Sleeve) in light, dark, black or whatever Windows uses, coloured by the album art
 - Four player layouts: Marquee, Stage, Big cover and Centre
 - The blurred cover behind the app, as strong and as soft as you like
+- 3D covers: a CD case, or a record that slides out of its sleeve. Covers and artist pictures lean towards the mouse, and the cover turns over to the next song
 - A side menu you can resize, in three designs
-- 15 seek bars that move with the beat, cover shapes, beat effects and a visualiser
+- 15 seek bars that move with the beat, beat effects and a visualiser
 - Seven pets, five of them anime characters, that dance, sing along and can be stroked or thrown; two can sing a duet
 - A mini player for the desktop, one click away, and Previous, Play and Next in the taskbar preview
 

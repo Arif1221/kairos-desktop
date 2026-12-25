@@ -16,6 +16,7 @@ import { SheetLayer } from "./ui/sheets";
 import { Import } from "./ui/importer";
 import { Artist, AutoList, Mix, Collection, LocalFiles, History, Home, Library, Liked, LocalPlaylist, Search, Stats } from "./ui/pages";
 import { flyCover } from "./ui/coverFlight";
+import { watchTilt } from "./ui/tilt";
 import { BeatBackdrop } from "./ui/effects";
 import { WindowPet } from "./ui/pets";
 import { Settings } from "./ui/settings";
@@ -348,6 +349,7 @@ export default function App() {
       el?.removeEventListener("scroll", on);
     };
   }, []);
+  useEffect(watchTilt, []);
   useTheme();
   useWindow();
   useShortcuts();

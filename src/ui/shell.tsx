@@ -51,11 +51,16 @@ const Drag = () => <div className="drag" {...useGrip()} />;
 /** The window's buttons (it has no Windows frame), at the end of the header row. In full screen, a bar at the top edge. */
 export function TitleBar() {
   const full = useFull((f) => f.on);
+  const depth = useSettings((s) => s.depth);
+  const still = useSettings((s) => s.motion === "off");
   return (
     <div className="titlebar">
       <span className="titlebar-name" {...useGrip()}>
         Kairos Music
       </span>
+      <button className={`wbtn cube ${depth && !still ? "on" : ""}`} aria-label="3D motion" aria-pressed={depth} disabled={still} title={still ? "3D motion needs movement: Settings, Player, Movement" : depth ? "3D motion is on" : "3D motion is off"} onDoubleClick={(e) => e.stopPropagation()} onClick={() => useSettings.getState().set({ depth: !depth })}>
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true"><path d="M12 2.5l8.500 4.800v9.400L12 21.500l-8.500-4.800V7.300z" /><path className="cube-in" d="M12 12l8.500-4.700M12 12v9.500M12 12L3.500 7.300" /></svg>
+      </button>
       <button className="wbtn" aria-label={full ? "Leave full screen" : "Full screen"} title={full ? "Leave full screen (F11)" : "Full screen (F11)"} onDoubleClick={(e) => e.stopPropagation()} onClick={(e) => (e.currentTarget.blur(), useFull.setState({ on: !full }))}>
         <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.2" aria-hidden="true">
           <path d={full ? "M4.5 1v3.5H1M7.5 1v3.5H11M4.5 11V7.5H1M7.5 11V7.5H11" : "M1 4V1h3M8 1h3v3M11 8v3H8M4 11H1V8"} />

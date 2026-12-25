@@ -28,7 +28,7 @@ import { HEIGHTS, pickFolder, restoreSheet, SOUNDS, useFolder } from "./sheets";
 import { toast } from "./toast";
 
 type Choice<K extends keyof Values> = readonly (readonly [Values[K], string])[];
-export const COVERS: Choice<"coverShape"> = [["cover", "Plain"], ["framed", "Framed"], ["record", "Spinning record"]];
+export const COVERS: Choice<"coverShape"> = [["cover", "Plain"], ["framed", "Framed"], ["record", "Spinning record"], ["case", "3D CD case"], ["vinyl", "3D record in its sleeve"]];
 export const LAYOUTS: Choice<"playerLayout"> = [["split", "Marquee"], ["stage", "Stage"], ["cover", "Big cover"], ["centre", "Centre"]];
 export const BEATS: Choice<"beat"> = [["off", "Off"], ["gentle", "Gentle"], ["normal", "Normal"], ["strong", "Strong"]];
 export const VISUALS: Choice<"visual"> = [["off", "No visualiser"], ["bars", "Bars"], ["wave", "Wave"], ["dots", "Dots"]];
@@ -94,7 +94,8 @@ const INDEX: [string, Section, number, string][] = [
   ["Movement", "player", 0, "animation motion speed still"],
   ["Show the time left", "player", 0, "remaining length duration"],
   ["Player layout", "player", 1, "stage big cover centre now playing design style"],
-  ["Cover", "player", 1, "artwork record framed vinyl"],
+  ["Cover", "player", 1, "artwork record framed vinyl 3d cd case sleeve"],
+  ["3D motion", "player", 1, "3d depth tilt lean parallax turn flip cover artist picture"],
   ["Picture", "player", 1, "video fit fill crop"],
   ["Lyrics as subtitles", "player", 1, "video captions"],
   ["Small video window", "player", 1, "mini picture in picture pip"],
@@ -449,6 +450,7 @@ function PlayerSettings({ tab }: { tab: number }) {
         <Card title="Player">
           <Item title="Player layout" note={sleeve ? "Sleeve always keeps its own, with the album on the left. Studio and Marquee can use any of these." : "Marquee: lyrics in a panel, the cover beside it. Stage: cover and lyrics side by side. Big cover: the artwork fills the left. Centre: the covers of your queue."}><Pick of="playerLayout" label="Player layout" list={LAYOUTS} /></Item>
           <Item title="Cover"><Pick of="coverShape" label="Cover" list={COVERS} /></Item>
+          <Switch of="depth" title="3D motion" note="Covers and artist pictures lean towards the mouse, and the big cover turns over to the next song" />
         </Card>
         <Card title="Video">
           <Item title="Picture"><Pick of="videoFit" label="Picture" list={[["contain", "Whole picture"], ["cover", "Fill the frame"]]} /></Item>
@@ -789,7 +791,7 @@ const PAGES: Record<Section, [typeof ISettings, (p: { tab: number }) => ReactNod
 const PAGE_KEYS: Partial<Record<Section, (keyof Values)[]>> = {
   online: ["offline", "quality", "videoHeight", "cacheMb", "hideExplicit", "hideVideos", "country", "dlAsk", "dlVideo", "dlSound", "dlHeight", "dlCover", "dlLyrics", "dlAtOnce", "dlFolder"],
   look: ["template", "side", "slides", "theme", "followArt", "accent", "blur", "blurDepth", "uiSize", "font", "corners"],
-  player: ["seekScene", "seekTint", "seekFx", "seekFxAmount", "seekBeat", "seekSmooth", "motion", "timeLeft", "playerLayout", "coverShape", "videoFit", "videoSubs", "subSize", "subPlace", "subBox", "videoMini"],
+  player: ["seekScene", "seekTint", "seekFx", "seekFxAmount", "seekBeat", "seekSmooth", "motion", "timeLeft", "playerLayout", "coverShape", "depth", "videoFit", "videoSubs", "subSize", "subPlace", "subBox", "videoMini"],
   lyrics: ["lyricsSize", "lyricsAlign", "lyricsMotion", "lyricsSpacing", "lyricsNow", "lyricsWord", "lyricsDim", "lyricsFollow", "fromLrclib", "fromKugou", "fromNetease", "fromYoutube"],
   effects: ["beat", "beatCover", "beatBack", "beatLyrics", "visual", "pet", "pet2", "petName", "petPlace", "petSize", "petSing", "petX", "petY", "pet2X", "pet2Y"],
   playback: ["autoplay", "smartShuffle", "resume", "gapless", "prefetch", "fade", "pauseMuted"],

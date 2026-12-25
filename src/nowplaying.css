@@ -22,12 +22,12 @@
 
 /* ---- Sleeve's panel: the artwork takes all the height the controls leave, and melts into the page below and beside it ---- */
 .sleeve:has(.np-meta) .cover-box { flex: 1 1 0; min-height: 0; display: grid; place-items: center; }
-.sleeve:has(.np-meta):not(:has(.cover-record, .cover-framed)) .cover-box { margin: -20px -22px -10px; }
-.sleeve .cover-box .cover:not(.cover-record, .cover-framed) { width: 100%; height: 100%; min-height: 0; mask-image: linear-gradient(#000 68%, rgb(0 0 0 / 0.55) 86%, transparent); }
-.sleeve .cover:not(.cover-record, .cover-framed) .np-art { height: 100%; aspect-ratio: auto; border-radius: 0; box-shadow: none; }
+.sleeve:has(.np-meta):has(.cover-cover) .cover-box { margin: -20px -22px -10px; }
+.sleeve .cover-box .cover-cover { width: 100%; height: 100%; min-height: 0; mask-image: linear-gradient(#000 68%, rgb(0 0 0 / 0.55) 86%, transparent); }
+.sleeve .cover-cover .np-art { height: 100%; aspect-ratio: auto; border-radius: 0; box-shadow: none; }
 .sleeve .mode-switch { top: 14px; right: 14px; width: 36px; height: 36px; padding: 0; justify-content: center; }
 .sleeve .mode-switch span { display: none; }
-.sleeve :is(.cover-record, .cover-framed) + .mode-switch { top: 0; right: 0; }
+.sleeve .cover:not(.cover-cover) + .mode-switch { top: 0; right: 0; }
 .sleeve .np-meta h1 { font-size: 30px; font-weight: 750; letter-spacing: -0.02em; line-height: 1.12; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; padding-bottom: 0.06em; }
 .sleeve .np-meta { align-items: flex-end; }
 .sleeve .np-tools { gap: 4px; }

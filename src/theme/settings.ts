@@ -14,7 +14,7 @@ export const CHOICES = {
   blurDepth: ["clear", "soft", "dreamy"], // how blurred it is
   font: ["look", "urbanist", "segoe", "serif", "mono"],
   corners: ["look", "square", "soft", "round"],
-  coverShape: ["cover", "framed", "record"],
+  coverShape: ["cover", "framed", "record", "case", "vinyl"],
   playerLayout: ["own", "split", "stage", "cover", "centre"], // the full player: Marquee's, side by side, a big cover, or the queue's covers in a row. "own": what the look comes with
   lyricsSize: ["s", "m", "l", "xl"],
   lyricsAlign: ["left", "center", "right"],
@@ -62,6 +62,7 @@ export type Values = { [K in keyof typeof CHOICES]: Pick<K> } & {
   accent: string; // the accent when it doesn't follow the cover, as #rrggbb
   timeLeft: boolean; // seek bar shows time left instead of the length
   scenes: boolean; // a scene where a song has no lyrics
+  depth: boolean; // covers and pictures lean towards the mouse, and the big cover turns over to the next song
   beatCover: boolean;
   beatBack: boolean;
   beatLyrics: boolean;
@@ -151,6 +152,7 @@ export const DEFAULTS: Values = {
   followArt: true,
   accent: "#f0b13c",
   timeLeft: true,
+  depth: true,
   beatCover: true,
   beatBack: true,
   beatLyrics: true,

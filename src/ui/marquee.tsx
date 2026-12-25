@@ -6,7 +6,7 @@ import { useSettings } from "../theme/settings";
 import { useLibrary } from "../library/store";
 import type { ArtistPage, Track } from "../yt/types";
 import { useMood, useNav } from "./nav";
-import { isMissing, picture } from "../lib/picture";
+import { isMissing, loadPicture, picture } from "../lib/picture";
 import { IPlay, IRadio, IShuffle } from "./icons";
 
 export const useMarquee = () => useSettings((s) => s.template === "marquee");
@@ -85,14 +85,7 @@ function Slides({ id, src }: Layer) {
 
 const picOf = (s: Star | undefined) => s?.page?.thumb ?? s?.songs[0]?.thumb;
 /** Loaded, or given up on: then the slide can change without a gap. */
-const loaded = (src: string | undefined) => new Promise<void>((done) => {
-  if (!src) return done();
-  const i = new Image();
-  i.referrerPolicy = "no-referrer";
-  i.onload = i.onerror = () => done();
-  i.src = cut(src, HERO);
-  setTimeout(done, 5000);
-});
+const loaded = (src: string | undefined) => loadPicture(src && cut(src, HERO), 5000);
 
 /**
  * Home's top: an artist you play a lot, over the whole width. The small pictures change who, and it goes on by itself.

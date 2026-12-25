@@ -22,5 +22,15 @@ export function picture(url: string | undefined, w: number, h?: number, scale = 
 /** The big cover in the player. The next song's is loaded ahead, so both must ask for the same one. */
 export const playerCover = (url: string | undefined) => picture(url, 900);
 
+/** Done when the picture is here, can't be had, or takes longer than `most` milliseconds. */
+export const loadPicture = (src: string | undefined, most: number) => new Promise<void>((done) => {
+  if (!src) return done();
+  const i = new Image();
+  i.referrerPolicy = "no-referrer";
+  i.onload = i.onerror = () => done();
+  i.src = src;
+  setTimeout(done, most);
+});
+
 /** For a picture that a video doesn't have, YouTube sends a small grey one instead of an error. */
 export const isMissing = (i: HTMLImageElement) => i.naturalWidth === 120 && i.naturalHeight === 90;

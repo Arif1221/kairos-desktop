@@ -1,0 +1,65 @@
+/* 3D: covers with a real front, back and sides, and things that lean towards the mouse (tilt.ts). */
+
+/* ---- leaning ---- */
+.card-art, .hero-art, .mq-slide, .mq-face .mq-pic img, .deck-item.cover .art { transition: transform 0.35s var(--out); }
+.leaning.card-art { transform: perspective(620px) rotateX(calc(var(--ty) * -11deg)) rotateY(calc(var(--tx) * 13deg)) scale(1.04); transition-duration: 0.14s; }
+.leaning.hero-art { transform: perspective(900px) rotateX(calc(var(--ty) * -10deg)) rotateY(calc(var(--tx) * 12deg)) scale(1.02); transition-duration: 0.14s; }
+.deck-item.cover .leaning.art { transform: rotateX(calc(var(--ty) * -9deg)) rotateY(calc(var(--tx) * 11deg)); transition-duration: 0.14s; }
+/* Artist photos: the picture turns inside its frame, and the name floats in front of it. */
+.leaning .mq-slide { transform: perspective(1200px) rotateX(calc(var(--ty) * -1.6deg)) rotateY(calc(var(--tx) * 2.6deg)) scale(1.07); }
+.mq-face.leaning .mq-pic img { transform: perspective(1200px) rotateX(calc(var(--ty) * -2deg)) rotateY(calc(var(--tx) * 4deg)) scale(1.08); }
+.artist-hero::before { transition: transform 0.35s var(--out); }
+.artist-hero.leaning::before { transform: perspective(1200px) rotateX(calc(var(--ty) * -1.6deg)) rotateY(calc(var(--tx) * 2.6deg)) scale(1.07); }
+:is(.mq-words, .artist-hero-text) h1 { transition: translate 0.35s var(--out); }
+.leaning :is(.mq-words, .artist-hero-text) h1 { translate: calc(var(--tx) * 12px) calc(var(--ty) * 7px); }
+
+/* ---- the big cover ---- */
+.cover { container-type: inline-size; perspective: 1300px; }
+.pose, .turn, .half { height: 100%; transform-style: preserve-3d; }
+.pose { --x: 0deg; --y: 0deg; --size: 1; transform: rotateX(calc(var(--ty, 0) * -10deg + var(--x))) rotateY(calc(var(--tx, 0) * 13deg + var(--y))) scale(var(--size)); transition: transform 0.45s var(--out); }
+.leaning > .pose { transition-duration: 0.16s; }
+.turn { position: relative; transition: transform calc(0.85s * var(--spd, 1)) cubic-bezier(0.45, 0, 0.15, 1); }
+.half { position: relative; }
+.half + .half { position: absolute; inset: 0; transform: rotateY(180deg); }
+.half > * { backface-visibility: hidden; }
+.flat .pose { transform: none; transition: none; }
+.sleeve .cover-cover .pose { transform: none; }
+.no-depth .turn, [data-motion="off"] .turn, .sleeve .cover-cover .turn { transition: none; } /* Sleeve's plain cover melts into the page: it has no edge to turn on */
+
+/* A CD case, and a sleeve whose record comes out while it plays. --d is half its thickness. */
+:is(.cover-case, .cover-vinyl) .pose { --x: -7deg; --y: 30deg; --size: 0.9; }
+.cover-case { --d: 4.2cqw; }
+.cover-vinyl { --d: 0.9cqw; }
+.cover-vinyl .pose { --y: 20deg; }
+:is(.cover-case, .cover-vinyl) .np-art { border-radius: 0.7cqw !important; box-shadow: none !important; transform: translateZ(var(--d)); }
+:is(.spine, .lid) { position: absolute; overflow: hidden; background: linear-gradient(90deg, rgb(0 0 0 / 0.34), transparent 24% 76%, rgb(0 0 0 / 0.3)), color-mix(in srgb, rgb(var(--hot, var(--accent-fill))) 52%, #0d0c11); }
+.spine { left: calc(var(--d) * -1); top: 0; width: calc(var(--d) * 2); height: 100%; transform: rotateY(-90deg); display: grid; place-items: center; color: #fff; }
+.spine span { writing-mode: vertical-rl; max-height: 90%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 4.6cqw; font-weight: 700; line-height: 1.2; }
+.spine small { font-size: 0.82em; font-weight: 500; opacity: 0.8; margin-top: 0.8em; }
+.cover-vinyl .spine span { display: none; }
+.lid { left: 0; top: calc(var(--d) * -1); width: 100%; height: calc(var(--d) * 2); transform: rotateX(90deg); }
+.lid + .lid { top: calc(100% - var(--d)); transform: rotateX(-90deg); }
+/* The plastic in front: its hinge at the left, and light that slides over it. */
+.glass { position: absolute; inset: 0; overflow: hidden; border-radius: 0.7cqw; pointer-events: none; transform: translateZ(calc(var(--d) + 0.3cqw)); box-shadow: inset 0 0 0 0.35cqw rgb(255 255 255 / 0.22); }
+.cover-case .glass { background: linear-gradient(90deg, rgb(12 12 15 / 0.72) 5.4%, rgb(255 255 255 / 0.4) 5.4% 5.9%, transparent 5.9%); }
+.glass::after { content: ""; position: absolute; inset: -40%; background: linear-gradient(115deg, transparent 40%, rgb(255 255 255 / 0.2) 47% 54%, transparent 60%); transform: translateX(calc(var(--tx, 0) * 34% - 12%)); transition: transform 0.25s var(--out); }
+.cover:is(.cover-case, .cover-vinyl)::after { content: ""; position: absolute; z-index: -1; left: 2%; right: 2%; bottom: -5%; height: 15%; background: radial-gradient(closest-side, rgb(0 0 0 / 0.5), transparent); }
+.cover:is(.cover-case, .cover-vinyl) { position: relative; }
+
+.disc { position: absolute; inset: 3%; border-radius: 50%; backface-visibility: visible !important; background: conic-gradient(from 40deg, transparent, rgb(255 255 255 / 0.2) 8%, transparent 17% 50%, rgb(255 255 255 / 0.2) 58%, transparent 67%), repeating-radial-gradient(#131316 0 0.5cqw, #242429 0.7cqw 0.9cqw); transition: transform 0.7s var(--out); }
+.disc .art { position: absolute; inset: 31%; width: auto; border-radius: 50%; animation: spin calc(6s * var(--spd, 1)) linear infinite; animation-play-state: paused; }
+.disc::after { content: ""; position: absolute; inset: 48.4%; border-radius: 50%; background: #0c0c0e; }
+.cover-vinyl:not(.still) .up .disc { transform: translateX(37%); transition-delay: 0.35s; }
+.cover-vinyl:not(.still) .up .disc .art { animation-play-state: running; }
+.cover-vinyl .pose { translate: 0; transition: transform 0.45s var(--out), translate 0.7s var(--out); }
+.cover-vinyl:not(.still) .pose { --size: 0.76; translate: -9% 0; }
+[data-motion="off"] .disc .art { animation: none; }
+.nowplaying :is(.cover-case, .cover-vinyl) .pose { animation: swing 0.7s var(--out) backwards; }
+@keyframes swing { from { transform: rotateX(4deg) rotateY(-62deg) scale(0.7); } }
+[data-motion="off"] .pose { animation: none !important; }
+
+/* ---- the 3D button in the top bar: filled while it is on ---- */
+.cube { opacity: 0.6; }
+.cube.on { opacity: 1; }
+.cube.on svg { fill: rgb(var(--text) / 0.24); }
+.cube:disabled { opacity: 0.35; }

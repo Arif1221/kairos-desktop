@@ -2,8 +2,8 @@
 
 import { useSettings } from "../theme/settings";
 
-// Not a record: that one is turning. A video or the edge-to-edge cover has none of these, and fades as before.
-const BIG = ".nowplaying .cover:not(.cover-record) .np-art, .nowplaying .deck-item.cover .art";
+// Not a record: that one is turning. The 3D ones swing in by themselves. A video or the edge-to-edge cover has none of these, and fades as before.
+const BIG = ".nowplaying :is(.cover-cover, .cover-framed) .up .np-art, .nowplaying .deck-item.cover .art";
 let stop = () => {};
 
 /** Call it right after the player opened or began to close, before that is drawn. */
@@ -14,11 +14,14 @@ export function flyCover(open: boolean) {
   const small = bar?.querySelector<HTMLElement>(".pb-art .art");
   const big = document.querySelector<HTMLElement>(BIG);
   if (!bar || !panel || !small || !big || useSettings.getState().motion === "off" || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const lean = big.closest<HTMLElement>(".cover");
+  lean?.classList.add("flat"); // measured as it is without leaning
   bar.style.display = "grid"; // hidden while the player is open
   const [s, seen, box] = [small, big, panel].map((el) => el.getBoundingClientRect());
   // The player itself is sliding in. Undoing that here is cheaper than stopping it to measure.
   const slide = new DOMMatrix(getComputedStyle(panel).transform);
   bar.style.display = "";
+  lean?.classList.remove("flat");
   if (!s.width || !seen.width) return;
   const [cx, cy] = [box.left + box.width / 2, box.top + box.height / 2];
   const b = { left: (seen.left - cx) / slide.a + cx - slide.e, top: (seen.top - cy) / slide.d + cy - slide.f, width: seen.width / slide.a, height: seen.height / slide.d };

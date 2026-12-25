@@ -9,6 +9,7 @@ import "./looks.css";
 import "./marquee.css";
 import "./sidebar.css";
 import "./states.css";
+import "./depth.css";
 import "./player/engine"; // starts the audio engine
 import "./player/sound"; // equaliser, built when turned on
 import "./widget/host"; // desktop widget and taskbar buttons

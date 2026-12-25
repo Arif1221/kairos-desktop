@@ -34,7 +34,7 @@
   --r: 6px;                  /* controls */
   --r-lg: 10px;              /* covers, tiles */
   --top-h: 58px;            /* the header row; the window buttons share it */
-  --winbtns: 184px;          /* the room they take on the right */
+  --winbtns: 230px;          /* the room they take on the right */
   --bar-h: 80px;
   --pad: 32px;
   --out: cubic-bezier(0.2, 0.8, 0.2, 1);
