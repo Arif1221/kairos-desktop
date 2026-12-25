@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { DRAWN_NAMES } from "./crayonArt";
 import { LIVE_NAMES } from "./liveArt";
+import { STILL_NAMES } from "./stillArt";
 import { PIXEL_NAMES } from "./pixelArt";
 import { getVersion } from "@tauri-apps/api/app";
 import { create } from "zustand";
@@ -23,7 +24,9 @@ import { clearCache, sizeText, useOffline } from "../library/offline";
 import { backUp, lastAuto } from "../library/backup";
 import { DEFAULTS, LOOKS, useSettings, values, type Template, type Values } from "../theme/settings";
 import { confirmed } from "./common";
-import { Scene, useSceneOf, VIEW_NAMES } from "./scene";
+import { useSeen } from "../lib/seen";
+import { OwnPics } from "./backPanel";
+import { BACK_HEADS, Scene, useSceneOf, useViews, VIEW_HEADS } from "./scene";
 import { DIMS, LyricsPreview, MODES, MOTIONS, NOW_SIZES, WORD_MOTIONS } from "./lyrics";
 import { useNav } from "./nav";
 import { PetArt } from "./petArt";
@@ -31,7 +34,7 @@ import { PET_NAMES, PET_PLACES } from "./pets";
 import { SEEK_FX, SEEK_SCENES, SeekArt, SIMPLE_SEEKS } from "./seek";
 import { HEIGHTS, pickFolder, restoreSheet, SOUNDS, useFolder } from "./sheets";
 import { toast } from "./toast";
-import { ALIGNS, backPic, coverPic, layoutPic, named, Part, Pick, scenePic, Segs, SIZES, Slider, SUB_PLACES, Switch, THREE_SIZES, Toggle, VIDEO_FITS, type Choice } from "./controls";
+import { ALIGNS, backPic, coverPic, layoutPic, named, Part, Pick, scenePic, Segs, SIZES, Slider, SUB_PLACES, Switch, THREE_SIZES, Toggle, VIDEO_FITS, widgetPic, type Choice } from "./controls";
 
 export const COVERS: Choice<Values["coverShape"]> = [["cover", "Plain"], ["framed", "Framed"], ["record", "Spinning record"], ["case", "3D CD case"], ["vinyl", "3D record in its sleeve"]];
 export const LAYOUTS: Choice<Values["playerLayout"]> = [["split", "Marquee"], ["stage", "Stage"], ["cover", "Big cover"], ["centre", "Centre"]];
@@ -137,7 +140,8 @@ const INDEX: [string, Section, number, string][] = [
   ["Reverb and speed", "sound", 2, "effects echo room plate concert hall church stadium slowed sped up nightcore pitch lofi next room muffled"],
   ["Equaliser", "sound", 0, "equalizer eq bands bass boost presets"],
   ["Even out loud and quiet songs", "sound", 0, "normalise volume replaygain loudness"],
-  ["Desktop widget", "general", 0, "mini player small window floating always on top"],
+  ["Desktop widget", "general", 0, "mini player small window floating always on top lyrics zen breathe focus timer pomodoro clock"],
+  ["Widget design", "general", 0, "slim cover record vinyl poster cassette tape mini player"],
   ["Start page", "general", 0, "open home library startup"],
   ["Collapse the side", "general", 0, "sidebar menu icons hide panel narrow resize width wider"],
   ["Menu items", "general", 0, "sidebar hide show navigation tabs auto playlists made for you"],
@@ -147,7 +151,7 @@ const INDEX: [string, Section, number, string][] = [
   ["Backup", "library", 0, "restore export file move"],
   ["Back up by itself", "library", 0, "automatic auto backup daily weekly"],
   ["Listening history", "library", 0, "clear stats plays privacy"],
-  ["Updates", "about", 0, "version new release"],
+  ["Updates", "about", 0, "version new release what's new tour welcome"],
   ["Keyboard shortcuts", "about", 0, "keys hotkeys"],
   ["Made by", "about", 0, "developer credit author sk arif hossain contact instagram github linkedin"],
 ];
@@ -254,7 +258,7 @@ function OnlineSettings({ tab }: { tab: number }) {
   );
 }
 
-const LOOK_INFO: Record<Template, { label: string; about: string }> = {
+export const LOOK_INFO: Record<Template, { label: string; about: string }> = {
   sleeve: { label: "Sleeve", about: "The album you're playing stays on the left" },
   studio: { label: "Studio", about: "Compact, with a sidebar and lists" },
   marquee: { label: "Marquee", about: "Big artist pictures, coloured by the song that plays" },
@@ -263,7 +267,9 @@ const ACCENTS = ["#f0b13c", "#ff7a59", "#f0577a", "#c678f0", "#7d8cff", "#45b4f0
 const MENU: [string, string][] = [["auto", "Auto playlists"], ["stats", "Stats"], ["liked", "Liked songs"], ["history", "Recently played"], ["downloads", "Downloads"], ["localfiles", "Music on this PC"]];
 
 const SIDES: [Values["side"], string, string][] = [["shelf", "Collection", "Your whole library, with tabs"], ["rail", "Floating strip", "Slim, the library slides out"], ["words", "Words and covers", "Big names and a wall of covers"]];
-const BACKS: Choice<Values["back"]> = [["cover", "Album cover"], ["live", "Live by song"], ...named(LIVE_NAMES), ["pixels", "Pixel art by song"], ...named(PIXEL_NAMES), ["auto", "Crayon by song"], ...named(DRAWN_NAMES)];
+const BACKS: Choice<Values["back"]> = [["cover", "Album cover"], ["mine", "Your GIFs"], ["live", "By song"], ...named(LIVE_NAMES), ["still", "By song"], ...named(STILL_NAMES), ["pixels", "By song"], ...named(PIXEL_NAMES), ["auto", "By song"], ...named(DRAWN_NAMES)];
+const WIDGET_HEADS = { card: "Players", lyrics: "Lyrics", scene: "Zen" };
+const WIDGETS: Choice<Values["widgetLook"]> = [["card", "Card"], ["slim", "Slim"], ["cover", "Cover"], ["record", "Record"], ["poster", "Poster"], ["tape", "Cassette"], ["lyrics", "Lyrics"], ["line", "Floating lyrics"], ["scene", "Zen scene"], ["breathe", "Breathe"], ["focus", "Focus timer"]];
 export const THEMES: [Values["theme"], string][] = [["system", "System"], ["light", "Light"], ["dark", "Dark"], ["black", "Pure black"]];
 
 function LookSettings() {
@@ -319,12 +325,13 @@ function LookSettings() {
       </Card>
       <Card title="Background" note={s.theme === "black" ? "The Pure black theme keeps everything behind the app black. What you pick here comes back with the other themes." : undefined}>
         <Item title="What's behind the app" note="All of them take the colours of the cover, and rest while the music is paused">
-          <Pick of="back" label="What's behind the app" list={BACKS} pic={backPic} />
+          <Pick of="back" label="What's behind the app" heads={BACK_HEADS} list={BACKS} pic={backPic} />
         </Item>
+        {s.back === "mine" && <OwnPics />}
         {s.back !== "cover" && (
           <>
             <Item title="Blur"><Slider of="backBlur" title="Blur" min={0} max={30} unit=" px" /></Item>
-            <Item title="Speed" note="Also of the scenes behind lyrics"><Slider of="backSpeed" title="Speed" min={0} max={300} unit="%" /></Item>
+            <Item title="Speed" note="Also of the scenes behind lyrics. Still ones stay still."><Slider of="backSpeed" title="Speed" min={0} max={300} unit="%" /></Item>
             <Item title="Fade" note="More makes text easier to read"><Slider of="backDim" title="Fade" min={20} max={90} unit="%" /></Item>
           </>
         )}
@@ -364,8 +371,9 @@ function GeneralSettings() {
           </div>
         </Item>
       </Card>
-      <Card title="Desktop widget" note="A small player that stays on your desktop while you use other apps. Drag it anywhere. Your pet comes along. It closes together with Kairos.">
+      <Card title="Desktop widget" note="A small player that stays on your desktop while you use other apps. Drag it anywhere. Your pet sits on the Card. Breathe and Focus follow what you picked in Zen mode. It closes together with Kairos.">
         <Switch of="widget" title="Show the widget" />
+        <Item title="Widget design"><Pick of="widgetLook" label="Widget design" heads={WIDGET_HEADS} list={WIDGETS} pic={widgetPic} also={() => ({ widget: true })} /></Item>
         {s.widget && <Switch of="widgetTop" title="Keep it above other windows" />}
       </Card>
       <Card title="Behaviour">
@@ -491,7 +499,7 @@ export function LookPanel() {
     <>
       {!sleeve && <Part title="Player layout"><Pick of="playerLayout" label="Player layout" list={LAYOUTS} pic={layoutPic} /></Part>}
       <Part title="Cover"><Pick of="coverShape" label="Cover" list={COVERS} pic={coverPic} /></Part>
-      <Part title="Behind the app"><Pick of="back" label="Behind the app" list={BACKS} pic={backPic} /></Part>
+      <Part title="Behind the app"><Pick of="back" label="Behind the app" heads={BACK_HEADS} list={BACKS} pic={backPic} /></Part>
       <Part title="Seek bar">
         <div className="scene-pick">
           {SIMPLE_SEEKS.map(([scene, label]) => <SeekChoice key={scene} scene={scene} label={label} kind="simple" id={id} />)}
@@ -508,6 +516,7 @@ export function LookPanel() {
 }
 
 function LyricsSettings({ tab }: { tab: number }) {
+  const views = useViews();
   const ly = useLyricsPrefs();
   const s = useSettings();
   const scene = useSceneOf(usePlayer((p) => p.queue[p.index]?.id) ?? "");
@@ -554,7 +563,7 @@ function LyricsSettings({ tab }: { tab: number }) {
         {(s.scenes || s.watch !== "off") && <div className="scene-preview"><Scene id={scene} idle /></div>}
         <Switch of="scenes" title="Where there are no lyrics" note="Also while nothing plays" />
         <Item title="With lyrics" note="The picture button in the player has this too"><Pick of="watch" label="With lyrics" list={[["off", "No scene"], ["behind", "Behind them"], ["only", "In their place"]]} /></Item>
-        {(s.scenes || s.watch !== "off") && <Item title="Scene" note="By song gives each song its own"><Pick of="scene" label="Scene" list={[["auto", "By song"], ...named(VIEW_NAMES)]} pic={scenePic} /></Item>}
+        {(s.scenes || s.watch !== "off") && <Item title="Scene" note="By song gives each song its own"><Pick of="scene" label="Scene" heads={VIEW_HEADS} list={views} pic={scenePic} /></Item>}
       </Card>
       <Card title="Scroll style">
         <Item title="The sung line" note="How it stands out. Wave glides the lines up one after another."><Pick of="lyricsMotion" label="Animation" list={named(MOTIONS)} /></Item>
@@ -715,9 +724,13 @@ function AboutSettings() {
         ) : (
           <div className="tabs">
             <button className="btn" onClick={() => checkForUpdate(true).then((u) => u || toast("You have the newest version"), () => toast("Couldn't check for updates. Try again later."))}>Check for updates</button>
-            <button className="btn ghost" onClick={() => openRepo("releases")}>What's new</button>
           </div>
         )}
+        <div className="tabs">
+          <button className="btn ghost" onClick={() => useSeen.setState({ news: "" })}>What's new</button>
+          <button className="btn ghost" onClick={() => useSeen.setState({ tour: false })}>Take the tour</button>
+          <button className="btn ghost" onClick={() => openRepo("releases")}>All versions</button>
+        </div>
       </Card>
       <Card title="Keyboard shortcuts">
         <dl className="keys">
@@ -752,12 +765,12 @@ const PAGES: Record<Section, [typeof ISettings, (p: { tab: number }) => ReactNod
 // Which settings each page holds, for resetting one page.
 const PAGE_KEYS: Partial<Record<Section, (keyof Values)[]>> = {
   online: ["offline", "quality", "videoHeight", "cacheMb", "hideExplicit", "hideVideos", "country", "dlAsk", "dlVideo", "dlSound", "dlHeight", "dlCover", "dlLyrics", "dlAtOnce", "dlFolder"],
-  look: ["template", "side", "slides", "theme", "followArt", "accent", "back", "backBlur", "backSpeed", "backDim", "blur", "blurDepth", "uiSize", "font", "corners"],
+  look: ["template", "side", "slides", "theme", "followArt", "accent", "back", "mine", "backBlur", "backSpeed", "backDim", "blur", "blurDepth", "uiSize", "font", "corners"],
   player: ["seekScene", "seekTint", "seekFx", "seekFxAmount", "seekBeat", "seekSmooth", "motion", "timeLeft", "playerLayout", "coverShape", "depth", "videoFit", "videoSubs", "subSize", "subPlace", "subBox", "videoMini"],
   lyrics: ["lyricsSize", "lyricsAlign", "lyricsMotion", "lyricsSpacing", "lyricsNow", "lyricsWord", "lyricsDim", "lyricsFollow", "fromLrclib", "fromKugou", "fromNetease", "fromYoutube"],
   effects: ["beat", "beatCover", "beatBack", "beatLyrics", "visual", "pet", "pet2", "petName", "petPlace", "petSize", "petSing", "petX", "petY", "pet2X", "pet2Y"],
   playback: ["autoplay", "smartShuffle", "resume", "gapless", "prefetch", "fade", "pauseMuted"],
-  general: ["startPage", "sideMini", "sideWidth", "panelWidth", "hidden", "widget", "widgetTop", "awake"],
+  general: ["startPage", "sideMini", "sideWidth", "panelWidth", "hidden", "widget", "widgetLook", "widgetTop", "awake"],
   library: ["autoBackup"],
 };
 const SOUND0 = { on: false, preset: "Flat", gains: PRESETS.Flat, bass: 0, level: false, space: "off" as const, wet: 40, ...MOODS.Off };

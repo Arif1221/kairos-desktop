@@ -9,6 +9,7 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type { Track } from "../yt/types";
 import { inTauri } from "../lib/http";
+import { clock, isBlock, onAwake, resting, useRest } from "../lib/rest";
 import { useSettings, type Quality } from "../theme/settings";
 import { toast } from "../ui/toast";
 import { isLocalId } from "./localFiles";
@@ -81,6 +82,7 @@ export function download(tracks: Track[], want = wantNow()) {
   const keys = new Set(jobs.map((j) => j.key));
   useOffline.setState((s) => ({ queue: [...s.queue, ...jobs], failed: s.failed.filter((f) => !keys.has(f.job.key)) }));
   if (useOffline.getState().paused) return toast("Added. Downloads are paused.", { label: "Resume", run: () => pauseDownloads(false) });
+  if (resting()) return toast(`Added. Downloads go on at ${clock(useRest.getState().until)}, as YouTube needs a break.`);
   toast(fresh.length === 1 ? `Downloading “${fresh[0].title}”` : `Downloading ${fresh.length} ${want.video ? "videos" : "songs"}`);
   pump();
 }
@@ -93,7 +95,7 @@ let tally = { saved: 0, failed: 0, skipped: 0 };
 function pump() {
   const { queue, paused } = useOffline.getState();
   for (const job of queue) {
-    if (paused || running.size >= useSettings.getState().dlAtOnce) break;
+    if (paused || resting() || running.size >= useSettings.getState().dlAtOnce) break;
     if (!running.has(job.key)) void work(job);
   }
 }
@@ -101,6 +103,7 @@ function pump() {
 async function work(job: Job) {
   const { key, track } = job;
   running.add(key);
+  let held = false;
   const progress = (p: number) => isWaiting(key) && useOffline.setState((s) => ({ progress: { ...s.progress, [key]: p } }));
   progress(0);
   try {
@@ -114,8 +117,9 @@ async function work(job: Job) {
   } catch (e) {
     console.warn("[kairos] download failed", key, e);
     const said = e instanceof Error ? e.message : String(e);
-    if (isWaiting(key) && said === NO_VIDEO) tally.skipped++;
-    else if (isWaiting(key)) {
+    held = resting() && isBlock(said); // not this song's fault: it stays in the list
+    if (!held && isWaiting(key) && said === NO_VIDEO) tally.skipped++;
+    else if (!held && isWaiting(key)) {
       tally.failed++;
       const why = !navigator.onLine ? "No internet" : /not a bot|sign in|(403|429)|expired|refused/i.test(said) ? "YouTube wouldn't give this one" : said.slice(0, 160);
       useOffline.setState((s) => ({ failed: [...s.failed, { job, why }] }));
@@ -125,7 +129,7 @@ async function work(job: Job) {
   useOffline.setState((s) => {
     const progress = { ...s.progress };
     delete progress[key];
-    return { progress, queue: s.queue.filter((x) => x.key !== key) };
+    return { progress, queue: held ? s.queue : s.queue.filter((x) => x.key !== key) };
   });
   if (!running.size && !useOffline.getState().queue.length) {
     const none = tally.skipped ? `${tally.skipped === 1 ? "1 song has" : `${tally.skipped} songs have`} no video` : "";
@@ -136,6 +140,8 @@ async function work(job: Job) {
   }
   pump();
 }
+
+onAwake(() => setTimeout(pump, 10_000)); // the song that plays and the open page go first
 
 /** Pausing lets the ones that are running finish. */
 export function pauseDownloads(paused: boolean) {

@@ -22,7 +22,7 @@ export function troubleOf(message: string, online: boolean, offlineMode: boolean
 export const TROUBLES: Record<Trouble, { title: string; text: string }> = {
   offline: { title: "No internet", text: "This song starts by itself when you're back online." },
   mode: { title: "Offline mode is on", text: "This song isn't on this PC. Turn Offline mode off to stream it." },
-  blocked: { title: "YouTube needs a break", text: "It saw too many requests from this connection. Songs on this PC still play. Try again in an hour or so." },
+  blocked: { title: "YouTube needs a break", text: "It saw too many requests from this connection. Songs on this PC still play." },
   gone: { title: "This song can't be played", text: "YouTube took it down or doesn't offer it here, and no other upload of it was found." },
   cut: { title: "YouTube is cutting this song short", text: "No other full upload of it was found. Try again later." },
   file: { title: "This file won't play", text: "It may have been moved, or Kairos can't read its format." },

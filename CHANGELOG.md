@@ -3,6 +3,23 @@
 Each version's notes are also on its [release page](https://github.com/Arif1221/kairos-desktop/releases).
 The release workflow takes them from this file.
 
+## 0.10.0
+
+**New**
+- **Your own GIFs.** Pick any GIF and it plays behind the whole app, behind the lyrics and in Zen mode, with your speed, blur and fade.
+- **Zen mode does more.** Rest, breathe along with a light, or focus in rounds with a bell between them.
+- **Eleven desktop widgets.** Among the new ones: lyrics on a card, lyrics that float over your work, a record, a Zen scene, a breathing light and a focus timer.
+- **Eight still backgrounds.** Satin, paper waves, a bloom, marble, smoke, ribbed glass, dunes and a soft glow.
+- **A tour for new users**, and one look at what's new after a big update.
+
+**Better**
+- When YouTube says it got too many requests, Kairos leaves it alone for a while and tries again by itself. It tells you when, and goes on with the songs in your queue that are on this PC. Downloads wait instead of failing.
+- Backgrounds, lyrics scenes and widgets are sorted into groups.
+- Messages show at the top right, clear of the covers and the player's buttons, and the same one no longer piles up.
+
+**Fixed**
+- Changing the background with movement turned off no longer leaves the old one there.
+
 ## 0.9.1
 
 **Better**

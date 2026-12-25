@@ -12,6 +12,7 @@
 import { Constants, type Innertube } from "youtubei.js/web";
 import { useSettings } from "../theme/settings";
 import { pickUpload } from "../lib/uploads";
+import { isBlock, takeRest } from "../lib/rest";
 import { BLOCKED } from "../lib/trouble";
 import { coreTitle, movement, NOT_A_VIDEO, ownVideo, otherVersion, rankVideos, viewCount, wellKnown, type VideoHit } from "../lib/videoMatch";
 import { httpFetch } from "../lib/http";
@@ -434,7 +435,9 @@ function infoOf(yt: Innertube, id: string, client: AudioClient): Promise<Node> {
   const hit = infos.get(key);
   if (hit && Date.now() - hit.at < INFO_TTL) return hit.info;
   const info = yt.getBasicInfo(id, { client }).then((i: Node) => {
-    if (i.playability_status?.status !== "OK") throw new Error(i.playability_status?.reason || "YouTube won't play this.");
+    const { status, reason } = i.playability_status ?? {};
+    if (isBlock(reason)) takeRest(); // its "not a bot" question is about this whole connection
+    if (status !== "OK") throw new Error(reason || "YouTube won't play this.");
     return i;
   });
   infos.delete(key);

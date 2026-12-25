@@ -1,6 +1,7 @@
 // Live wallpapers: smooth scenes that the graphics chip works out dot by dot, in the colours of the cover.
 
 import { paint } from "./sceneArt";
+import { isStill, STILLS, type StillId } from "./stillArt";
 
 type G = OffscreenCanvasRenderingContext2D;
 type Frame = (g: G, t: number, p: { level: number; kick: number }) => void;
@@ -32,6 +33,13 @@ void main() {
   vec2 uv = gl_FragCoord.xy / R, p = vec2((uv.x - .5) * R.x / R.y, uv.y);
   vec2 v = uv - .5; // the corners a little darker
   o = vec4(scene(uv, p) * (1. - (1. - D) * .55 * smoothstep(.12, .56, dot(v, v))) + (hash(gl_FragCoord.xy) - .5) / 160., 1); // the grain hides the steps in soft colours
+}`;
+// A still one is painted once, so every dot can be worked out four times, for smooth edges.
+const ONCE = `
+void main() {
+  vec3 c = vec3(0); vec2 v = gl_FragCoord.xy / R - .5;
+  for (int i = 0; i < 4; i++) { vec2 uv = (gl_FragCoord.xy + vec2(i % 2, i / 2) * .5 - .25) / R; c += scene(uv, vec2((uv.x - .5) * R.x / R.y, uv.y)) * .25; }
+  o = vec4(c * (1. - (1. - D) * .4 * smoothstep(.12, .56, dot(v, v))) + (hash(gl_FragCoord.xy) - .5) / 110., 1);
 }`;
 
 const LIVE = {
@@ -304,18 +312,19 @@ export function rgbOf(hsl: string): number[] {
 }
 
 let gl: WebGL2RenderingContext | null = null;
-const made = new Map<LiveId, WebGLProgram>();
+const shader = (id: LiveId | StillId) => (isStill(id) ? STILLS[id] : LIVE[id]);
+const made = new Map<LiveId | StillId, WebGLProgram>();
 /** The graphics chip, asked for again when it was lost (a driver that restarted). */
 function chip() {
   if (gl && !gl.isContextLost()) return gl;
   made.clear();
   return (gl = new OffscreenCanvas(1, 1).getContext("webgl2", { alpha: false, antialias: false, depth: false }));
 }
-function program(gl: WebGL2RenderingContext, id: LiveId) {
+function program(gl: WebGL2RenderingContext, id: LiveId | StillId) {
   const old = made.get(id);
   if (old) return old;
   const all = gl.createProgram();
-  for (const [kind, code] of [[gl.VERTEX_SHADER, "#version 300 es\nvoid main() { gl_Position = vec4(gl_VertexID == 1 ? 3 : -1, gl_VertexID == 2 ? 3 : -1, 0, 1); }"], [gl.FRAGMENT_SHADER, HEAD + LIVE[id].code + TAIL]] as const) {
+  for (const [kind, code] of [[gl.VERTEX_SHADER, "#version 300 es\nvoid main() { gl_Position = vec4(gl_VertexID == 1 ? 3 : -1, gl_VertexID == 2 ? 3 : -1, 0, 1); }"], [gl.FRAGMENT_SHADER, HEAD + shader(id).code + (isStill(id) ? ONCE : TAIL)]] as const) {
     const part = gl.createShader(kind)!;
     gl.shaderSource(part, code);
     gl.compileShader(part);
@@ -327,7 +336,7 @@ function program(gl: WebGL2RenderingContext, id: LiveId) {
 }
 
 /** Has the driver prepare a wallpaper on its own time. Drawing at once would hold up the whole app for up to half a second. */
-export async function ready(id: LiveId) {
+export async function ready(id: LiveId | StillId) {
   const gl = chip(), later = gl?.getExtension("KHR_parallel_shader_compile");
   if (!gl) return;
   const all = program(gl, id);
@@ -335,10 +344,10 @@ export async function ready(id: LiveId) {
   if (!gl.getProgramParameter(all, gl.LINK_STATUS) && !gl.isContextLost()) console.error(id, ...gl.getAttachedShaders(all)!.map((part) => gl.getShaderInfoLog(part)));
 }
 
-/** Starts a live wallpaper of `w` by `h` dots. `day`: for the light theme. */
-export function live(id: LiveId, w: number, h: number, accent: [number, number, number], day: boolean): Frame {
+/** Starts a live wallpaper, or a still one, of `w` by `h` dots. `day`: for the light theme. */
+export function live(id: LiveId | StillId, w: number, h: number, accent: [number, number, number], day: boolean): Frame {
   const { c } = paint(w, h, accent);
-  const inks = LIVE[id].colours.map(([l, s, turn]) => (day ? c(82 + l * 0.17, s * 1.1, turn) : c(l, s, turn)));
+  const inks = shader(id).colours.map(([l, s, turn]) => (day ? c(82 + l * 0.17, s * 1.1, turn) : c(l, s, turn)));
   const colours = new Float32Array(inks.flatMap(rgbOf));
   return (g, t, p) => {
     const gl = chip();

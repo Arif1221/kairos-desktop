@@ -1,3 +1,4 @@
+import { BREATHS, breathAt, focusAt, PLANS } from "../src/player/zenTime.ts";
 import { cleanMood, makeSound, moodName, MOODS, ring, SOUND_IDS, SPACES, under, zenTurn } from "../src/player/sounds.ts";
 import { around, calmStorage } from "../src/player/keep.ts";
 import { best, freeText, readings } from "../src/lib/lyricsMatch.ts";
@@ -202,6 +203,7 @@ test("finds the video in a YouTube link", () => {
   assert.equal(linkId("dandelions official video"), null);
 });
 
+import { blockText, isBlock, nextRest, RESTING } from "../src/lib/rest.ts";
 import { nextThat, troubleOf } from "../src/lib/trouble.ts";
 
 test("tells what went wrong with a song", () => {
@@ -361,4 +363,38 @@ test("Zen's timer keeps the time it has left over a pause", () => {
   assert.deepEqual(zenTurn(zenTurn({ going: true, until: 0, kept: 0 }, 1000), 2000), { going: true, until: 0, kept: 0 });
   // Paused just as it ran out: it ends on the next play, and doesn't turn into no timer.
   assert.equal(zenTurn(zenTurn({ going: true, until: 1000, kept: 0 }, 1000), 2000).until, 2001);
+});
+
+test("Zen's breathing goes through its parts and leaves out the ones without time", () => {
+  assert.deepEqual(breathAt(BREATHS.calm, 0), { step: 0, long: 4, left: 4 });
+  assert.deepEqual(breathAt(BREATHS.calm, 4), { step: 2, long: 6, left: 6 }); // no holding
+  assert.equal(breathAt(BREATHS.calm, 9.9).step, 2);
+  assert.equal(breathAt(BREATHS.calm, 10).step, 0);
+  assert.equal(breathAt(BREATHS.box, 15).step, 3);
+});
+
+test("Zen's focus rounds turn from work to rest and back", () => {
+  assert.deepEqual(focusAt(PLANS.usual, 0), { working: true, round: 1, long: 1500, left: 1500 });
+  assert.deepEqual(focusAt(PLANS.usual, 1500), { working: false, round: 1, long: 300, left: 300 });
+  assert.deepEqual(focusAt(PLANS.usual, 1800), { working: true, round: 2, long: 1500, left: 1500 });
+});
+
+test("your own GIF is a background a backup can bring back", () => {
+  assert.deepEqual(clean({ back: "mine", scene: "mine", mine: 7, widgetLook: "line" }), { back: "mine", scene: "mine", mine: 7, widgetLook: "line" });
+});
+
+test("leaves YouTube alone for longer each time it asks for a break", () => {
+  const min = 60_000, t0 = 1e12;
+  let r = { until: 0, last: 0, tries: 0 };
+  const waits = [1, 2, 3, 4, 5].reduce<number[]>((all) => {
+    const now = r.last || t0;
+    r = nextRest(r, now);
+    const wait = (r.until - now) / min;
+    r = { ...r, last: r.until, until: 0 };
+    return [...all, wait];
+  }, []);
+  assert.deepEqual(waits, [15, 30, 60, 120, 120]);
+  assert.equal((nextRest(r, r.last + 200 * min).until - r.last) / min - 200, 15); // hours without trouble: short again
+  assert.match(blockText(0), /in an hour or so/);
+  assert.ok(isBlock(RESTING) && isBlock("Sign in to confirm you’re not a bot") && !isBlock("Sign in to confirm your age") && !isBlock(undefined));
 });

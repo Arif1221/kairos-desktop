@@ -16,7 +16,7 @@ import { useMenu, type MenuItem } from "./common";
 import { usePanel } from "./nav";
 import { useBeat } from "./effects";
 import { isKinetic, KINETIC, KineticStage } from "./kinetic";
-import { Scene, SceneView, useSceneOf, VIEW_NAMES } from "./scene";
+import { Scene, SceneView, useSceneOf, useViews, VIEW_HEADS } from "./scene";
 import { ALIGNS, named, Part, Pick, scenePic, Segs, SIZES, Slider, Switch, Toggle } from "./controls";
 import { IClock, IEdit, IExpand, IScene, IShrink, ITranslate } from "./icons";
 import { LyricsEmpty, LyricsWait } from "./states";
@@ -117,7 +117,7 @@ const ScenePanel = () => (
   <>
     <Part title="Show"><Pick of="watch" label="Show" list={[["off", "Lyrics"], ["behind", "Lyrics on a scene"], ["only", "Scene"]]} /></Part>
     {/* Picking a scene is asking to see it. */}
-    <Part title="Scene"><Pick of="scene" label="Scene" list={[["auto", "By song"], ...named(VIEW_NAMES)]} pic={scenePic} also={() => (useSettings.getState().watch === "off" ? { watch: "behind" } : {})} /></Part>
+    <Part title="Scene"><Pick of="scene" label="Scene" heads={VIEW_HEADS} list={useViews()} pic={scenePic} also={() => (useSettings.getState().watch === "off" ? { watch: "behind" } : {})} /></Part>
     <Slider of="backSpeed" title="Speed" min={0} max={300} unit="%" />
     <Switch of="scenes" title="Also where there are no lyrics" />
   </>

@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { cancelDownloads, clearCache, download, pauseDownloads, removeSaved, removeVideos, retryDownloads, sizeText, useOffline, type Job, type Saved, type SavedVideo, wantNow } from "../library/offline";
+import { clock, useRest } from "../lib/rest";
 import { useSettings } from "../theme/settings";
 import { Art, confirmed } from "./common";
 import { ManagedList } from "./lists";
@@ -114,6 +115,7 @@ const what = (j: Job) => `${j.track.artists.map((a) => a.name).join(", ")}${j.wa
 
 function Running() {
   const { queue, paused, progress } = useOffline();
+  const until = useRest((r) => r.until);
   const [all, setAll] = useState(false);
   if (!queue.length) return null;
   const now = queue.filter((j) => progress[j.key] !== undefined);
@@ -125,7 +127,7 @@ function Running() {
   return (
     <section className="dl-panel" aria-label="Downloading now">
       <div className="import-top">
-        <h2>{paused ? "Paused" : "Downloading"} · {count} left</h2>
+        <h2>{paused ? "Paused" : until && !now.length ? `YouTube needs a break, going on at ${clock(until)}` : "Downloading"} · {count} left</h2>
         <div className="tabs">
           <button className="btn sm" onClick={() => pauseDownloads(!paused)}>{paused ? "Resume" : "Pause"}</button>
           <button className="btn sm ghost" onClick={() => void stop()}>Cancel all</button>

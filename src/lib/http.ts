@@ -3,6 +3,7 @@
 
 import { fetch as tauriFetch } from "@tauri-apps/plugin-http";
 import { inTauri } from "./inTauri";
+import { resting, RESTING, takeRest } from "./rest";
 import { useSettings } from "../theme/settings";
 
 export { inTauri };
@@ -50,9 +51,17 @@ export const OFFLINE = "Offline mode is on. Turn it off in Settings, Online.";
 
 export async function httpFetch(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
   if (useSettings.getState().offline) throw new Error(OFFLINE);
-  if (!inTauri) return fetch(input, init);
   const req = input instanceof Request ? input : null;
   const url = req ? req.url : input.toString();
+  if (!YOUTUBE.test(new URL(url, "http://localhost").hostname)) return send(url, req, input, init);
+  if (resting()) throw new Error(RESTING);
+  const res = await send(url, req, input, init);
+  if (res.status === 429) takeRest();
+  return res;
+}
+
+async function send(url: string, req: Request | null, input: RequestInfo | URL, init: RequestInit): Promise<Response> {
+  if (!inTauri) return fetch(input, init);
   const method = init.method ?? req?.method ?? "GET";
   let body = init.body ?? null;
   if (body == null && req && method !== "GET" && method !== "HEAD") body = await req.arrayBuffer();

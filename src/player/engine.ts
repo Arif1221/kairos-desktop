@@ -19,6 +19,7 @@ import { lyricsPlan } from "../lib/lyricsLoad";
 import type { AudioSource, Track } from "../yt/types";
 import { inTauri, OFFLINE } from "../lib/http";
 import { cutOff, useNet } from "../lib/online";
+import { clock, endRest, onAwake, useRest } from "../lib/rest";
 import { BLOCKED, GONE, nextThat, troubleOf, TROUBLES, type Trouble } from "../lib/trouble";
 import { useLibrary } from "../library/store";
 import { toast } from "../ui/toast";
@@ -521,7 +522,14 @@ function failed(track: Track, msg: string, trouble: Trouble, wanted: boolean) {
     toast(TROUBLES[trouble].title, here > 0 ? { label: "Play what's on this PC", run: () => store.getState().playAt(here) } : undefined);
     return;
   }
-  if (trouble === "blocked") return toast(`${TROUBLES.blocked.title}: ${TROUBLES.blocked.text}`);
+  if (trouble === "blocked") {
+    // The music goes on with what is on this PC.
+    const here = wanted && s.repeat !== "one" ? nextThat(s.queue, s.index, s.repeat === "all", (t) => isHere(t) && !skipLocal.has(t.id)) : -1; // not a file that just wouldn't open
+    const { until } = useRest.getState();
+    if (here < 0) return toast(`${TROUBLES.blocked.title}. ${until ? `Kairos tries again by itself at ${clock(until)}.` : "Try again later."}`);
+    toast(`${TROUBLES.blocked.title}, so the songs on this PC play for now.`);
+    return s.playAt(here);
+  }
   // Go on past a broken song, but stop after 3 in a row so we don't race through the queue.
   const more = s.repeat !== "one" && (s.index < s.queue.length - 1 || (s.repeat === "all" && s.queue.length > 1));
   if (wanted && more && ++failures < 3) {
@@ -549,7 +557,16 @@ useSettings.subscribe((s, was) => {
   if (was.offline && !s.offline && trouble === "mode" && cur) void load(cur, position, true);
 });
 
+// The song that YouTube held back is made ready again. It waits for you, as that can be hours later.
+onAwake(() => setTimeout(async () => {
+  const cur = store.getState().current();
+  if (!cur || store.getState().trouble !== "blocked") return;
+  await load(cur, store.getState().position, false);
+  if (loadedId === cur.id && !store.getState().trouble) toast("YouTube is answering again", { label: "Play", run: tryAgain });
+}, 500));
+
 export function tryAgain() {
+  endRest();
   const cur = store.getState().current();
   if (cur) void load(cur, store.getState().position, true);
 }

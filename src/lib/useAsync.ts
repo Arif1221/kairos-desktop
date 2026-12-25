@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useNet } from "./online";
+import { onAwake } from "./rest";
 import { useSettings } from "../theme/settings";
 
 const memo = new Map<string, unknown>();
@@ -60,7 +61,7 @@ export function useAsync<T>(key: string | null, load: () => Promise<T>): Async<T
     if (!missed) return;
     let t = 0;
     const again = () => (t = window.setTimeout(() => setNonce((n) => n + 1), 1000));
-    const off = [useNet.subscribe((n, was) => void (n.online && !was.online && again())), useSettings.subscribe((s, was) => void (was.offline && !s.offline && again()))];
+    const off = [useNet.subscribe((n, was) => void (n.online && !was.online && again())), useSettings.subscribe((s, was) => void (was.offline && !s.offline && again())), onAwake(() => setNonce((n) => n + 1))];
     return () => {
       clearTimeout(t);
       off.forEach((stop) => stop());

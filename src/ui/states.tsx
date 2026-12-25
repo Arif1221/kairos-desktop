@@ -6,6 +6,7 @@ import { goOnSimilar, isHere, next, startSomething, tryAgain } from "../player/e
 import { useLibrary } from "../library/store";
 import { useOffline } from "../library/offline";
 import { cutOff, useCutOff } from "../lib/online";
+import { blockText, endRest, isBlock, useRest } from "../lib/rest";
 import { nextThat, TROUBLES } from "../lib/trouble";
 import { useSettings } from "../theme/settings";
 import { useNav } from "./nav";
@@ -35,16 +36,17 @@ export function Unreachable({ message, retry }: { message: string; retry?: () =>
   const cut = useCutOff();
   const kept = useOffline((s) => Object.keys(s.saved).length);
   const [open, setOpen] = useState(false);
-  const blocked = /not a bot|status code (403|429)/i.test(message);
+  const until = useRest((r) => r.until);
+  const blocked = !!until || isBlock(message);
   const [title, text] =
     cut === "mode" ? ["Offline mode is on", "This page comes from YouTube Music. Turn Offline mode off to open it."]
     : cut ? ["No internet", "This page opens by itself when you're back online."]
-    : blocked ? ["YouTube needs a break", "It saw too many requests from this connection. Try again in an hour or so."]
+    : blocked ? [TROUBLES.blocked.title, blockText(until)]
     : ["This page didn't load", "YouTube Music didn't answer. It's usually back in a moment."];
   return (
     <div className="page" role="alert">
       <Empty icon={cut ? IWifiOff : IWarn} title={title} text={text}>
-        {cut === "mode" ? <button className="btn primary" onClick={goOnline}>Turn it off</button> : retry && <button className="btn primary" onClick={retry}>Try again</button>}
+        {cut === "mode" ? <button className="btn primary" onClick={goOnline}>Turn it off</button> : retry && <button className="btn primary" onClick={() => (endRest(), retry())}>Try again</button>}
         {(cut || blocked) && kept > 0 && <button className="btn" onClick={openDownloads}>Songs on this PC</button>}
         {!cut && <button className="btn ghost" aria-expanded={open} onClick={() => setOpen(!open)}>Details</button>}
       </Empty>
@@ -58,8 +60,9 @@ export function SongTrouble() {
   const trouble = usePlayer((s) => s.trouble);
   const more = usePlayer((s) => s.index < s.queue.length - 1 || s.repeat === "all");
   const here = usePlayer((s) => (s.trouble === "offline" || s.trouble === "mode" ? nextThat(s.queue, s.index, false, isHere) : -1));
+  const until = useRest((r) => r.until);
   if (!trouble) return null;
-  const { title, text } = TROUBLES[trouble];
+  const { title, text } = trouble === "blocked" ? { ...TROUBLES.blocked, text: blockText(until) } : TROUBLES[trouble];
   const net = trouble === "offline" || trouble === "mode";
   return (
     <div className="np-trouble" role="alert">

@@ -176,6 +176,7 @@ h2 { font-size: 20px; font-weight: 650; line-height: 1.25; }
 .now > .playerbar { background: none; }
 /* A drawn background (ui/backdrop.tsx) goes on behind the player too; a video still gets its own. */
 .drawn, .drawn canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.drawn canvas { transition: opacity 0.6s ease; }
 [data-back="drawn"] .app:not(:has(> .watch)) > .backdrop::after { background: linear-gradient(transparent 58%, rgb(var(--bg) / 0.86) 88%); } /* the title and buttons stay readable */
 [data-back="drawn"] :is(.sleeve, .app:not(.now) > .playerbar) { background: rgb(var(--bg) / 0.72); }
 /* The side menu and the bars let the drawing through, under a thin wash of the page's colour for their text. */
@@ -191,6 +192,11 @@ h2 { font-size: 20px; font-weight: 650; line-height: 1.25; }
 .s-slide b { width: 48px; font-size: 14px; font-weight: 600; }
 .s-row .s-slide b { display: none; } /* the row has its name */
 .menu-node .s-slide { width: 100%; }
+.own-first { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 100%; padding: 26px 18px; border-radius: 16px; border: 2px dashed rgb(var(--text) / 0.3); text-align: center; }
+.own-first:hover { border-color: rgb(var(--accent)); background: rgb(var(--hover)); }
+.own-first b { font-size: 15px; }
+.own-tools { display: flex; flex-wrap: wrap; gap: 8px; }
+.tile-gif { display: grid; place-items: center; width: 100%; height: 100%; font-weight: 800; letter-spacing: 0.06em; color: #fff; background: linear-gradient(120deg, #ff7a59, #c678f0 55%, #45b4f0); }
 .back-sliders { display: flex; flex-direction: column; gap: 10px; padding-top: 14px; border-top: 1px solid rgb(var(--line)); }
 .s-slide input { flex: 1; min-width: 0; }
 .s-slide input[type="range"] { height: 24px; }
@@ -290,6 +296,8 @@ button, .card, .qp, .lib-tile { -webkit-tap-highlight-color: transparent; }
 .seg.many { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); width: 100%; }
 .seg.many button { padding: 0 8px; }
 .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(108px, 1fr)); gap: 10px; width: 100%; }
+.tiles-head { grid-column: 1 / -1; margin-top: 10px; font-size: 13px; font-weight: 700; color: rgb(var(--text) / 0.72); text-align: left; }
+.tiles-head:first-child { margin-top: 0; }
 .tiles > button { display: flex; flex-direction: column; gap: 7px; min-width: 0; font-size: 13px; font-weight: 600; line-height: 1.25; text-align: center; align-items: center; color: rgb(var(--text) / 0.86); }
 .tile-pic { position: relative; display: grid; place-items: center; width: 100%; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 12px; background: rgb(var(--text) / calc(0.08 * var(--up))); box-shadow: inset 0 0 0 1px rgb(var(--line)); transition: transform 0.16s var(--out); }
 .tiles > button:hover .tile-pic { transform: scale(1.03); }
@@ -995,12 +1003,12 @@ button.time:hover { color: rgb(var(--text)); }
 .menu.sub:has(.sub) { max-height: none; overflow: visible; }
 .to-left .menu.sub { left: auto; right: 100%; }
 .has-sub:hover > .menu.sub, .has-sub:focus-within > .menu.sub { display: block; }
-.toasts { position: fixed; left: 50%; bottom: calc(var(--bar-h) + 16px); transform: translateX(-50%); z-index: 90; display: flex; flex-direction: column; gap: 8px; align-items: center; pointer-events: none; }
-.now > .toasts { bottom: 128px; } /* clear of the player's buttons */
-.toast { padding: 10px 16px; border-radius: var(--r); background: rgb(var(--ink)); color: rgb(var(--ink-on)); font-weight: 550; animation: enter 0.2s var(--out); max-width: 70vw; }
-
-.toast:has(button) { display: flex; align-items: center; gap: 14px; pointer-events: auto; }
-.toast button { font-weight: 700; text-decoration: underline; }
+/* Always the same corner, under the window's buttons: clear of the covers, the player and the control panel. */
+.toasts { position: fixed; right: 18px; top: calc(var(--top-h) + 8px); z-index: 90; display: flex; flex-direction: column; gap: 8px; align-items: flex-end; pointer-events: none; }
+.toast { display: flex; align-items: center; gap: 14px; min-height: 44px; max-width: min(400px, 100vw - 36px); padding: 6px 16px; border-radius: 14px; border: 1px solid rgb(var(--line)); background: rgb(var(--pop)); color: rgb(var(--text)); box-shadow: 0 10px 28px rgb(0 0 0 / 0.3); font-weight: 600; animation: toast 0.28s var(--out); }
+.toast:has(button) { padding-right: 7px; pointer-events: auto; }
+.toast button { flex: none; height: 32px; padding: 0 13px; border-radius: 10px; font-weight: 700; background: rgb(var(--ink)); color: rgb(var(--ink-on)); }
+@keyframes toast { from { opacity: 0; transform: translateX(24px); } }
 
 /* ---- motion ---- */
 @keyframes enter { from { opacity: 0; transform: translateY(8px); } }

@@ -49,6 +49,7 @@ pub fn run() {
             update::update_install,
             taskbar::taskbar_state,
             widget::widget_open,
+            widget::widget_size,
             widget::widget_top,
             widget::widget_close
         ])

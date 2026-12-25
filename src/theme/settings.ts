@@ -10,7 +10,7 @@ export const LOOKS = ["marquee", "studio", "sleeve"] as const;
 export const CHOICES = {
   theme: ["dark", "light", "black", "system"], // system: light or dark, whichever Windows uses
   template: LOOKS, // overall look: layout, corners, type
-  back: ["cover", "live", "silk", "aurora", "ocean", "nebula", "glass", "snow", "pixels", "room", "train", "coast", "falls", "shop", "auto", "town", "sea", "hills"], // what is behind the app: the blurred cover, a live wallpaper, a pixel-art loop or a crayon drawing (live, pixels, auto: each song has its own)
+  back: ["cover", "live", "silk", "aurora", "ocean", "nebula", "glass", "snow", "still", "satin", "waves", "bloom", "marble", "smoke", "reeded", "dunes", "aura", "pixels", "room", "train", "coast", "falls", "shop", "auto", "town", "sea", "hills", "mine"], // what is behind the app: the blurred cover, a live wallpaper, a still one, a pixel-art loop, a crayon drawing (live, still, pixels, auto: each song has its own) or your own GIF
   blur: ["soft", "strong", "off"], // how much of the blurred cover shows behind the app
   blurDepth: ["clear", "soft", "dreamy"], // how blurred it is
   font: ["look", "urbanist", "segoe", "serif", "mono"],
@@ -33,9 +33,10 @@ export const CHOICES = {
   seekSmooth: ["crisp", "smooth", "silky"], // how softly it does that
   motion: ["off", "slow", "normal", "fast"], // how fast scene animations run
   beat: ["off", "gentle", "normal", "strong"], // effects that follow the sound
-  scene: ["auto", "rain", "drive", "fire", "lights", "deep", "lanterns", "silk", "aurora", "ocean", "nebula", "glass", "snow", "room", "train", "coast", "falls", "shop", "town", "sea", "hills"], // the picture to watch: a scene, or one of the backgrounds; auto: each song has its own scene
+  scene: ["auto", "rain", "drive", "fire", "lights", "deep", "lanterns", "silk", "aurora", "ocean", "nebula", "glass", "snow", "satin", "waves", "bloom", "marble", "smoke", "reeded", "dunes", "aura", "room", "train", "coast", "falls", "shop", "town", "sea", "hills", "mine"], // the picture to watch: a scene, or one of the backgrounds; auto: each song has its own scene
   watch: ["off", "behind", "only"], // that scene behind the lyrics, or in their place
   visual: ["off", "bars", "wave", "dots"], // moving picture of the sound behind the full player
+  widgetLook: ["card", "slim", "cover", "record", "poster", "tape", "lyrics", "line", "scene", "breathe", "focus"], // the design of the desktop widget
   pet: PETS,
   pet2: PETS, // a friend for it
   petPlace: ["roam", "corner", "seek"],
@@ -61,6 +62,7 @@ export type Pet = Pick<"pet">;
 export type Values = { [K in keyof typeof CHOICES]: Pick<K> } & {
   followArt: boolean; // accent colour taken from the playing cover
   accent: string; // the accent when it doesn't follow the cover, as #rrggbb
+  mine: number; // which of your own GIFs (library/ownPics.ts); 0: by song
   backBlur: number; // of a drawn background, in pixels
   backSpeed: number; // of backgrounds and scenes, in percent
   backDim: number; // how much of the page's own colour lies over it, in percent
@@ -156,6 +158,7 @@ export const DEFAULTS: Values = {
   videoFit: "contain",
   followArt: true,
   accent: "#f0b13c",
+  mine: 0,
   backBlur: 4,
   backSpeed: 100,
   backDim: 25,
@@ -172,6 +175,7 @@ export const DEFAULTS: Values = {
   pet2X: 0.3,
   pet2Y: 0.86,
   widget: false,
+  widgetLook: "card",
   widgetTop: true,
   sideWidth: SIDE.usual,
   panelWidth: 0,

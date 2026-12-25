@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
+import { useOwnPics } from "./library/ownPics";
 import { usePlayer } from "./player/store";
 import { Board, showBoard, useBoard } from "./ui/board";
 import { seekBy, shownVideo, toggle, next, prev, useVideo } from "./player/engine";
@@ -22,6 +23,8 @@ import { Drawn } from "./ui/backdrop";
 import { BeatBackdrop } from "./ui/effects";
 import { WindowPet } from "./ui/pets";
 import { Settings } from "./ui/settings";
+import { useSeen, NEWS } from "./lib/seen";
+import { News, Tour } from "./ui/welcome";
 import { Zen } from "./ui/zen";
 import { useZen } from "./player/mood";
 import { MiniVideo, wholeScreen } from "./ui/video";
@@ -91,7 +94,9 @@ function meltOver() {
  * and --panel, the player's plain colour when there is no picture.
  */
 function useTheme() {
-  const { template, motion, theme: chosen, followArt, accent, back: behindIs, blur, blurDepth, font, corners } = useSettings();
+  const { template, motion, theme: chosen, followArt, accent, back, blur, blurDepth, font, corners } = useSettings();
+  const none = useOwnPics((o) => !o.list.length);
+  const behindIs = back === "mine" && none ? "cover" : back;
   const playing = usePlayer((s) => s.queue[s.index]?.thumb);
   // One picture per song: read, blurred and melted in once, whatever page or slide is up.
   // Marquee's pages lend theirs only until something plays.
@@ -111,8 +116,8 @@ function useTheme() {
       const dark = c && blur !== "off" && !black; // behind videos
       const showing = dark && !drawn;
       const colour = (followArt && c?.accent) || rgb(accent);
-      const back = c && (theme === "light" ? c.pale ?? c.deep : c.deep);
-      const spot = back?.spot;
+      const pale = c && (theme === "light" ? c.pale ?? c.deep : c.deep);
+      const spot = pale?.spot;
       // Marquee lays a colour of the cover over the blurred cover, where the others use the theme's own.
       // With the blur off, that colour is all there is.
       const marquee = template === "marquee";
@@ -128,11 +133,11 @@ function useTheme() {
       const shade = dark ? cover(BLACK, c.deep.spot, WHITE, 0, 5.6) : 0;
       css("--hot", light ? tune(colour, WHITE, theme, 3.2) : pastel(colour)); // the player's buttons and seek bar
       css("--panel", black ? BLACK : light ? mix(WHITE, plain, 0.86) : deep(plain));
-      root.style.setProperty("--cover", back && showing ? `url(${back.url})` : "none");
+      root.style.setProperty("--cover", pale && showing ? `url(${pale.url})` : "none");
       root.style.setProperty("--cover-deep", dark ? `url(${c.deep.url})` : "none");
       root.style.setProperty("--tint", String(tint));
       root.style.setProperty("--shade", String(shade));
-      root.style.setProperty("--cover-player", showing && back ? `url(${back.url})` : "none");
+      root.style.setProperty("--cover-player", showing && pale ? `url(${pale.url})` : "none");
       root.style.setProperty("--veil", String(!showing ? 0 : light ? 0.3 : shade));
     };
     let again = 0;
@@ -367,6 +372,12 @@ export default function App() {
     };
   }, []);
   const zen = useZen((z) => z.on);
+  const seen = useSeen();
+  const [settled, setSettled] = useState(false); // the opening is over
+  useEffect(() => {
+    const t = setTimeout(setSettled, 1800, true);
+    return () => clearTimeout(t);
+  }, []);
   useEffect(watchTilt, []);
   useTheme();
   useWindow();
@@ -405,6 +416,7 @@ export default function App() {
       <WindowPet />
       <Board />
       {zen && <Zen />}
+      {!seen.tour ? <Tour /> : seen.news !== NEWS && settled && !zen && <News />}
       <MenuLayer />
       <SheetLayer />
       <AskLayer />

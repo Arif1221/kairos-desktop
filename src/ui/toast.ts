@@ -9,7 +9,7 @@ export const useToasts = create<Toasts>((set) => ({
   list: [],
   show: (text, action) => {
     const id = next++;
-    set((s) => ({ list: [...s.list.slice(-2), { id, text, action }] }));
+    set((s) => ({ list: [...s.list.filter((t) => t.text !== text).slice(-2), { id, text, action }] }));
     setTimeout(() => useToasts.getState().hide(id), action ? 7000 : 2800); // time to reach Undo
   },
   hide: (id) => set((s) => ({ list: s.list.filter((t) => t.id !== id) })),

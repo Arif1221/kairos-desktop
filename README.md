@@ -56,7 +56,7 @@ The songs, artists and covers in these pictures are made up.
 
 **Lyrics**
 - Synced lyrics from LRCLIB, KuGou, NetEase and YouTube Music, word by word where available
-- Moving backgrounds behind the whole app, in the colours of the cover, with speed, blur and fade to choose: live wallpapers (silk, a northern sky, a moonlit sea, a nebula, rain on glass, a winter night), pixel-art loops (a rainy room, the last train, a sunset coast, a waterfall, a noodle shop) and crayon drawings (a night town, underwater, flower hills)
+- Moving backgrounds behind the whole app, in the colours of the cover, with speed, blur and fade to choose: live wallpapers (silk, a northern sky, a moonlit sea, a nebula, rain on glass, a winter night), still ones (satin, paper waves, a flower, marble, smoke, ribbed glass, dunes, a soft glow), pixel-art loops (a rainy room, the last train, a sunset coast, a waterfall, a noodle shop) and crayon drawings (a night town, underwater, flower hills)
 - Six drawn scenes that move with the music, such as a night drive or northern lights, behind the lyrics or in their place. Any background of the app can go there too
 - 7 styles, from a scrolling list to karaoke, with a live preview in Settings
 - Translation, your own edits, and a timing offset for each song

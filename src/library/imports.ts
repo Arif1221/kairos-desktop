@@ -2,6 +2,7 @@
 
 import { create } from "zustand";
 import { httpFetch } from "../lib/http";
+import { resting } from "../lib/rest";
 import { appleSongs, deezerSongs, likeness, linkFrom, MAYBE, searchText, shortLink, songsFrom, spotifySong, spotifySongs, SURE, type Link, type Listing, type Wanted } from "../lib/importText";
 import { yt } from "../yt/client";
 import * as music from "../yt/music";
@@ -157,6 +158,7 @@ export async function searchWaiting() {
         misses = 0;
         row = best >= MAYBE ? { options, track: options[0], use: true, state: best >= SURE ? "found" : "check" } : { options, state: "missing" };
       } catch {
+        if (mine === run && resting()) return stopImport(); // it stays waiting, to go on with later
         misses++;
         row = { state: "failed" };
       }

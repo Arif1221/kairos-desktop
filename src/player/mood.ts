@@ -3,27 +3,41 @@
 
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import { players, sleepFade } from "./engine";
+import { pauseNow, players, sleepFade } from "./engine";
 import { strength, useSound } from "./sound";
 import { MOODS, RATE, SOUND_IDS, under, type Mix, type SoundId } from "./sounds";
 import { usePlayer } from "./store";
+import type { Breath, Plan } from "./zenTime";
 
 type ZenState = {
   on: boolean;
+  out: boolean; // its sounds play from the desktop widget, without Zen mode
   going: boolean;
   mood: string; // the scene
   mix: Mix; // its sounds, which you can change
   volume: number;
   until: number; // when the timer ends, or 0
   kept: number; // the ms it had left when you paused, or 0
+  view: number; // one of your own GIFs instead of the mood's scene, or 0
+  mode: "rest" | "breathe" | "focus";
+  breath: Breath;
+  plan: Plan;
+  since: number; // when breathing or focus last went on
+  gone: number; // the ms it had done before that
   fade: number; // 1 until the timer's last seconds
 };
 /** Zen mode (ui/zen.tsx): only the sounds, with a mix of their own. */
 export const useZen = create<ZenState>()(
-  persist((): ZenState => ({ on: false, going: true, mood: "Deep forest", mix: MOODS["Deep forest"].mix, volume: 0.7, until: 0, kept: 0, fade: 1 }), {
-    name: "kairos.zen", partialize: ({ mood, mix, volume }) => ({ mood, mix, volume }),
+  persist((): ZenState => ({ on: false, out: false, going: true, mood: "Deep forest", mix: MOODS["Deep forest"].mix, volume: 0.7, view: 0, mode: "rest", breath: "calm", plan: "usual", since: 0, gone: 0, until: 0, kept: 0, fade: 1 }), {
+    name: "kairos.zen", partialize: ({ mood, mix, volume, view, mode, breath, plan }) => ({ mood, mix, volume, view, mode, breath, plan }),
   }),
 );
+
+/** The sounds of Zen mode, but not the mode: for the desktop widget. */
+export function soundsOut(out: boolean) {
+  if (out) pauseNow();
+  useZen.setState(out ? { out, going: true, until: 0, kept: 0, fade: 1 } : { out });
+}
 
 type Voice = { gain: GainNode; src: AudioBufferSourceNode | null };
 let ctx: AudioContext | null = null;
@@ -69,20 +83,44 @@ function sit() {
   seat.gain.setTargetAtTime(under(song), ctx!.currentTime, 0.8);
 }
 
+/** A small bronze bell, for when a round of focus begins or ends. */
+export function bell() {
+  const { volume } = useZen.getState(), air = (ctx ??= build());
+  void air.resume();
+  const t = air.currentTime + 0.05;
+  // The tones of a struck bowl aren't a chord; the high ones die first.
+  for (const [ratio, loud, secs] of [[1, 0.5, 5], [2.71, 0.22, 3], [5.18, 0.1, 1.6], [8.2, 0.04, 0.8]]) {
+    const tone = new OscillatorNode(air, { frequency: 392 * ratio }), hit = new GainNode(air, { gain: 0 });
+    hit.gain.setValueAtTime(0, t);
+    hit.gain.linearRampToValueAtTime(loud * 0.5 * Math.max(0.1, volume), t + 0.008);
+    hit.gain.exponentialRampToValueAtTime(1e-4, t + secs);
+    tone.connect(hit).connect(air.destination);
+    tone.start(t);
+    tone.stop(t + secs);
+  }
+  setTimeout(apply, 5000); // rests the sound again if nothing else plays
+}
+
+function build() {
+  ctx = new AudioContext();
+  master = new GainNode(ctx, { gain: 0 });
+  // Several sounds at full can add up to more than the speakers take, so the loudest moments are rounded off.
+  seat = new GainNode(ctx, { gain: 0.5 });
+  sum = new GainNode(ctx, { gain: 0.4 });
+  sum.connect(new WaveShaperNode(ctx, { curve: Float32Array.from({ length: 2049 }, (_, i) => Math.tanh((i - 1024) / 1024 / 0.4)) })).connect(master).connect(seat).connect(ctx.destination);
+  return ctx;
+}
+
 function apply() {
   const zen = useZen.getState();
-  const { mix } = zen.on ? zen : useSound.getState();
+  const calm = zen.on || zen.out;
+  const { mix } = calm ? zen : useSound.getState();
   const { playing, volume, muted } = usePlayer.getState();
-  const loud = zen.on ? (zen.going ? zen.volume ** 2 * zen.fade : 0) : playing && !muted ? volume * volume * Math.max(0, sleepFade()) : 0; // the same curve as the song's
+  const loud = calm ? (zen.going ? zen.volume ** 2 * zen.fade : 0) : playing && !muted ? volume * volume * Math.max(0, sleepFade()) : 0; // the same curve as the song's
   const wanted = SOUND_IDS.some((id) => mix[id]);
   if (!ctx) {
     if (!wanted || !loud) return;
-    ctx = new AudioContext();
-    master = new GainNode(ctx, { gain: 0 });
-    // Several sounds at full can add up to more than the speakers take, so the loudest moments are rounded off.
-    seat = new GainNode(ctx, { gain: 0.5 });
-    sum = new GainNode(ctx, { gain: 0.4 });
-    sum.connect(new WaveShaperNode(ctx, { curve: Float32Array.from({ length: 2049 }, (_, i) => Math.tanh((i - 1024) / 1024 / 0.4)) })).connect(master).connect(seat).connect(ctx.destination);
+    ctx = build();
   }
   const t = ctx.currentTime;
   master.gain.setTargetAtTime(loud, t, 0.35);
@@ -100,12 +138,13 @@ function apply() {
   clearTimeout(rest);
   clearTimeout(tidy);
   clearInterval(follow);
-  if (zen.on) seat.gain.setTargetAtTime(1, t, 0.35);
+  if (calm) seat.gain.setTargetAtTime(1, t, 0.35);
   else if (loud && wanted) follow = setInterval(sit, 300);
   if (loud && wanted) void ctx.resume();
   // Silent: let it fade, then stop using the processor and drop the sounds that are off.
   rest = setTimeout(() => {
-    const now = (useZen.getState().on ? useZen : useSound).getState().mix;
+    const z = useZen.getState();
+    const now = (z.on || z.out ? z : useSound.getState()).mix;
     for (const [id, v] of voices) {
       if (now[id]) continue;
       v.src?.stop();
@@ -124,7 +163,7 @@ function apply() {
 useSound.subscribe(apply);
 useZen.subscribe(apply);
 usePlayer.subscribe((s, was) => {
-  if (s.playing && !was.playing && useZen.getState().on) useZen.setState({ on: false }); // you started music, with a media key for example
+  if (s.playing && !was.playing && (useZen.getState().on || useZen.getState().out)) useZen.setState({ on: false, out: false }); // you started music, with a media key for example
   if (s.playing !== was.playing || s.volume !== was.volume || s.muted !== was.muted) apply();
 });
 // The sleep timer fades out over its last seconds; the song reports the time about 4 times a second.

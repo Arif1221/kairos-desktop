@@ -1,14 +1,41 @@
 // The background, one click away: the picture button beside the window's buttons opens this.
 
 import { useSettings, type Values } from "../theme/settings";
+import { pickOwnPics, removeOwnPic, useOwnPics } from "../library/ownPics";
 import { backPic, named, Part, Pick, Segs, Slider } from "./controls";
 import { DRAWN_NAMES } from "./crayonArt";
+import { IPlus, ITrash } from "./icons";
 import { LIVE_NAMES } from "./liveArt";
 import { PIXEL_NAMES } from "./pixelArt";
+import { STILL_NAMES } from "./stillArt";
 
-type Kind = "cover" | "live" | "pixels" | "auto"; // each is also the setting that goes by song
-const LISTS = { live: LIVE_NAMES, pixels: PIXEL_NAMES, auto: DRAWN_NAMES } as const;
-const kindOf = (back: Values["back"]): Kind => (Object.keys(LISTS) as (keyof typeof LISTS)[]).find((k) => k === back || back in LISTS[k]) ?? "cover";
+type Kind = "cover" | "live" | "still" | "pixels" | "auto" | "mine"; // each is also the setting that goes by song
+const LISTS = { live: LIVE_NAMES, still: STILL_NAMES, pixels: PIXEL_NAMES, auto: DRAWN_NAMES } as const;
+const kindOf = (back: Values["back"]): Kind => (Object.keys(LISTS) as (keyof typeof LISTS)[]).find((k) => k === back || back in LISTS[k]) ?? (back === "mine" ? "mine" : "cover");
+
+/** Your own GIFs: pick one, add some, take one out. */
+export function OwnPics() {
+  const list = useOwnPics((o) => o.list);
+  const mine = useSettings((s) => s.mine);
+  const set = useSettings((s) => s.set);
+  const now = list.length === 1 ? list[0] : list.find((p) => p.id === mine);
+  const add = () => void pickOwnPics().then((p) => p && set({ back: "mine", mine: p.id }));
+  if (!list.length)
+    return (
+      <button className="own-first" onClick={add}>
+        <IPlus size={26} /><b>Add your own GIFs</b><span className="fine">Or a WebP, PNG or JPG. Kairos keeps a copy on this PC.</span>
+      </button>
+    );
+  return (
+    <>
+      <Segs label="Your GIFs" list={[...(list.length > 1 ? [[0, "By song"] as const] : []), ...list.map((p) => [p.id, p.name, p.name] as const)]} value={now?.id ?? 0} set={(id) => set({ mine: id })} pic={(id) => (id ? <img src={list.find((p) => p.id === id)!.still} alt="" draggable={false} /> : backPic("mine"))} />
+      <div className="own-tools">
+        <button className="btn sm" onClick={add}><IPlus size={16} /> Add more</button>
+        {now && <button className="btn sm ghost" onClick={() => void removeOwnPic(now)}><ITrash size={16} /> Remove this one</button>}
+      </div>
+    </>
+  );
+}
 
 export function BackPanel() {
   const back = useSettings((s) => s.back);
@@ -18,16 +45,16 @@ export function BackPanel() {
   return (
     <>
       <Part title="Background">
-        <Segs label="Kind of background" list={[["cover", "Cover"], ["live", "Live"], ["pixels", "Pixel art"], ["auto", "Crayon"]]} value={kind} set={(k: Kind) => set({ back: k })} />
+        <Segs label="Kind of background" list={[["cover", "Cover"], ["live", "Live"], ["still", "Still"], ["pixels", "Pixel"], ["auto", "Crayon"], ["mine", "Yours"]]} value={kind} set={(k: Kind) => set({ back: k })} />
       </Part>
       {black && <p className="fine">The Pure black theme keeps this black. Pick another theme to see it.</p>}
       {kind === "cover" ? (
         <Part title="Blurred cover"><Pick of="blur" label="How much of the cover shows" list={[["off", "Off"], ["soft", "Some"], ["strong", "More"]]} /></Part>
       ) : (
         <>
-          <Segs label="Background" list={[[kind, "By song"], ...named(LISTS[kind] as Record<Values["back"], string>)]} value={back} set={(v) => set({ back: v })} pic={backPic} />
+          {kind === "mine" ? <OwnPics /> : <Segs label="Background" list={[[kind, "By song"], ...named(LISTS[kind] as Record<Values["back"], string>)]} value={back} set={(v) => set({ back: v })} pic={backPic} />}
           <div className="back-sliders">
-            <Slider of="backSpeed" title="Speed" min={0} max={300} unit="%" />
+            {kind !== "still" && <Slider of="backSpeed" title="Speed" min={0} max={300} unit="%" />}
             <Slider of="backBlur" title="Blur" min={0} max={30} unit=" px" />
             <Slider of="backDim" title="Fade" min={20} max={90} unit="%" />
           </div>

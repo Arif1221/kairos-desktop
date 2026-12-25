@@ -1,4 +1,5 @@
 import "./lib/unseen"; // first: it stands between the app and its frames
+import "./lib/seen"; // before anything is saved
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
