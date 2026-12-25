@@ -6,16 +6,21 @@ import { useLibrary } from "../library/store";
 import { time, totalTime } from "../lib/format";
 import { toast } from "./toast";
 import { Art, askText, Grip, trackMenu, useMenu } from "./common";
+import { Toggle } from "./controls";
 import { useReorder } from "./reorder";
 import { useRows } from "./rows";
 import { QueueEnd } from "./states";
 import { IClose, IMore } from "./icons";
 
+const SimilarToo = () => {
+  const radio = usePlayer((s) => s.radio);
+  return <Toggle title="Add similar songs as you listen" on={radio} onChange={(on) => usePlayer.getState().patch({ radio: on })} />;
+};
+
 export function QueueView() {
   const queue = usePlayer((s) => s.queue);
   const index = usePlayer((s) => s.index);
-  const radio = usePlayer((s) => s.radio);
-  const { playAt, removeAt, moveInQueue, setUpcoming, patch } = usePlayer.getState();
+  const { playAt, removeAt, moveInQueue, setUpcoming } = usePlayer.getState();
   const showMenu = useMenu((s) => s.show);
   const { handle, mark, held } = useReorder(moveInQueue);
   const rows = useRows(queue.length, held, index); // opens at the playing song
@@ -45,7 +50,7 @@ export function QueueView() {
           onClick={(e) =>
             showMenu(e, [
               ...(after.length > 1 ? [{ label: "Shuffle what's next", onClick: () => change([...after].sort(() => Math.random() - 0.5), "Mixed up what's next") }] : []),
-              { label: `${radio ? "✓ " : ""}Add similar songs as you listen`, onClick: () => patch({ radio: !radio }) },
+              { node: <SimilarToo /> },
               { label: "Save as playlist", onClick: () => void save() },
               ...(after.length ? ["sep" as const, { label: "Clear what's next", onClick: () => change([], "Cleared what's next") }] : []),
             ])

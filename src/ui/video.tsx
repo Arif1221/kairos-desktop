@@ -6,12 +6,13 @@ import { isLocalId } from "../library/localFiles";
 import { usePlayer } from "../player/store";
 import { audioElement, BLOCKED, isSounding, next, prev, seekBy, setVideoMode, shownVideo, toggle, useVideo, videoFailed, videoUrlFor } from "../player/engine";
 import { toast } from "./toast";
-import { useSettings, type Values } from "../theme/settings";
+import { useSettings } from "../theme/settings";
 import type { Track } from "../yt/types";
 import { useSungLine } from "./lyrics";
-import { useMenu, type MenuItem } from "./common";
+import { useMenu } from "./common";
+import { Part, Pick, Segs, SUB_PLACES, Switch, THREE_SIZES, VIDEO_FITS } from "./controls";
 import { Seek } from "./seek";
-import { downloadSheet, pickVideo } from "./sheets";
+import { downloadSheet, HEIGHTS, pickVideo } from "./sheets";
 import { IClose, IExpand, INext, IPause, IPlay, IPrev, ISettings } from "./icons";
 
 /** The current line of the song's lyrics, as a subtitle over the video. */
@@ -34,7 +35,6 @@ export async function wholeScreen(who: "app" | "video", on: boolean) {
   }
 }
 
-const HEIGHTS = [480, 720, 1080, 1440, 2160];
 
 /** `bare` leaves out the play buttons, as the player around it has them. `chip` goes in the top corner. `subs` is off where the
  * lyrics are already beside it. */
@@ -110,7 +110,7 @@ export function VideoView({ track, mini = false, bare = false, subs = true, chip
     stalls.current = [...stalls.current.filter((x) => now - x < 45_000), now];
     if (stalls.current.length < 3) return;
     stalls.current = [];
-    const lower = HEIGHTS.filter((h) => h < Math.min(videoHeight, cap ?? videoHeight, el.current?.videoHeight || Infinity)).pop();
+    const lower = HEIGHTS.map(([h]) => h).filter((h) => h < Math.min(videoHeight, cap ?? videoHeight, el.current?.videoHeight || Infinity)).pop();
     if (!lower) return;
     useVideo.setState({ cap: lower });
     toast(`The connection is slow, so the video is ${lower}p for now.`);
@@ -145,11 +145,6 @@ export function VideoView({ track, mini = false, bare = false, subs = true, chip
     return () => void wholeScreen("video", false);
   }, [full]);
 
-  const pick = <K extends keyof Values>(key: K, list: [Values[K], string][]): MenuItem[] =>
-    list.map(([v, label]) => ({ label: `${useSettings.getState()[key] === v ? "✓ " : ""}${label}`, onClick: () => {
-      if (key === "videoHeight") useVideo.setState({ cap: null }); // a quality picked by hand wins
-      set({ [key]: v } as Partial<Values>);
-    } }));
   const tools = (
     <>
       {(subs || full) && <button className={`tool ${videoSubs ? "on" : ""}`} aria-pressed={videoSubs} title="Lyrics as subtitles" onClick={() => set({ videoSubs: !videoSubs })}>CC</button>}
@@ -158,14 +153,10 @@ export function VideoView({ track, mini = false, bare = false, subs = true, chip
         title="Video settings"
         onClick={(e) =>
           useMenu.getState().show(e, [
-            { label: `Quality${el.current?.videoHeight ? ` (now ${el.current.videoWidth} × ${el.current.videoHeight})` : ""}`, sub: pick("videoHeight", [[480, "Up to 480p"], [720, "Up to 720p"], [1080, "Up to 1080p"], [1440, "Up to 1440p"], [2160, "Up to 4K"]]) },
+            { node: <VideoPanel now={el.current?.videoHeight ? `${el.current.videoWidth} × ${el.current.videoHeight}` : ""} /> },
+            "sep",
             { label: "Wrong video? Pick another", onClick: () => pickVideo(track) },
             { label: "Download…", onClick: () => downloadSheet(track) },
-            "sep",
-            { label: "Picture", sub: pick("videoFit", [["contain", "Whole picture"], ["cover", "Fill the frame"]]) },
-            { label: "Subtitle size", sub: pick("subSize", [["s", "Small"], ["m", "Medium"], ["l", "Large"]]) },
-            { label: "Subtitle place", sub: pick("subPlace", [["bottom", "Bottom"], ["top", "Top"]]) },
-            { label: "Subtitle background", sub: pick("subBox", [[true, "Dark box"], [false, "None"]]) },
           ])
         }
       >
@@ -216,6 +207,25 @@ export function VideoView({ track, mini = false, bare = false, subs = true, chip
         </div>
       )}
     </div>
+  );
+}
+
+function VideoPanel({ now }: { now: string }) {
+  const { videoHeight, videoSubs, set } = useSettings();
+  return (
+    <>
+      {/* A quality picked by hand wins over the lower one of a slow connection. */}
+      <Part title={now ? `Quality, now ${now}` : "Quality"}><Segs label="Quality, up to" list={HEIGHTS} value={videoHeight} set={(v) => (useVideo.setState({ cap: null }), set({ videoHeight: v }))} /></Part>
+      <Part title="Picture"><Pick of="videoFit" label="Picture" list={VIDEO_FITS} /></Part>
+      <Switch of="videoSubs" title="Lyrics as subtitles" />
+      {videoSubs && (
+        <>
+          <Part title="Subtitle size"><Pick of="subSize" label="Subtitle size" list={THREE_SIZES} /></Part>
+          <Part title="Subtitle place"><Pick of="subPlace" label="Subtitle place" list={SUB_PLACES} /></Part>
+          <Switch of="subBox" title="Dark box behind them" />
+        </>
+      )}
+    </>
   );
 }
 

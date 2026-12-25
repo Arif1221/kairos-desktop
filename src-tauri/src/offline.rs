@@ -242,7 +242,7 @@ pub struct Saved {
     size: u64,
 }
 
-#[tauri::command]
+#[tauri::command(async)] // off the window's thread: with many songs it takes long enough to freeze the app
 pub fn offline_list<R: Runtime>(app: AppHandle<R>) -> Result<Vec<Saved>, String> {
     let mut out = Vec::new();
     for (kind, name) in [(Kind::Downloads, "download"), (Kind::Cache, "cache")] {
@@ -266,7 +266,7 @@ pub fn offline_list<R: Runtime>(app: AppHandle<R>) -> Result<Vec<Saved>, String>
     Ok(out)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn offline_remove<R: Runtime>(app: AppHandle<R>, id: String, video: Option<bool>) -> Result<(), String> {
     if !stream::valid_id(&id) {
         return Err("bad video id".into());
@@ -290,7 +290,7 @@ pub fn offline_remove<R: Runtime>(app: AppHandle<R>, id: String, video: Option<b
     Ok(())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn offline_clear_cache<R: Runtime>(app: AppHandle<R>) -> Result<(), String> {
     trim_cache(&app, 0);
     Ok(())

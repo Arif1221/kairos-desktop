@@ -14,7 +14,8 @@ import { useMenu, type MenuItem } from "./common";
 import { useBeat } from "./effects";
 import { isKinetic, KINETIC, KineticStage } from "./kinetic";
 import { Scene, SceneView, useSceneOf } from "./scene";
-import { SCENE_NAMES, type SceneId } from "./sceneArt";
+import { ALIGNS, named, Part, Pick, scenePic, Segs, SIZES, Switch, Toggle } from "./controls";
+import { SCENE_NAMES } from "./sceneArt";
 import { IScene } from "./icons";
 import { LyricsEmpty, LyricsWait } from "./states";
 
@@ -42,6 +43,35 @@ const SOURCES: [SourceId, string][] = [
   ["custom", "Your lyrics"],
 ];
 
+/** The lyrics' own menu: what you change while you read. The rest is in Settings. */
+function LyricsPanel({ timed }: { timed: boolean }) {
+  const { style, extra, words, set } = useLyricsPrefs();
+  return (
+    <>
+      {timed && <Part title="Style"><Segs label="Style" list={MODES} value={style} set={(v) => set({ style: v })} /></Part>}
+      <Part title="Size"><Pick of="lyricsSize" label="Size" list={SIZES} /></Part>
+      <Part title="Align"><Pick of="lyricsAlign" label="Align" list={ALIGNS} /></Part>
+      <Part title="Second line"><Segs label="Second line" list={[["off", "None"], ["translate", "Translation"], ["romanize", "Latin letters"]]} value={extra} set={(v) => set({ extra: v })} /></Part>
+      {timed && <Toggle title="Word by word" on={words} onChange={(v) => set({ words: v })} />}
+    </>
+  );
+}
+
+function SourcePick({ song, custom }: { song: string; custom: boolean }) {
+  const { songs, setSong } = useLyricsPrefs();
+  return <Part title="Wrong words? Take them from"><Segs label="Lyrics from" list={SOURCES.filter(([id]) => id !== "custom" || custom)} value={songs[song]?.source ?? (custom ? "custom" : "auto")} set={(source) => setSong(song, { source })} /></Part>;
+}
+
+/** What is behind the lyrics, or in their place. */
+const ScenePanel = () => (
+  <>
+    <Part title="Show"><Pick of="watch" label="Show" list={[["off", "Lyrics"], ["behind", "Lyrics on a scene"], ["only", "Scene"]]} /></Part>
+    {/* Picking a scene is asking to see it. */}
+    <Part title="Scene"><Pick of="scene" label="Scene" list={[["auto", "By song"], ...named(SCENE_NAMES)]} pic={scenePic} also={() => (useSettings.getState().watch === "off" ? { watch: "behind" } : {})} /></Part>
+    <Switch of="scenes" title="Also where there are no lyrics" />
+  </>
+);
+
 // A spring that never overshoots, as in the Android app.
 const SPRING = `linear(${Array.from({ length: 25 }, (_, i) => (1 - (1 + (i / 24) * 10.5) * Math.exp((-i / 24) * 10.5)).toFixed(4))})`;
 
@@ -55,7 +85,7 @@ function glideTo(list: HTMLElement, line: HTMLElement, cur: number, gap: number)
   const from = list.scrollTop;
   list.scrollTop = middle(list, line);
   const moved = list.scrollTop - from;
-  if (Math.abs(moved) < 1 || still()) return;
+  if (Math.abs(moved) < 1 || still() || document.hidden) return;
   const top = list.scrollTop - Math.abs(moved) - 100;
   const bottom = list.scrollTop + list.clientHeight + Math.abs(moved) + 100;
   let i = 0;
@@ -153,38 +183,24 @@ export function LyricsView({ track, focus, page, settings }: ViewProps) {
   const shift = (d: number) => prefs.setSong(track.id, { offset: Math.round((offset + d) * 10) / 10 });
 
   const set = useSettings.getState().set;
-  const tick = (on: boolean) => (on ? "✓ " : "");
-  const sources = (): MenuItem[] => SOURCES.filter(([id]) => id !== "custom" || custom).map(([id, label]) => ({ label: tick(id === source) + label, onClick: () => prefs.setSong(track.id, { source: id }) }));
-  // Everything about the lyrics is behind one button; the looks and animations are in Settings.
+  const sources: MenuItem = { node: <SourcePick song={track.id} custom={!!custom} /> };
   const menu = (): MenuItem[] => [
+    { node: <LyricsPanel timed={!!lines} /> },
+    sources,
+    "sep",
     page,
-    "sep",
-    ...(lines ? [{ label: "Style", sub: MODES.map(([id, label]) => ({ label: tick(prefs.style === id) + label, onClick: () => prefs.set({ style: id }) })) }] : []),
-    { label: "Size", sub: ([["s", "Small"], ["m", "Medium"], ["l", "Large"], ["xl", "Huge"]] as const).map(([id, label]) => ({ label: tick(size === id) + label, onClick: () => set({ lyricsSize: id }) })) },
-    { label: "Align", sub: ([["left", "Left"], ["center", "Centre"], ["right", "Right"]] as const).map(([id, label]) => ({ label: tick(align === id) + label, onClick: () => set({ lyricsAlign: id }) })) },
-    { label: "Second line", sub: ([["off", "None"], ["translate", "Translation"], ["romanize", "In Latin letters"]] as const).map(([id, label]) => ({ label: tick(prefs.extra === id) + label, onClick: () => prefs.set({ extra: id }) })) },
-    "sep",
     ...(lines ? [{ label: "Early or late? Fix timing", onClick: () => setTiming(true) }] : []),
-    { label: "Wrong words? Other source", sub: sources() },
     { label: "Edit the words", onClick: () => setEditing(true) },
-    "sep",
     { label: "All lyrics settings", onClick: settings },
   ];
   const watch = useSettings((s) => s.watch);
-  const picked = useSettings((s) => s.scene);
   const scene = useSceneOf(track.id);
-  const sceneMenu = (): MenuItem[] => [
-    ...([["off", "Lyrics only"], ["behind", "Lyrics on a scene"], ["only", "Scene only"]] as const).map(([id, label]) => ({ label: tick(watch === id) + label, onClick: () => set({ watch: id }) })),
-    "sep",
-    // Picking a scene is asking to see it.
-    ...([["auto", "A scene by song"], ...Object.entries(SCENE_NAMES)] as ["auto" | SceneId, string][]).map(([id, label]) => ({ label: tick(picked === id) + label, onClick: () => set({ scene: id, ...(watch === "off" && { watch: "behind" as const }) }) })),
-  ];
   // First in every version of this view, so it runs on while the lyrics arrive.
   const scenery = watch === "behind" && <div key="scene" className="scene-back" aria-hidden="true"><Scene id={scene} behind /></div>;
   const wrap = `lyr-wrap ${scenery ? "on-scene" : ""}`;
   const button = (
     <div className="lyr-tools">
-      <button className={`icon-btn ${watch === "off" ? "" : "on"}`} title="Scenes" aria-label="Scenes" onClick={(e) => showMenu(e, sceneMenu())}><IScene size={20} /></button>
+      <button className={`icon-btn ${watch === "off" ? "" : "on"}`} title="Scenes" aria-label="Scenes" onClick={(e) => showMenu(e, [{ node: <ScenePanel /> }])}><IScene size={20} /></button>
       <button className="icon-btn lyr-menu" title="Lyrics options" aria-label="Lyrics options" onClick={(e) => showMenu(e, menu())}>Aa</button>
     </div>
   );
@@ -214,7 +230,7 @@ export function LyricsView({ track, focus, page, settings }: ViewProps) {
   if (!res.data || wordless) {
     const why = wordless ? "instrumental" : !anySource && source === "auto" ? "off" : res.error ? "failed" : "none";
     const from = source === "auto" ? undefined : SOURCES.find(([id]) => id === source)?.[1];
-    return <LyricsEmpty song={track.id} menu={button} why={why} from={from} again={res.reload} write={() => setEditing(true)} source={(e) => showMenu(e, sources())} settings={settings} />;
+    return <LyricsEmpty song={track.id} menu={button} why={why} from={from} again={res.reload} write={() => setEditing(true)} source={(e) => showMenu(e, [sources])} settings={settings} />;
   }
   if (!lines) {
     return (

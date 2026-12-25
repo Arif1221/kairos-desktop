@@ -5,21 +5,21 @@
 [data-template="studio"] .main { margin-right: 8px; border-radius: 16px; background: rgb(var(--sheet)); }
 [data-template="studio"] { --sheet: 0 0 0 / 0.24; }
 [data-template="studio"][data-theme="light"] { --sheet: 255 255 255 / 0.52; }
-[data-template="studio"][data-theme="black"][data-blur="off"] { --sheet: 255 255 255 / 0.05; }
+[data-template="studio"][data-theme="black"] { --sheet: 0 0 0; }
 [data-template="studio"][data-theme="dark"][data-blur="off"] { --sheet: 255 255 255 / 0.035; }
 [data-template="studio"] .playerbar { margin: 8px; border-radius: 16px; padding: 0 18px 0 10px; box-shadow: 0 8px 30px rgb(0 0 0 / 0.22); }
 [data-template="studio"][data-theme="light"] .playerbar { box-shadow: 0 4px 20px rgb(0 0 0 / 0.1); }
 [data-template="studio"] .now > .playerbar { box-shadow: none; }
 [data-template="studio"] .page { gap: 34px; padding-top: 16px; }
-[data-template="studio"] .search { height: 40px; border-radius: 20px; padding: 0 16px; border-color: transparent; background: rgb(var(--text) / 0.1); }
+[data-template="studio"] .search { height: 40px; border-radius: 20px; padding: 0 16px; border-color: transparent; background: rgb(var(--text) / calc(0.1 * var(--up))); }
 [data-template="studio"] .search:focus-within { border-color: rgb(var(--accent)); }
 [data-template="studio"] .greeting { font-size: 36px; font-weight: 750; letter-spacing: -0.025em; }
 [data-template="studio"] :is(.shelf, .page) h2 { font-weight: 700; letter-spacing: -0.012em; }
 [data-template="studio"] .recent .quickpicks { gap: 12px; }
-[data-template="studio"] .recent .qp { background: rgb(var(--text) / 0.09); border-radius: 12px; }
-[data-template="studio"] .recent .qp:hover { background: rgb(var(--text) / 0.16); }
+[data-template="studio"] .recent .qp { background: rgb(var(--text) / calc(0.09 * var(--up))); border-radius: 12px; }
+[data-template="studio"] .recent .qp:hover { background: rgb(var(--text) / calc(0.16 * var(--up))); }
 [data-template="studio"] .recent .qp-art { width: 62px; }
-[data-template="studio"] .home-pair > .shelf { margin: 0; padding: 18px 18px 12px; border-radius: 16px; background: rgb(var(--text) / 0.055); }
+[data-template="studio"] .home-pair > .shelf { margin: 0; padding: 18px 18px 12px; border-radius: 16px; background: rgb(var(--text) / calc(0.055 * var(--up))); }
 [data-template="studio"] .carousel { grid-auto-columns: 164px; }
 [data-template="studio"] .track { min-height: 52px; }
 [data-template="studio"] .t-art { width: 40px; }
@@ -51,7 +51,7 @@
 [data-template="sleeve"] .track { min-height: 58px; border-radius: 14px; }
 [data-template="sleeve"] .t-art { width: 46px; }
 [data-template="sleeve"] .track.current { background: rgb(var(--accent) / 0.13); }
-[data-template="sleeve"] .search { height: 42px; border-radius: 21px; border-color: transparent; background: rgb(var(--text) / 0.1); }
+[data-template="sleeve"] .search { height: 42px; border-radius: 21px; border-color: transparent; background: rgb(var(--text) / calc(0.1 * var(--up))); }
 [data-template="sleeve"] .search:focus-within { border-color: rgb(var(--accent)); }
 [data-template="sleeve"] .sidebar .nav-item { height: 40px; border-radius: 20px; padding: 0 13px; }
 [data-template="sleeve"] .nav-pill { border-radius: 20px; }
@@ -64,8 +64,8 @@
 [data-template="sleeve"] .carousel { grid-auto-columns: 176px; }
 
 /* The next song, in one line under Sleeve's controls */
-.next-up { display: grid; grid-template-columns: 40px minmax(0, 1fr); align-items: center; gap: 12px; padding: 8px; border-radius: 14px; text-align: left; background: rgb(var(--text) / 0.08); }
-.next-up:hover { background: rgb(var(--text) / 0.14); }
+.next-up { display: grid; grid-template-columns: 40px minmax(0, 1fr); align-items: center; gap: 12px; padding: 8px; border-radius: 14px; text-align: left; background: rgb(var(--text) / calc(0.08 * var(--up))); }
+.next-up:hover { background: rgb(var(--text) / calc(0.14 * var(--up))); }
 .next-up .t-art { width: 40px; border-radius: 9px; }
 .next-up .t-artists { font-size: 12px; }
 .next-up .spinner { width: 18px; height: 18px; border-width: 2px; }

@@ -1,6 +1,7 @@
 // A tiny router: the app is one window, so a stack of "routes" is enough.
 
 import { create } from "zustand";
+import { persist } from "zustand/middleware";
 import { useSettings } from "../theme/settings";
 import type { AutoId, MixId } from "../library/insights";
 
@@ -42,8 +43,8 @@ export const useMood = create<{ thumb?: string }>(() => ({}));
 /** The library panel beside the slim side menu. */
 export const useFly = create<{ open: boolean }>(() => ({ open: false }));
 
-/** The window over the whole screen, as F11 does in a browser. */
-export const useFull = create<{ on: boolean }>(() => ({ on: false }));
+/** The window over the whole screen, as F11 does in a browser. The next start is full screen again. */
+export const useFull = create(persist<{ on: boolean }>(() => ({ on: false }), { name: "kairos.full" }));
 
 /** How you got to a page, so it comes in from that side: a menu page, deeper in, or back. */
 export type Way = "menu" | "in" | "back";

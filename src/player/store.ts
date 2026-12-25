@@ -7,7 +7,7 @@ import type { Track } from "../yt/types";
 import { shuffleTracks } from "./shuffle";
 import { useSettings } from "../theme/settings";
 import type { Trouble } from "../lib/trouble";
-import { calmStorage } from "./keep";
+import { around, calmStorage } from "./keep";
 
 export type Repeat = "off" | "all" | "one";
 
@@ -194,8 +194,7 @@ export const usePlayer = create<Player>()(
       storage: calmStorage(),
       // The queue survives a restart (paused); live state like "playing" does not.
       partialize: (s) => ({
-        queue: s.queue.slice(0, 500),
-        index: s.index,
+        ...around(s.queue, s.index),
         position: s.position,
         radio: s.radio,
         volume: s.volume,

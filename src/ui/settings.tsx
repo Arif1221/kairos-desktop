@@ -2,6 +2,7 @@
 // The pictures of seek bars, pets and lyrics are the real ones.
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { DRAWN_NAMES } from "./crayonArt";
 import { getVersion } from "@tauri-apps/api/app";
 import { create } from "zustand";
 import { checkForUpdate, downloadUpdate, installUpdate, MAKER, openMaker, openRepo, openUpdate, useUpdate } from "../lib/updates";
@@ -15,7 +16,7 @@ import { resetYt } from "../yt/client";
 import { IClose, IGlobe, IHeadphones, IInfo, IMusic, ILyrics, IPalette, IPaw, ISearch, ISettings, ISliders, IWave } from "./icons";
 import { clearCache, sizeText, useOffline } from "../library/offline";
 import { backUp, lastAuto } from "../library/backup";
-import { layoutOf, DEFAULTS, LOOKS, useSettings, values, type Template, type Values } from "../theme/settings";
+import { DEFAULTS, LOOKS, useSettings, values, type Template, type Values } from "../theme/settings";
 import { confirmed } from "./common";
 import { Scene, useSceneOf } from "./scene";
 import { SCENE_NAMES } from "./sceneArt";
@@ -26,12 +27,12 @@ import { PET_NAMES, PET_PLACES } from "./pets";
 import { SEEK_FX, SEEK_SCENES, SeekArt, SIMPLE_SEEKS } from "./seek";
 import { HEIGHTS, pickFolder, restoreSheet, SOUNDS, useFolder } from "./sheets";
 import { toast } from "./toast";
+import { ALIGNS, backPic, coverPic, layoutPic, named, Part, Pick, scenePic, Segs, SIZES, SUB_PLACES, Switch, THREE_SIZES, Toggle, VIDEO_FITS, type Choice } from "./controls";
 
-type Choice<K extends keyof Values> = readonly (readonly [Values[K], string])[];
-export const COVERS: Choice<"coverShape"> = [["cover", "Plain"], ["framed", "Framed"], ["record", "Spinning record"], ["case", "3D CD case"], ["vinyl", "3D record in its sleeve"]];
-export const LAYOUTS: Choice<"playerLayout"> = [["split", "Marquee"], ["stage", "Stage"], ["cover", "Big cover"], ["centre", "Centre"]];
-export const BEATS: Choice<"beat"> = [["off", "Off"], ["gentle", "Gentle"], ["normal", "Normal"], ["strong", "Strong"]];
-export const VISUALS: Choice<"visual"> = [["off", "No visualiser"], ["bars", "Bars"], ["wave", "Wave"], ["dots", "Dots"]];
+export const COVERS: Choice<Values["coverShape"]> = [["cover", "Plain"], ["framed", "Framed"], ["record", "Spinning record"], ["case", "3D CD case"], ["vinyl", "3D record in its sleeve"]];
+export const LAYOUTS: Choice<Values["playerLayout"]> = [["split", "Marquee"], ["stage", "Stage"], ["cover", "Big cover"], ["centre", "Centre"]];
+export const BEATS: Choice<Values["beat"]> = [["off", "Off"], ["gentle", "Gentle"], ["normal", "Normal"], ["strong", "Strong"]];
+export const VISUALS: Choice<Values["visual"]> = [["off", "No visualiser"], ["bars", "Bars"], ["wave", "Wave"], ["dots", "Dots"]];
 
 const SECTIONS = {
   look: "Appearance",
@@ -81,6 +82,9 @@ const INDEX: [string, Section, number, string][] = [
   ["Slideshow on Home", "look", 0, "marquee artists carousel auto change"],
   ["Theme", "look", 0, "dark light black night day amoled system windows auto"],
   ["Accent colour", "look", 0, "color swatch album cover custom"],
+  ["What's behind the app", "look", 0, "background drawing drawn crayon animated wallpaper town sea whale flowers cover"],
+  ["Blur", "look", 0, "background drawing soft"],
+  ["Fade", "look", 0, "background drawing dim dark darkness bright readable"],
   ["Blurred cover", "look", 0, "background blur wallpaper"],
   ["Font", "look", 0, "typeface text urbanist serif mono"],
   ["Corners", "look", 0, "round square radius shape"],
@@ -147,35 +151,18 @@ export function findSettings(q: string) {
   return INDEX.filter(([t, at, , words]) => hit(t, `${words} ${SECTIONS[at].toLowerCase()}`)).sort((a, b) => Number(hit(b[0], "")) - Number(hit(a[0], "")));
 }
 
-/** Chips for one setting. */
-function Pick<K extends keyof Values>({ of, list, label }: { of: K; list: Choice<K>; label: string }) {
-  const now = useSettings((s) => (of === "playerLayout" ? layoutOf(s) : s[of]));
-  const set = useSettings((s) => s.set);
+/** A number you slide. */
+const Slide = ({ of, title, note, min, max, unit }: { of: "backBlur" | "backDim"; title: string; note?: string; min: number; max: number; unit: string }) => {
+  const now = useSettings((s) => s[of]);
   return (
-    <div className="tabs" role="group" aria-label={label}>
-      {list.map(([v, text]) => (
-        <button key={String(v)} className={`chip ${now === v ? "on" : ""}`} aria-pressed={now === v} onClick={() => set({ [of]: v } as Partial<Values>)}>
-          {text}
-        </button>
-      ))}
-    </div>
+    <Item title={title} note={note}>
+      <label className="s-slide">
+        <input type="range" aria-label={title} min={min} max={max} value={now} style={{ ["--pct" as string]: `${((now - min) / (max - min)) * 100}%` }} onChange={(e) => useSettings.getState().set({ [of]: Number(e.target.value) })} />
+        <span>{now ? `${now}${unit}` : "Off"}</span>
+      </label>
+    </Item>
   );
-}
-
-type Flags = { [K in keyof Values]: Values[K] extends boolean ? K : never }[keyof Values];
-/** A setting that is on or off: its name, what it does, and the switch at the end of the row. */
-function Switch({ of, title, note, then }: { of: Flags; title: string; note?: ReactNode; then?: () => void }) {
-  const on = useSettings((s) => s[of]);
-  const set = useSettings((s) => s.set);
-  return <Toggle title={title} note={note} on={on} onChange={(v) => { set({ [of]: v }); then?.(); }} />;
-}
-
-const Toggle = ({ title, note, on, disabled, onChange }: { title: string; note?: ReactNode; on: boolean; disabled?: boolean; onChange: (on: boolean) => void }) => (
-  <label className="s-row switch" data-set={title}>
-    <span className="s-text"><b>{title}</b>{note && <span className="setting-note">{note}</span>}</span>
-    <input type="checkbox" checked={on} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
-  </label>
-);
+};
 
 /** One setting with its choices: at the end of the row when they fit, below it when they don't. */
 const Item = ({ title, note, children }: { title: string; note?: ReactNode; children: ReactNode }) => (
@@ -266,7 +253,7 @@ function OnlineSettings({ tab }: { tab: number }) {
         <Item title="Audio quality" note="160, 128 or about 50 kbps. Counts from the next song.">
           <Pick of="quality" label="Audio quality" list={[["high", "High"], ["normal", "Normal"], ["low", "Data saver"]]} />
         </Item>
-        <Item title="Video quality" note="The best up to this, when the video has it"><Pick of="videoHeight" label="Video quality" list={[[480, "480p"], [720, "720p"], [1080, "1080p"], [1440, "1440p"], [2160, "4K"]]} /></Item>
+        <Item title="Video quality" note="The best up to this, when the video has it"><Pick of="videoHeight" label="Video quality" list={HEIGHTS} /></Item>
       </Card>
     </>
   );
@@ -334,11 +321,20 @@ function LookSettings() {
           </div>
         )}
       </Card>
-      <Card title="Background">
-        <Item title="Blurred cover" note="How much of the playing cover shows behind the app">
-          <Pick of="blur" label="How much of the cover shows" list={[["off", "Off"], ["soft", "Some"], ["strong", "More"]]} />
+      <Card title="Background" note={s.theme === "black" ? "The Pure black theme keeps everything behind the app black. What you pick here comes back with the other themes." : undefined}>
+        <Item title="What's behind the app" note="Drawings take the colours of the cover, and rest while the music is paused">
+          <Pick of="back" label="What's behind the app" list={[["cover", "Album cover"], ["auto", "Drawing by song"], ...named(DRAWN_NAMES)]} pic={backPic} />
         </Item>
-        {s.blur !== "off" && <Item title="Blur amount"><Pick of="blurDepth" label="How blurred it is" list={[["clear", "Light"], ["soft", "Medium"], ["dreamy", "Heavy"]]} /></Item>}
+        {s.back !== "cover" && (
+          <>
+            <Slide of="backBlur" title="Blur" min={0} max={30} unit=" px" />
+            <Slide of="backDim" title="Fade" note="More makes text easier to read" min={20} max={90} unit="%" />
+          </>
+        )}
+        {s.back === "cover" && <Item title="Blurred cover" note="How much of the playing cover shows behind the app">
+          <Pick of="blur" label="How much of the cover shows" list={[["off", "Off"], ["soft", "Some"], ["strong", "More"]]} />
+        </Item>}
+        {s.back === "cover" && s.blur !== "off" && <Item title="Blur amount"><Pick of="blurDepth" label="How blurred it is" list={[["clear", "Light"], ["soft", "Medium"], ["dreamy", "Heavy"]]} /></Item>}
       </Card>
       <Card title="Shapes, size and type">
         <Item title="Interface size" note="Makes everything in the window smaller or bigger"><Pick of="uiSize" label="Interface size" list={[["s", "Small"], ["m", "Normal"], ["l", "Large"], ["xl", "Huge"]]} /></Item>
@@ -359,7 +355,7 @@ function GeneralSettings() {
         </Item>
         <Switch of="sideMini" title="Collapse the side" note="In Studio and Marquee the menu becomes a slim strip. Sleeve puts its player panel away. Ctrl+B does the same. Pull its edge to make it wider or narrower; double-click the edge for the usual size." />
         <Item title="Menu items" note="Home and Library are always there. Hidden pages still open from Library.">
-          <div className="tabs">
+          <div className="tabs ticks">
             {MENU.map(([id, label]) => {
               const on = !s.hidden.includes(id);
               return (
@@ -448,18 +444,18 @@ function PlayerSettings({ tab }: { tab: number }) {
     return (
       <>
         <Card title="Player">
-          <Item title="Player layout" note={sleeve ? "Sleeve always keeps its own, with the album on the left. Studio and Marquee can use any of these." : "Marquee: lyrics in a panel, the cover beside it. Stage: cover and lyrics side by side. Big cover: the artwork fills the left. Centre: the covers of your queue."}><Pick of="playerLayout" label="Player layout" list={LAYOUTS} /></Item>
-          <Item title="Cover"><Pick of="coverShape" label="Cover" list={COVERS} /></Item>
+          <Item title="Player layout" note={sleeve ? "Sleeve always keeps its own, with the album on the left. Studio and Marquee can use any of these." : "Marquee: lyrics in a panel, the cover beside it. Stage: cover and lyrics side by side. Big cover: the artwork fills the left. Centre: the covers of your queue."}><Pick of="playerLayout" label="Player layout" list={LAYOUTS} pic={layoutPic} /></Item>
+          <Item title="Cover"><Pick of="coverShape" label="Cover" list={COVERS} pic={coverPic} /></Item>
           <Switch of="depth" title="3D motion" note="Covers and artist pictures lean towards the mouse, and the big cover turns over to the next song" />
         </Card>
         <Card title="Video">
-          <Item title="Picture"><Pick of="videoFit" label="Picture" list={[["contain", "Whole picture"], ["cover", "Fill the frame"]]} /></Item>
+          <Item title="Picture"><Pick of="videoFit" label="Picture" list={VIDEO_FITS} /></Item>
           <Switch of="videoMini" title="Small video window" note="Keeps the video in a corner when you close the player" />
         </Card>
         <Card title="Subtitles">
           <Switch of="videoSubs" title="Lyrics as subtitles" note="Over videos, when the song has lyrics with timing" />
-          <Item title="Subtitle size"><Pick of="subSize" label="Subtitle size" list={[["s", "Small"], ["m", "Medium"], ["l", "Large"]]} /></Item>
-          <Item title="Subtitle place"><Pick of="subPlace" label="Subtitle place" list={[["bottom", "At the bottom"], ["top", "At the top"]]} /></Item>
+          <Item title="Subtitle size"><Pick of="subSize" label="Subtitle size" list={THREE_SIZES} /></Item>
+          <Item title="Subtitle place"><Pick of="subPlace" label="Subtitle place" list={SUB_PLACES} /></Item>
           <Switch of="subBox" title="Dark box behind them" />
         </Card>
       </>
@@ -490,20 +486,39 @@ function PlayerSettings({ tab }: { tab: number }) {
   );
 }
 
+/** How the player looks, to change while you see it: in its ⋯ menu. */
+export function LookPanel() {
+  const sleeve = useSettings((s) => s.template === "sleeve");
+  const id = usePlayer((p) => p.queue[p.index]?.id ?? "");
+  return (
+    <>
+      {!sleeve && <Part title="Player layout"><Pick of="playerLayout" label="Player layout" list={LAYOUTS} pic={layoutPic} /></Part>}
+      <Part title="Cover"><Pick of="coverShape" label="Cover" list={COVERS} pic={coverPic} /></Part>
+      <Part title="Behind the app"><Pick of="back" label="Behind the app" list={[["cover", "Album cover"], ["auto", "By song"], ...named(DRAWN_NAMES)]} pic={backPic} /></Part>
+      <Part title="Seek bar">
+        <div className="scene-pick">
+          {SIMPLE_SEEKS.map(([scene, label]) => <SeekChoice key={scene} scene={scene} label={label} kind="simple" id={id} />)}
+          {SEEK_SCENES.map(([scene, label]) => <SeekChoice key={scene} scene={scene} label={label} kind="scene" id={id} />)}
+        </div>
+      </Part>
+      <Part title="Beat effects"><Pick of="beat" label="Beat effects" list={BEATS} /></Part>
+      <Part title="Visualiser"><Pick of="visual" label="Visualiser" list={VISUALS} /></Part>
+      <Part title="Pet"><Pick of="pet" label="Pet" list={named(PET_NAMES)} pic={(p) => <PetArt pet={p} />} /></Part>
+      <Switch of="depth" title="3D motion" />
+      <Switch of="widget" title="Desktop widget" />
+    </>
+  );
+}
+
 function LyricsSettings({ tab }: { tab: number }) {
   const ly = useLyricsPrefs();
   const s = useSettings();
   const scene = useSceneOf(usePlayer((p) => p.queue[p.index]?.id) ?? "");
-  const named = <K extends string>(o: Record<K, string>) => (Object.keys(o) as K[]).map((k) => [k, o[k]] as const);
   if (tab === 2)
     return (
       <Card title="Translation" note="Uses Google Translate, only for lyrics you open.">
         <Item title="Translate or romanise" note="Shown under each line. Romanise writes it in Latin letters.">
-          <div className="tabs" role="group" aria-label="Translate or romanise">
-            {([["off", "Off"], ["translate", "Translate"], ["romanize", "Romanise"]] as const).map(([id, label]) => (
-              <button key={id} className={`chip ${ly.extra === id ? "on" : ""}`} aria-pressed={ly.extra === id} onClick={() => ly.set({ extra: id })}>{label}</button>
-            ))}
-          </div>
+          <Segs label="Translate or romanise" list={[["off", "Off"], ["translate", "Translate"], ["romanize", "Romanise"]]} value={ly.extra} set={(extra) => ly.set({ extra })} />
         </Item>
         <Item title="Translate into">
           <select className="select" value={ly.to} aria-label="Language" onChange={(e) => ly.set({ to: e.target.value })}>
@@ -532,21 +547,17 @@ function LyricsSettings({ tab }: { tab: number }) {
     <>
       <LyricsPreview />
       <Card title="Lyrics style" note="Every style except Scroll needs lyrics with timing. Without it you see the plain text.">
-        <div className="tabs">
-          {MODES.map(([id, label]) => (
-            <button key={id} className={`chip ${ly.style === id ? "on" : ""}`} aria-pressed={ly.style === id} onClick={() => ly.set({ style: id })}>{label}</button>
-          ))}
-        </div>
+        <Segs label="Lyrics style" list={MODES} value={ly.style} set={(style) => ly.set({ style })} />
       </Card>
       <Card title="Lyrics page">
-        <Item title="Lyrics alignment"><Pick of="lyricsAlign" label="Alignment" list={[["left", "Left"], ["center", "Centre"], ["right", "Right"]]} /></Item>
-        <Item title="Lyrics size"><Pick of="lyricsSize" label="Size" list={[["s", "Small"], ["m", "Medium"], ["l", "Large"], ["xl", "Huge"]]} /></Item>
+        <Item title="Lyrics alignment"><Pick of="lyricsAlign" label="Alignment" list={ALIGNS} /></Item>
+        <Item title="Lyrics size"><Pick of="lyricsSize" label="Size" list={SIZES} /></Item>
       </Card>
       <Card title="Scenes" note="A drawn picture that moves with the music, in the colours of the cover">
         {(s.scenes || s.watch !== "off") && <div className="scene-preview"><Scene id={scene} idle /></div>}
         <Switch of="scenes" title="Where there are no lyrics" note="Also while nothing plays" />
         <Item title="With lyrics" note="The picture button in the player has this too"><Pick of="watch" label="With lyrics" list={[["off", "No scene"], ["behind", "Behind them"], ["only", "In their place"]]} /></Item>
-        {(s.scenes || s.watch !== "off") && <Item title="Scene" note="By song gives each song its own"><Pick of="scene" label="Scene" list={[["auto", "By song"], ...named(SCENE_NAMES)]} /></Item>}
+        {(s.scenes || s.watch !== "off") && <Item title="Scene" note="By song gives each song its own"><Pick of="scene" label="Scene" list={[["auto", "By song"], ...named(SCENE_NAMES)]} pic={scenePic} /></Item>}
       </Card>
       <Card title="Scroll style">
         <Item title="The sung line" note="How it stands out. Wave glides the lines up one after another."><Pick of="lyricsMotion" label="Animation" list={named(MOTIONS)} /></Item>
@@ -588,7 +599,7 @@ function EffectSettings() {
             <Item title="A friend" note="Moves in too. They take turns singing the lines."><Pick of="pet2" label="A friend" list={(Object.keys(PET_NAMES) as (keyof typeof PET_NAMES)[]).map((p) => [p, PET_NAMES[p]] as const)} /></Item>
             <Item title="Where it lives"><Pick of="petPlace" label="Where it lives" list={PET_PLACES} /></Item>
             <Item title="Sings along" note="Looks up the words of each song, also while the lyrics are closed"><Pick of="petSing" label="Sings along" list={[["words", "With the words"], ["mouth", "Just its mouth"], ["off", "Off"]]} /></Item>
-            <Item title="Pet size"><Pick of="petSize" label="Pet size" list={[["s", "Small"], ["m", "Medium"], ["l", "Large"]]} /></Item>
+            <Item title="Pet size"><Pick of="petSize" label="Pet size" list={THREE_SIZES} /></Item>
             <Item title="Pet's name"><input className="text-input" aria-label="Pet's name" placeholder="Give it a name" maxLength={24} value={s.petName} onChange={(e) => s.set({ petName: e.target.value })} /></Item>
           </>
         )}
@@ -608,14 +619,7 @@ function SoundSettings() {
       <Card title="Equaliser">
         <Toggle title="Equaliser and sound effects" on={s.on} onChange={(on) => s.set({ on })} />
         <div className={`eq-box ${s.on ? "" : "off"}`} aria-disabled={!s.on}>
-          <div className="tabs">
-            {Object.keys(PRESETS).map((name) => (
-              <button key={name} className={`chip ${s.preset === name ? "on" : ""}`} disabled={!s.on} onClick={() => s.set({ preset: name, gains: PRESETS[name] })}>
-                {name}
-              </button>
-            ))}
-            {s.preset === "Custom" && <span className="chip on">Custom</span>}
-          </div>
+          <Segs label="Presets" list={[...Object.keys(PRESETS), ...(s.preset === "Custom" ? ["Custom"] : [])].map((name) => [name, name] as const)} value={s.preset} disabled={!s.on} set={(preset) => PRESETS[preset] && s.set({ preset, gains: PRESETS[preset] })} />
           <div className="eq-bands">
             {BANDS.map((f, i) => (
               <label key={f} className="eq-band">
@@ -790,7 +794,7 @@ const PAGES: Record<Section, [typeof ISettings, (p: { tab: number }) => ReactNod
 // Which settings each page holds, for resetting one page.
 const PAGE_KEYS: Partial<Record<Section, (keyof Values)[]>> = {
   online: ["offline", "quality", "videoHeight", "cacheMb", "hideExplicit", "hideVideos", "country", "dlAsk", "dlVideo", "dlSound", "dlHeight", "dlCover", "dlLyrics", "dlAtOnce", "dlFolder"],
-  look: ["template", "side", "slides", "theme", "followArt", "accent", "blur", "blurDepth", "uiSize", "font", "corners"],
+  look: ["template", "side", "slides", "theme", "followArt", "accent", "back", "backBlur", "backDim", "blur", "blurDepth", "uiSize", "font", "corners"],
   player: ["seekScene", "seekTint", "seekFx", "seekFxAmount", "seekBeat", "seekSmooth", "motion", "timeLeft", "playerLayout", "coverShape", "depth", "videoFit", "videoSubs", "subSize", "subPlace", "subBox", "videoMini"],
   lyrics: ["lyricsSize", "lyricsAlign", "lyricsMotion", "lyricsSpacing", "lyricsNow", "lyricsWord", "lyricsDim", "lyricsFollow", "fromLrclib", "fromKugou", "fromNetease", "fromYoutube"],
   effects: ["beat", "beatCover", "beatBack", "beatLyrics", "visual", "pet", "pet2", "petName", "petPlace", "petSize", "petSing", "petX", "petY", "pet2X", "pet2Y"],

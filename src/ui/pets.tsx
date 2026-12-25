@@ -6,12 +6,13 @@ import { useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEven
 import { onBeat } from "../player/beat";
 import { usePlayer } from "../player/store";
 import { useLibrary } from "../library/store";
-import { CHOICES, useSettings, type Pet } from "../theme/settings";
+import { useSettings, type Pet } from "../theme/settings";
 import { cueFor, type Trick } from "../lib/petCues";
 import { fly, type Flight } from "../lib/toss";
 import { isLocalId } from "../library/localFiles";
 import type { Track } from "../yt/types";
-import { askText, useMenu } from "./common";
+import { askText, useMenu, type MenuItem } from "./common";
+import { named, Pick, THREE_SIZES, type Choice } from "./controls";
 import { spaced, useSung, useSungLine, wordsOf } from "./lyrics";
 import { PetArt } from "./petArt";
 import { act, breathe, dance, doze, HABIT, puff, release, stand, startle, TRICKS } from "./petMoves";
@@ -297,16 +298,16 @@ function PetBody({ friend = false }: { friend?: boolean }) {
 
 function petMenu(e: MouseEvent, feed: () => void, friend: boolean) {
   const key = friend ? "pet2" : "pet";
-  const { [key]: pet, pet2, petPlace, petName, petSize, petSing, set } = useSettings.getState();
-  const tick = (on: boolean) => (on ? "✓ " : "");
+  const { pet2, petName, petSing, set } = useSettings.getState();
+  const pets = (of: "pet" | "pet2", list: Choice<Pet>): MenuItem[] => [{ node: <Pick of={of} label="Pet" list={list} pic={(p) => <PetArt pet={p} />} /> }];
   useMenu.getState().show(e, [
     { label: "Give a treat", onClick: feed },
     { label: petSing === "off" ? "Sing along" : "Stop singing", onClick: () => set({ petSing: petSing === "off" ? "words" : "off" }) },
     "sep",
-    { label: "Change pet", sub: CHOICES.pet.filter((p) => p !== "off").map((p) => ({ label: tick(p === pet) + PET_NAMES[p], onClick: () => set({ [key]: p }) })) },
-    ...(friend ? [] : [{ label: "A friend", sub: CHOICES.pet2.map((p) => ({ label: tick(p === pet2) + PET_NAMES[p], onClick: () => set({ pet2: p }) })) }]),
-    { label: "Size", sub: ([["s", "Small"], ["m", "Medium"], ["l", "Large"]] as const).map(([id, l]) => ({ label: tick(id === petSize) + l, onClick: () => set({ petSize: id }) })) },
-    { label: "Where it lives", sub: PET_PLACES.map(([id, l]) => ({ label: tick(id === petPlace) + l, onClick: () => set({ petPlace: id }) })) },
+    { label: "Change pet", sub: pets(key, named(PET_NAMES).filter(([p]) => p !== "off")) },
+    ...(friend ? [] : [{ label: "A friend", sub: pets("pet2", named(PET_NAMES)) }]),
+    { label: "Size", sub: [{ node: <Pick of="petSize" label="Size" list={THREE_SIZES} /> }] },
+    { label: "Where it lives", sub: [{ node: <Pick of="petPlace" label="Where it lives" list={PET_PLACES} /> }] },
     ...(friend ? [] : [{
       label: "Name…",
       onClick: async () => {

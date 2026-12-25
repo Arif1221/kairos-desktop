@@ -2,9 +2,9 @@
 
 .sd-shelf, .sd-words { padding: 0 14px; gap: 0; overflow: hidden; border-right: 1px solid rgb(var(--line)); }
 [data-template="studio"] :is(.sd-shelf, .sd-words) { border: 0; padding-right: 10px; }
-.sidebar { --on-bg: rgb(var(--text) / 0.13); --on-ink: rgb(var(--text)); --tile: rgb(var(--text) / 0.065); }
+.sidebar { --on-bg: rgb(var(--text) / 0.13); --on-ink: rgb(var(--text)); --tile: rgb(var(--text) / calc(0.065 * var(--up))); }
 [data-template="marquee"] .sidebar { --on-bg: var(--fill); --on-ink: #1b1013; }
-[data-theme="light"][data-template="studio"] .sidebar { --on-bg: rgb(var(--card)); --tile: rgb(var(--text) / 0.05); }
+[data-theme="light"][data-template="studio"] .sidebar { --on-bg: rgb(var(--card)); --tile: rgb(var(--text) / calc(0.05 * var(--up))); }
 
 /* ---- top: the name, settings, collapse ---- */
 .sd-shelf .brand, .sd-words .brand { flex: none; height: var(--top-h); padding: 0 0 0 8px; gap: 10px; font-size: 20px; font-weight: 800; letter-spacing: -0.01em; }
@@ -21,7 +21,7 @@
 .sd-tiles button { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; height: 58px; border-radius: 15px; background: var(--tile); font-size: 12px; font-weight: 600; white-space: nowrap; transition: background-color 0.2s ease, color 0.2s ease; }
 .app.slim .sd-tiles button { height: 44px; }
 .app.slim .sd-tiles span:not(.nav-count) { display: none; }
-:is(.sd-home, .sd-tiles button):hover { background: rgb(var(--text) / 0.13); }
+:is(.sd-home, .sd-tiles button):hover { background: rgb(var(--text) / calc(0.13 * var(--up))); }
 :is(.sd-home, .sd-tiles button).on { background: var(--on-bg); color: var(--on-ink); }
 .sd-tiles .nav-count { position: absolute; top: 4px; right: 4px; margin: 0; }
 .sd-head { flex: none; display: flex; align-items: center; justify-content: space-between; margin-top: 16px; padding-left: 8px; }
@@ -30,7 +30,7 @@
 .sd-head .icon-btn { width: 36px; height: 36px; border-radius: 12px; }
 .sd-tabs { flex: none; display: flex; gap: 5px; margin: 7px 0 8px; padding-left: 4px; }
 .sd-tabs button { height: 32px; padding: 0 12px; border-radius: 16px; font-size: 13.5px; font-weight: 600; background: var(--tile, rgb(var(--text) / 0.065)); }
-.sd-tabs button:hover:not(.on) { background: rgb(var(--text) / 0.13); }
+.sd-tabs button:hover:not(.on) { background: rgb(var(--text) / calc(0.13 * var(--up))); }
 .sd-tabs button.on { background: rgb(var(--ink)); color: rgb(var(--ink-on)); }
 .app.slim .sidebar .sd-tabs { padding: 0; gap: 3px; }
 .app.slim .sidebar .sd-tabs button { padding: 0 7px; font-size: 12px; }
@@ -40,7 +40,7 @@
 .sd-row { position: relative; }
 .sd-row > button:first-child { display: flex; align-items: center; gap: 12px; width: 100%; height: 58px; padding: 0 8px; border-radius: 15px; text-align: left; }
 .sd-row:hover > button:first-child { background: rgb(var(--hover)); }
-.sd-row > button.on:first-child { background: rgb(var(--text) / 0.12); }
+.sd-row > button.on:first-child { background: rgb(var(--text) / calc(0.12 * var(--up))); }
 .sd-art { flex: none; width: 44px; height: 44px; }
 .sd-art .art { width: 44px; border-radius: 12px; }
 .sd-art .art.round { border-radius: 50%; }
@@ -84,9 +84,9 @@
 
 /* ---- B: the floating strip ---- */
 .app.rail { grid-template-columns: 88px minmax(0, 1fr) !important; }
-.sidebar.sd-rail { z-index: 26; margin: 12px 4px 12px 12px; padding: 12px 0; align-items: center; gap: 4px; overflow: hidden; border: 1px solid rgb(var(--line)); border-radius: 26px; background: rgb(var(--text) / 0.07); }
+.sidebar.sd-rail { z-index: 26; margin: 12px 4px 12px 12px; padding: 12px 0; align-items: center; gap: 4px; overflow: hidden; border: 1px solid rgb(var(--line)); border-radius: 26px; background: rgb(var(--text) / calc(0.07 * var(--up))); }
 .sd-rail > button { position: relative; flex: none; width: 48px; height: 44px; display: grid; place-items: center; border-radius: 16px; color: rgb(var(--text)); transition: background-color 0.2s ease, color 0.2s ease; }
-.sd-rail > button:is(:hover, .open) { background: rgb(var(--text) / 0.13); }
+.sd-rail > button:is(:hover, .open) { background: rgb(var(--text) / calc(0.13 * var(--up))); }
 .sd-rail > button.on { background: var(--on-bg); color: var(--on-ink); }
 .sd-rail > button:is(.side-toggle, .sd-settings):not(.on) { color: rgb(var(--muted)); }
 .sd-rail .nav-count { position: absolute; top: 2px; right: 1px; margin: 0; }

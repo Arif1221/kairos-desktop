@@ -1,4 +1,4 @@
-import { calmStorage } from "../src/player/keep.ts";
+import { around, calmStorage } from "../src/player/keep.ts";
 import { best, freeText, readings } from "../src/lib/lyricsMatch.ts";
 import { coreTitle, movement, NOT_A_VIDEO, otherVersion, ownVideo, rankVideos, viewCount, wellKnown, type VideoHit } from "../src/lib/videoMatch.ts";
 import { fly } from "../src/lib/toss.ts";
@@ -281,4 +281,21 @@ test("the queue saves at once, a moving position only now and then", (t) => {
   t.mock.timers.tick(5000);
   assert.equal(JSON.parse(last).state.position, 13); // the last one always lands
   Object.defineProperty(globalThis, "localStorage", { configurable: true, value: had });
+});
+
+test("a restart finds the same song in a long queue", () => {
+  const queue = Array.from({ length: 1400 }, (_, i) => i);
+  for (const i of [0, 99, 100, 499, 700, 1399]) {
+    const kept = around(queue, i);
+    assert.equal(kept.queue[kept.index], i);
+    assert.equal(kept.queue.length, 500);
+  }
+  assert.deepEqual(around([1, 2, 3], 2), { queue: [1, 2, 3], index: 2 });
+});
+
+test("background settings keep to what the sliders allow", () => {
+  assert.deepEqual(clean({ back: "sea", backBlur: 12, backDim: 45 }), { back: "sea", backBlur: 12, backDim: 45 });
+  assert.deepEqual(clean({ back: "moon", backBlur: 31, backDim: 5 }), {});
+  assert.deepEqual([DEFAULTS.backBlur, DEFAULTS.backDim, DEFAULTS.depth], [2, 25, false]);
+  assert.deepEqual(clean({ backBlur: "9", backDim: Number.NaN }), {});
 });

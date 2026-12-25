@@ -3,6 +3,25 @@
 Each version's notes are also on its [release page](https://github.com/Arif1221/kairos-desktop/releases).
 The release workflow takes them from this file.
 
+## 0.8.0
+
+**New**
+- **Crayon backgrounds.** A night town, underwater or flower hills behind the whole app, drawn in the colours of the cover and moving gently while music plays. Pick one, or a drawing by song, in Settings, Appearance, with its own blur and fade.
+- **New toggles and pickers.** The menus for lyrics, scenes, the video and the player's look now have pictures, strips and switches, and stay open while you try things. Settings, the download window and the queue use the same ones.
+- **3D covers.** A CD case and a record in its sleeve, and covers that lean towards the mouse. 3D motion is off until you turn it on, with the cube button at the top or in Settings, Player.
+- **Kairos remembers its window.** It opens where you left it: place, size, maximised or full screen.
+
+**Better**
+- The background shows through the side menu and the top bar.
+- Text is easier to read in the light and dark themes, and cards, menus and buttons stand out more in the dark one.
+- Pure black is all black: nothing lies behind the app or the player.
+- Kairos rests its drawing while it's minimised or covered by another window, so it uses far less of the graphics chip.
+
+**Fixed**
+- The window no longer freezes for a moment at the start when you have many downloads.
+- Less work piles up with long queues while you listen for hours.
+- The top bar no longer turns see-through while you scroll.
+
 ## 0.7.0
 
 **New**

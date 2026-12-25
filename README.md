@@ -47,6 +47,7 @@ The songs, artists and covers in these pictures are made up.
 
 **Lyrics**
 - Synced lyrics from LRCLIB, KuGou, NetEase and YouTube Music, word by word where available
+- Crayon backgrounds behind the whole app: a night town, underwater or flower hills, in the colours of the cover, with blur and fade to choose
 - Six drawn scenes that move with the music, such as a night drive or northern lights, behind the lyrics or in their place
 - 7 styles, from a scrolling list to karaoke, with a live preview in Settings
 - Translation, your own edits, and a timing offset for each song
@@ -187,6 +188,7 @@ linked to a Vercel project from the old web version.
 | `src/theme/settings.ts` | Every setting and its default |
 | `src/ui/` | Screens and components |
 | `src/ui/sceneArt.ts` | The scenes to watch, drawn on a canvas |
+| `src/ui/crayonArt.ts` | The crayon backgrounds behind the app |
 | `src-tauri/src/stream.rs` | The `stream://` audio protocol |
 
 ## Known risks

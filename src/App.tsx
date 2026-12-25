@@ -17,6 +17,7 @@ import { Import } from "./ui/importer";
 import { Artist, AutoList, Mix, Collection, LocalFiles, History, Home, Library, Liked, LocalPlaylist, Search, Stats } from "./ui/pages";
 import { flyCover } from "./ui/coverFlight";
 import { watchTilt } from "./ui/tilt";
+import { Drawn } from "./ui/backdrop";
 import { BeatBackdrop } from "./ui/effects";
 import { WindowPet } from "./ui/pets";
 import { Settings } from "./ui/settings";
@@ -87,7 +88,7 @@ function meltOver() {
  * and --panel, the player's plain colour when there is no picture.
  */
 function useTheme() {
-  const { template, motion, theme: chosen, followArt, accent, blur, blurDepth, font, corners } = useSettings();
+  const { template, motion, theme: chosen, followArt, accent, back: behindIs, blur, blurDepth, font, corners } = useSettings();
   const playing = usePlayer((s) => s.queue[s.index]?.thumb);
   // One picture per song: read, blurred and melted in once, whatever page or slide is up.
   // Marquee's pages lend theirs only until something plays.
@@ -97,12 +98,15 @@ function useTheme() {
   const theme: Theme = chosen !== "system" ? chosen : windowsDark ? "dark" : "light";
   useEffect(() => {
     const root = document.documentElement;
-    Object.assign(root.dataset, { theme, template, motion, blur, font, corners });
+    const black = theme === "black"; // nothing behind the app but black
+    const drawn = behindIs !== "cover" && !black; // the cover then only gives its colours
+    Object.assign(root.dataset, { theme, template, motion, blur, font, corners, back: drawn ? "drawn" : "cover" });
     let live = true;
     const css = (name: string, [r, g, b]: RGB) => root.style.setProperty(name, `${r} ${g} ${b}`);
     const apply = (c: Cover | null) => {
       if (!live) return;
-      const showing = c && blur !== "off";
+      const dark = c && blur !== "off" && !black; // behind videos
+      const showing = dark && !drawn;
       const colour = (followArt && c?.accent) || rgb(accent);
       const back = c && (theme === "light" ? c.pale ?? c.deep : c.deep);
       const spot = back?.spot;
@@ -112,21 +116,21 @@ function useTheme() {
       const base: RGB = !marquee || !c || !followArt ? PAGE[theme] : theme === "black" ? BLACK : theme === "light" ? mix(PAGE.light, vivid(c.tone, colour), 0.92) : mix([18, 16, 20], deep(vivid(c.tone, colour)), 0.6);
       const tint = showing && spot ? cover(base, spot, TEXT[theme], marquee ? TINT[blur] + 0.2 : TINT[blur], 5.6) : 1;
       const behind = spot ? mix(base, spot, tint) : base;
-      if (marquee && motion !== "off") meltOver();
+      if (marquee && motion !== "off" && !drawn) meltOver();
       css("--bg", base);
       css("--accent", tune(colour, behind, theme));
       css("--accent-fill", pastel(colour));
       const light = theme === "light";
       const plain = !c ? QUIET : (followArt && c.tone) || SLATE;
-      const shade = showing ? cover(BLACK, c.deep.spot, WHITE, 0, 5.6) : 0;
+      const shade = dark ? cover(BLACK, c.deep.spot, WHITE, 0, 5.6) : 0;
       css("--hot", light ? tune(colour, behind, theme) : pastel(colour)); // the player's buttons and seek bar
-      css("--panel", light ? mix(WHITE, plain, 0.86) : deep(plain));
+      css("--panel", black ? BLACK : light ? mix(WHITE, plain, 0.86) : deep(plain));
       root.style.setProperty("--cover", back && showing ? `url(${back.url})` : "none");
-      root.style.setProperty("--cover-deep", showing ? `url(${c.deep.url})` : "none");
+      root.style.setProperty("--cover-deep", dark ? `url(${c.deep.url})` : "none");
       root.style.setProperty("--tint", String(tint));
       root.style.setProperty("--shade", String(shade));
       root.style.setProperty("--cover-player", showing && back ? `url(${back.url})` : "none");
-      root.style.setProperty("--veil", String(!light ? shade : showing ? 0.3 : 0));
+      root.style.setProperty("--veil", String(!showing ? 0 : light ? 0.3 : shade));
     };
     let again = 0;
     const read = (tries: number) =>
@@ -140,7 +144,7 @@ function useTheme() {
       live = false;
       clearTimeout(again);
     };
-  }, [theme, followArt, accent, thumb, template, motion, blur, blurDepth, font, corners]);
+  }, [theme, followArt, accent, thumb, template, motion, behindIs, blur, blurDepth, font, corners]);
 }
 
 if (typeof document !== "undefined") document.documentElement.style.setProperty("--grain", grain());
@@ -159,7 +163,7 @@ function useWindow() {
     let lock: WakeLockSentinel | null = null;
     let live = true;
     // Windows drops the lock when Kairos is minimised, so ask again when it comes back.
-    const ask = () => document.visibilityState === "visible" && void navigator.wakeLock.request("screen").then((l) => {
+    const ask = () => document.visibilityState === "visible" && (!lock || lock.released) && void navigator.wakeLock.request("screen").then((l) => {
       if (live) lock = l;
       else void l.release();
     }, () => undefined);
@@ -333,9 +337,9 @@ export default function App() {
   useEffect(() => {
     const el = main.current;
     let t = 0;
-    let under = false; // something of the page is under the top bar
+    let under = false; // something of the page is under the top bar. Not a class: React writes those anew, and the bar lost its background
     const on = () => {
-      if (el && el.scrollTop > 30 !== under) el.parentElement?.classList.toggle("under", (under = !under));
+      if (el && el.scrollTop > 30 !== under) el.parentElement?.toggleAttribute("data-under", (under = !under));
       if (!t) el?.classList.add("scrolling");
       clearTimeout(t);
       t = window.setTimeout(() => {
@@ -365,7 +369,7 @@ export default function App() {
   }, [route]);
   return (
     <div className={`app ${split ? "split" : ""} ${rail ? "rail" : ""} ${wide ? "" : "narrow"} ${nowOpen ? "now" : ""} ${leaving ? "leaving" : ""} ${full ? "fs" : ""} ${sideWidth < 232 ? "slim" : ""}`} style={{ "--side-w": `${sideWidth}px`, "--panel-w": panelWidth ? `min(${panelWidth}px, 44vw)` : "clamp(300px, 27vw, 400px)" } as CSSProperties} onContextMenu={(e) => e.preventDefault()}>
-      <div className="backdrop" aria-hidden="true" />
+      <div className="backdrop" aria-hidden="true"><Drawn /></div>
       <TitleBar />
       <Sidebar rail={rail} wide={wide} />
       <TopBar />

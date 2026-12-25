@@ -16,6 +16,7 @@ import { time } from "../lib/format";
 import { useSettings, type Quality } from "../theme/settings";
 import type { Track } from "../yt/types";
 import { Art } from "./common";
+import { Segs, type Choice } from "./controls";
 import { IClose, IMusic, ISearch, IVideo } from "./icons";
 import { toast } from "./toast";
 
@@ -68,13 +69,11 @@ const Head = ({ title, sub, thumb }: { title: string; sub?: string; thumb?: stri
   </header>
 );
 
-function Choose<T extends string | number | boolean>({ label, list, value, set }: { label: string; list: readonly (readonly [T, ReactNode, string?])[]; value: T; set: (v: T) => void }) {
+function Choose<T extends string | number | boolean>({ label, list, value, set }: { label: string; list: Choice<T>; value: T; set: (v: T) => void }) {
   return (
     <div className="sheet-row">
       <b>{label}</b>
-      <div className="seg" role="group" aria-label={label}>
-        {list.map(([v, text, title]) => <button key={String(v)} type="button" title={title} className={v === value ? "on" : ""} aria-pressed={v === value} onClick={() => set(v)}>{text}</button>)}
-      </div>
+      <Segs label={label} list={list} value={value} set={set} />
     </div>
   );
 }
@@ -150,7 +149,7 @@ function DownloadSheet({ tracks }: { tracks: Track[] }) {
             <p className="fine">{want.video ? (one ? "The song's music video, as big as it comes up to this." : "Songs without a video are skipped.") : SOUNDS.find(([v]) => v === want.sound)![2]}</p>
             <div className="sheet-row">
               <b>Put in the file</b>
-              <div className="tabs">
+              <div className="tabs ticks">
                 <button type="button" className={`chip ${want.cover ? "on" : ""}`} aria-pressed={want.cover} onClick={() => set({ cover: !want.cover })}>Cover</button>
                 <button type="button" className={`chip ${want.lyrics ? "on" : ""}`} aria-pressed={want.lyrics} onClick={() => set({ lyrics: !want.lyrics })}>Lyrics</button>
               </div>

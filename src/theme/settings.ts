@@ -10,6 +10,7 @@ export const LOOKS = ["marquee", "studio", "sleeve"] as const;
 export const CHOICES = {
   theme: ["dark", "light", "black", "system"], // system: light or dark, whichever Windows uses
   template: LOOKS, // overall look: layout, corners, type
+  back: ["cover", "auto", "town", "sea", "hills"], // what is behind the app: the blurred cover, or a drawing (auto: each song has its own)
   blur: ["soft", "strong", "off"], // how much of the blurred cover shows behind the app
   blurDepth: ["clear", "soft", "dreamy"], // how blurred it is
   font: ["look", "urbanist", "segoe", "serif", "mono"],
@@ -60,6 +61,8 @@ export type Pet = Pick<"pet">;
 export type Values = { [K in keyof typeof CHOICES]: Pick<K> } & {
   followArt: boolean; // accent colour taken from the playing cover
   accent: string; // the accent when it doesn't follow the cover, as #rrggbb
+  backBlur: number; // of a drawn background, in pixels
+  backDim: number; // how much of the page's own colour lies over it, in percent
   timeLeft: boolean; // seek bar shows time left instead of the length
   scenes: boolean; // a scene where a song has no lyrics
   depth: boolean; // covers and pictures lean towards the mouse, and the big cover turns over to the next song
@@ -115,6 +118,7 @@ export const SIDE = { least: 204, usual: 268, most: 380 };
 export const DEFAULTS: Values = {
   theme: "system",
   template: "marquee",
+  back: "cover",
   blur: "soft",
   blurDepth: "clear",
   font: "look",
@@ -151,8 +155,10 @@ export const DEFAULTS: Values = {
   videoFit: "contain",
   followArt: true,
   accent: "#f0b13c",
+  backBlur: 2,
+  backDim: 25,
   timeLeft: true,
-  depth: true,
+  depth: false,
   beatCover: true,
   beatBack: true,
   beatLyrics: true,
@@ -216,6 +222,8 @@ export function clean(raw: Record<string, unknown>): Partial<Values> {
       : k === "fade" ? typeof v === "number" && v >= 0 && v <= 12
       : k === "sideWidth" ? typeof v === "number" && v >= SIDE.least && v <= SIDE.most
       : k === "panelWidth" ? v === 0 || (typeof v === "number" && v >= 260 && v <= 640)
+      : k === "backBlur" ? typeof v === "number" && v >= 0 && v <= 30
+      : k === "backDim" ? typeof v === "number" && v >= 20 && v <= 90
       : k === "dlAtOnce" ? Number.isInteger(v) && (v as number) >= 1 && (v as number) <= 5
       : k === "hidden" ? Array.isArray(v) && v.every((x) => typeof x === "string")
       : typeof d === "number" ? Number.isFinite(v)
@@ -236,7 +244,7 @@ type Settings = Values & { set: (patch: Partial<Values>) => void };
 export const useSettings = create<Settings>()(
   persist((set) => ({ ...DEFAULTS, set: (patch) => set(patch) }), {
     name: "kairos.settings.v2",
-    version: 10,
+    version: 11,
     // Version 0 had other templates (Kairos, Meadow, Midnight, Mono). Midnight was always dark.
     // Version 4 took most animals out; clean() gives you another pet instead.
     // Version 5 centres the lyrics; before it "left" was only how they came.
@@ -245,10 +253,11 @@ export const useSettings = create<Settings>()(
     // Version 8: a few notes, moving silkily. The versions between were never out, so nobody chose the others yet.
     // Version 9: the new side menu wants a little more room.
     // Version 10 lets every look use every player layout. "Stage" was only how it came, and Marquee ignored it.
+    // Version 11: 3D is off until you turn it on, and drawings are clearer. Neither was ever out, so nobody chose them yet.
     // Before version 3 videos came at 720p unless you changed it, which looked soft on most screens.
     migrate: (old, from) => {
       const s = (old ?? {}) as Record<string, unknown>;
-      return { ...clean(s), ...(s.template === "midnight" && { theme: "dark" }), ...(from < 3 && s.videoHeight === 720 && { videoHeight: 1080 }), ...(from < 10 && s.playerLayout === "stage" && { playerLayout: "own" }), ...(from < 5 && s.lyricsAlign === "left" && { lyricsAlign: "center" }), ...(from < 7 && s.seekScene === "classic" && { seekScene: "glow" }), ...(from < 8 && { seekFx: "notes", seekFxAmount: "few", seekSmooth: "silky" }), ...(from < 9 && { sideWidth: SIDE.usual }) } as Settings;
+      return { ...clean(s), ...(s.template === "midnight" && { theme: "dark" }), ...(from < 3 && s.videoHeight === 720 && { videoHeight: 1080 }), ...(from < 10 && s.playerLayout === "stage" && { playerLayout: "own" }), ...(from < 5 && s.lyricsAlign === "left" && { lyricsAlign: "center" }), ...(from < 7 && s.seekScene === "classic" && { seekScene: "glow" }), ...(from < 8 && { seekFx: "notes", seekFxAmount: "few", seekSmooth: "silky" }), ...(from < 9 && { sideWidth: SIDE.usual }), ...(from < 11 && { depth: false, backBlur: 2, backDim: 25 }) } as Settings;
     },
   }),
 );

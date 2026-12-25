@@ -2,6 +2,7 @@ mod backup;
 mod files;
 mod local;
 mod offline;
+mod place;
 mod stream;
 mod taskbar;
 mod update;
@@ -20,6 +21,8 @@ pub fn run() {
         .manage(files::Files::default())
         .manage(local::Library::default())
         .manage(update::Updater::default())
+        .manage(place::Last::default())
+        .setup(|app| Ok(place::restore(app)?))
         .invoke_handler(tauri::generate_handler![
             stream::stream_register,
             stream::stream_forget,
@@ -53,7 +56,11 @@ pub fn run() {
         .register_asynchronous_uri_scheme_protocol("stream", stream::protocol)
         // Closing Kairos closes the desktop widget too; on its own it would keep the app running unseen.
         .on_window_event(|window, event| {
-            if window.label() == "main" && matches!(event, tauri::WindowEvent::Destroyed) {
+            if window.label() != "main" {
+                return;
+            }
+            place::on_event(window, event);
+            if matches!(event, tauri::WindowEvent::Destroyed) {
                 tauri::Manager::app_handle(window).exit(0);
             }
         })

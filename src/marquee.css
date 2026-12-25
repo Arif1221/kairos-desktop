@@ -14,41 +14,42 @@
 /* The picture starts at the very top, so the page runs on under the title and top bars. */
 [data-template="marquee"] .main { grid-row: 1 / 3; }
 /*
- * The side menu and the bars are frosted glass over the blurred cover. They paint that cover themselves, in the same
- * place as the page's background does ("fixed"): real glass (backdrop-filter) blurs again at every step of a scroll.
+ * The side menu and the bars are clear glass: what lies behind the page shows through them. The page itself must not,
+ * so it is cut off under the top bar as soon as it scrolls. (A blur of the page behind would be made anew at every step.)
  */
 [data-template="marquee"] {
-  --pane: linear-gradient(rgb(var(--bg) / calc(var(--tint, 1) * 0.86)), rgb(var(--bg) / calc(var(--tint, 1) * 0.86))) fixed, var(--cover, none) center / cover fixed, rgb(var(--bg));
-  --sheen: linear-gradient(rgb(255 255 255 / 0.075), rgb(255 255 255 / 0.035));
+  --pane: var(--wash, linear-gradient(transparent 0 0));
+  --sheen: linear-gradient(rgb(255 255 255 / 0.11), rgb(255 255 255 / 0.06));
 }
+[data-theme="black"][data-template="marquee"] { --sheen: linear-gradient(transparent 0 0); }
+[data-template="marquee"] .main { clip-path: inset(0); }
+[data-template="marquee"] .app[data-under] > .main { clip-path: inset(var(--top-h) 0 0 0); }
 [data-template="marquee"][data-theme="light"] { --sheen: linear-gradient(rgb(255 255 255 / 0.5), rgb(255 255 255 / 0.36)); }
 [data-template="marquee"] .page { padding-top: calc(var(--top-h) + 14px); padding-left: var(--left, var(--pad)); gap: 38px; }
 [data-template="marquee"] .app:not(.now) > .topbar::before { content: ""; position: absolute; z-index: -1; inset: 0; background: var(--sheen), var(--pane); border-bottom: 1px solid rgb(var(--line)); opacity: 0; transition: opacity 0.18s ease; pointer-events: none; }
-[data-template="marquee"] .app.under > .topbar::before { opacity: 1; }
+[data-template="marquee"] .app[data-under] > .topbar::before { opacity: 1; }
 [data-template="marquee"] .topbar { position: relative; }
 [data-template="marquee"] .brand { font-size: 21px; font-weight: 800; letter-spacing: -0.01em; }
-[data-template="marquee"] .search { height: 44px; border-radius: 22px; padding: 0 16px; border-color: transparent; background: rgb(var(--text) / 0.1); }
+[data-template="marquee"] .search { height: 44px; border-radius: 22px; padding: 0 16px; border-color: transparent; background: rgb(var(--text) / calc(0.1 * var(--up))); }
 [data-template="marquee"] .search:focus-within { border-color: rgb(var(--accent)); }
-[data-template="marquee"] .btn { height: 46px; padding: 0 20px; border-radius: 23px; border-color: transparent; font-weight: 700; background: rgb(var(--text) / 0.1); }
-[data-template="marquee"] .btn:hover:not(:disabled) { background: rgb(var(--text) / 0.18); }
+[data-template="marquee"] .btn { height: 46px; padding: 0 20px; border-radius: 23px; border-color: transparent; font-weight: 700; background: rgb(var(--text) / calc(0.1 * var(--up))); }
+[data-template="marquee"] .btn:hover:not(:disabled) { background: rgb(var(--text) / calc(0.18 * var(--up))); }
 [data-template="marquee"] .btn.primary { background: var(--fill); color: #1b1013; }
 [data-template="marquee"] .btn.primary:hover:not(:disabled) { background: rgb(var(--accent-fill) / 0.86); }
 [data-template="marquee"] .btn.dark { background: rgb(var(--ink)); }
 [data-template="marquee"] .btn.sm { height: 34px; padding: 0 14px; }
 [data-template="marquee"] .page h2 { font-size: 22px; font-weight: 750; letter-spacing: -0.015em; }
-[data-template="marquee"] .seg { border: 0; border-radius: 22px; background: rgb(var(--text) / 0.1); }
-[data-template="marquee"] .seg button { height: 34px; border-radius: 17px; }
 [data-template="marquee"] .greeting { font-size: 64px; font-weight: 800; letter-spacing: -0.04em; line-height: 1; }
 [data-template="marquee"] .carousel { grid-auto-columns: 172px; gap: 20px; }
-[data-template="marquee"] .lib-tile { background: rgb(var(--text) / 0.07); }
-[data-template="marquee"] .lib-tile:hover { background: rgb(var(--text) / 0.13); }
+[data-template="marquee"] .lib-tile { background: rgb(var(--text) / calc(0.07 * var(--up))); }
+[data-template="marquee"] .lib-tile:hover { background: rgb(var(--text) / calc(0.13 * var(--up))); }
 
 /* ---- songs: the playing one glows, with a little waveform ---- */
 [data-template="marquee"] .track { min-height: 60px; border-radius: 16px; }
 [data-template="marquee"] .t-art { width: 46px; border-radius: 12px; }
 [data-template="marquee"] .qp { border-radius: 16px; padding: 8px 12px 8px 8px; }
-[data-template="marquee"] .home-pair .qp { position: relative; background: rgb(var(--text) / 0.065); margin-bottom: 6px; }
-[data-template="marquee"] .home-pair .qp:hover { background: rgb(var(--text) / 0.12); }
+[data-template="marquee"] .home-pair .qp { position: relative; background: rgb(var(--text) / calc(0.065 * var(--up))); margin-bottom: 6px; }
+[data-template="marquee"] .home-pair .qp:hover { background: rgb(var(--text) / calc(0.12 * var(--up))); }
 [data-template="marquee"] .qp-art { border-radius: 11px; }
 [data-template="marquee"] :is(.track, .qp, .qrow).current { --text: 27 16 19; --muted: 27 16 19; --accent: 27 16 19; --hover: 27 16 19 / 0.1; color: rgb(var(--text)); background: var(--row) !important; }
 [data-template="marquee"] :is(.home-pair .qp, .qrow).current::after { content: ""; position: absolute; right: 18px; top: calc(50% - 15px); width: 96px; height: 30px; opacity: 0.6; background: rgb(var(--text)); mask: var(--bars) 0 50% no-repeat; pointer-events: none; }
@@ -75,7 +76,7 @@
 .mq-pick i { position: absolute; left: 6px; right: 6px; bottom: 5px; height: 3px; border-radius: 2px; background: #fff; box-shadow: 0 0 5px rgb(0 0 0 / 0.6); transform-origin: 0 50%; animation: mq-clock 8s steps(96) both; /* a step is half a pixel: smooth to the eye, without redrawing 144 times a second */ }
 @keyframes mq-clock { from { transform: scaleX(0); } }
 /* It waits while you're about to press something, have scrolled on, or the player is open. */
-:is(.mq-hero:has(.mq-row :hover, h1 :hover, :focus-visible), .app.under .mq-hero, .app.now .mq-hero) .mq-pick i { animation-play-state: paused; }
+:is(.mq-hero:has(.mq-row :hover, h1 :hover, :focus-visible), .app[data-under] .mq-hero, .app.now .mq-hero) .mq-pick i { animation-play-state: paused; }
 .mq-hero .mq-pic { mask-image: linear-gradient(#000 73%, rgb(0 0 0 / 0.6) 85%, transparent 98%); }
 .mq-hero .mq-pic::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, rgb(10 6 14 / 0.72), rgb(10 6 14 / 0.34) 46%, transparent 70%), linear-gradient(rgb(10 6 14 / 0.5), transparent 26%), linear-gradient(transparent 44%, rgb(10 6 14 / 0.5) 72%); }
 .mq-words { position: relative; width: 100%; display: flex; flex-direction: column; gap: 14px; }
@@ -119,7 +120,7 @@
 [data-template="marquee"] .hero { position: relative; isolation: isolate; margin: calc((var(--top-h) + 14px) * -1) calc(var(--pad) * -1) 0 calc(var(--left, var(--pad)) * -1); padding: calc(var(--top-h) + 22px) var(--pad) 26px var(--left, var(--pad)); gap: 30px; }
 [data-template="marquee"] .hero-art { width: 232px; border-radius: 26px; box-shadow: 0 22px 56px rgb(0 0 0 / 0.36); }
 [data-template="marquee"] .hero h1 { font-size: clamp(48px, 7vw, 108px); font-weight: 800; letter-spacing: -0.045em; line-height: 0.98; padding-bottom: 0.1em; }
-[data-template="marquee"] .hero .icon-btn { width: 46px; height: 46px; border-radius: 23px; background: rgb(var(--text) / 0.1); color: rgb(var(--text)); }
+[data-template="marquee"] .hero .icon-btn { width: 46px; height: 46px; border-radius: 23px; background: rgb(var(--text) / calc(0.1 * var(--up))); color: rgb(var(--text)); }
 
 /* ---- the bar ---- */
 [data-template="marquee"] .playerbar { grid-template-columns: 260px minmax(0, 1fr) auto; gap: 24px; padding: 0 20px 0 14px; border-top: 1px solid rgb(var(--line)); background: var(--sheen), var(--pane); --accent: var(--hot); }
@@ -133,10 +134,10 @@
 /* ---- the full player: the list on the left, the song on the right ---- */
 .lay-split { --accent: var(--hot); display: grid; grid-template-columns: minmax(380px, 38%) minmax(0, 1fr); gap: 0; padding: 0; --art: min(100vh - 400px, 40vw, 620px); }
 .lay-split > .drag { left: 38%; }
-.mq-list { min-height: 0; margin: 14px 0 24px 24px; display: flex; flex-direction: column; gap: 14px; padding: 16px 16px 0; border-radius: 32px; background: rgb(var(--text) / 0.09); border: 1px solid rgb(var(--line)); overflow: hidden; }
+.mq-list { min-height: 0; margin: 14px 0 24px 24px; display: flex; flex-direction: column; gap: 14px; padding: 16px 16px 0; border-radius: 32px; background: rgb(var(--text) / calc(0.09 * var(--up))); border: 1px solid rgb(var(--line)); overflow: hidden; }
 [data-theme="light"] .mq-list { background: rgb(255 255 255 / 0.6); }
 .mq-tabs, .mq-tabs > div { display: flex; align-items: center; gap: 8px; }
-.mq-tabs .icon-btn, .mq-tabs .pill { height: 46px; border-radius: 23px; border: 0; background: rgb(var(--text) / 0.12); color: rgb(var(--text)); }
+.mq-tabs .icon-btn, .mq-tabs .pill { height: 46px; border-radius: 23px; border: 0; background: rgb(var(--text) / calc(0.12 * var(--up))); color: rgb(var(--text)); }
 .mq-tabs .icon-btn { width: 46px; }
 .mq-tabs .pill { padding: 0 20px; font-weight: 700; }
 .mq-tabs .pill.on, .mq-tabs .pill.on:hover { background: rgb(var(--ink)); color: rgb(var(--ink-on)); }
@@ -166,7 +167,7 @@
 .mq-now .seek-big { display: grid; grid-template-columns: 40px minmax(0, 1fr) 44px; align-items: center; gap: 12px; padding-top: 0; }
 .mq-now .seek-times { display: contents; }
 .mq-now .seek-times .time:first-child { order: -1; }
-.mq-tools { position: absolute; right: 28px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px; border-radius: 32px; background: rgb(var(--text) / 0.13); }
+.mq-tools { position: absolute; right: 28px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px; border-radius: 32px; background: rgb(var(--text) / calc(0.13 * var(--up))); }
 .mq-tools .np-tools { flex-direction: column; gap: 2px; margin: 0; }
 .mq-tools :is(.icon-btn, .tool) { width: 46px; height: 46px; padding: 0; justify-content: center; border-radius: 23px; color: rgb(var(--text)); }
 .mq-tools .tool { flex-direction: column; font-size: 11px; gap: 0; }
@@ -187,21 +188,21 @@
 }
 
 /* Over Home's picture the top of the window is white, in the light theme too, until the page scrolls under it. */
-[data-template="marquee"] .app:not(.under, .now):has(> .main > .mq-home > .mq-hero:not(.plain)) > :is(.topbar, .titlebar) { --text: 255 255 255; --muted: 255 255 255 / 0.92; --hover: 255 255 255 / 0.16; --line: 255 255 255 / 0.3; }
-[data-template="marquee"] .app:not(.under, .now):has(> .main > .mq-home > .mq-hero:not(.plain)) > .topbar .search { background: rgb(14 9 18 / 0.48); }
+[data-template="marquee"] .app:not([data-under], .now):has(> .main > .mq-home > .mq-hero:not(.plain)) > :is(.topbar, .titlebar) { --text: 255 255 255; --muted: 255 255 255 / 0.92; --hover: 255 255 255 / 0.16; --line: 255 255 255 / 0.3; }
+[data-template="marquee"] .app:not([data-under], .now):has(> .main > .mq-home > .mq-hero:not(.plain)) > .topbar .search { background: rgb(14 9 18 / 0.48); }
 [data-template="marquee"] .search-hints { --text: var(--ink); --muted: var(--ink) / 0.8; }
 [data-template="marquee"][data-theme="light"] .app:has(.mq-artist) > .topbar .search { background: rgb(255 255 255 / 0.74); }
 
 [data-template="marquee"][data-theme="light"] .now > .playerbar { background: none; }
 [data-template="marquee"][data-theme="light"] :is(.home-pair .qp, .lib-tile) { background: rgb(255 255 255 / 0.8); }
 [data-template="marquee"][data-theme="light"] .home-pair .qp:hover { background: #fff; }
-[data-template="marquee"][data-theme="light"] .app:not(.under):has(.mq-artist) > .topbar .icon-btn.round { background: rgb(255 255 255 / 0.74); border-radius: 50%; margin-right: 4px; }
-[data-template="marquee"] :is(.chip, .text-input, .select) { height: 40px; border-radius: 20px; border-color: transparent; background-color: rgb(var(--text) / 0.1); padding-inline: 16px; }
+[data-template="marquee"][data-theme="light"] .app:not([data-under]):has(.mq-artist) > .topbar .icon-btn.round { background: rgb(255 255 255 / 0.74); border-radius: 50%; margin-right: 4px; }
+[data-template="marquee"] :is(.chip, .text-input, .select) { height: 40px; border-radius: 20px; border-color: transparent; background-color: rgb(var(--text) / calc(0.1 * var(--up))); padding-inline: 16px; }
 [data-template="marquee"] .chip.on, [data-template="marquee"] .chip.on:hover:not(:disabled) { background: rgb(var(--ink)); }
-[data-template="marquee"] .settings .chip { height: 32px; border-radius: 16px; padding: 0 14px; background-color: transparent; }
-[data-template="marquee"] .settings .chip.on { background: rgb(var(--text) / 0.2); }
-[data-template="marquee"] .select option { color: #16161a; background: #fff; }
 [data-template="marquee"] .playerbar .sk-waveform { height: 36px; }
 .mq-now .seek-big .sk.sk-waveform { height: 56px; }
 /* Marquee's header row is a little taller, so "Aa" sits a little lower to stay in line with the window buttons. */
 [data-template="marquee"] .nowplaying:not(.lay-split, .focus) .lyr-tools { top: -44px; }
+/* The page runs on under the top bar here, so what stays in sight stays below it. */
+@media (min-width: 981px) { [data-template="marquee"] .set-nav { top: calc(var(--top-h) + 12px); } }
+[data-template="marquee"] .seek-demo { top: calc(var(--top-h) + 8px); }

@@ -204,6 +204,7 @@ export async function clearCache() {
 /** Makes the list match the files really on disk. */
 export async function sync() {
   if (!inTauri) return;
+  const from = Date.now(); // what is saved while Rust looks isn't in its list yet
   const files = await invoke<{ id: string; kind: "download" | "cache" | "video"; size: number }[]>("offline_list").catch(() => null);
   if (!files) return;
   const songs = new Map(files.filter((f) => f.kind !== "video").map((f) => [f.id, f]));
@@ -212,12 +213,14 @@ export async function sync() {
     const saved: Record<string, Saved> = {};
     for (const [id, v] of Object.entries(s.saved)) {
       const f = songs.get(id);
-      if (f) saved[id] = { ...v, kind: f.kind === "cache" ? "cache" : "download", size: f.size || v.size };
+      if (v.at >= from) saved[id] = v;
+      else if (f) saved[id] = { ...v, kind: f.kind === "cache" ? "cache" : "download", size: f.size || v.size };
     }
     const videos: Record<string, SavedVideo> = {};
     for (const [id, v] of Object.entries(s.videos)) {
       const f = films.get(id);
-      if (f) videos[id] = { ...v, size: f.size || v.size };
+      if (v.at >= from) videos[id] = v;
+      else if (f) videos[id] = { ...v, size: f.size || v.size };
     }
     return { saved, videos };
   });

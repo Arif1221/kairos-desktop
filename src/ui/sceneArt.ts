@@ -6,12 +6,12 @@ import type { Pulse } from "../player/pulse";
 type G = CanvasRenderingContext2D;
 /** One frame: `t` is the scene's own time in seconds, which stands still with the music. */
 type Frame = (g: G, t: number, dt: number, p: Pulse) => void;
-type Paint = { w: number; h: number; u: number; hue: number; c: (l: number, s?: number, turn?: number, a?: number) => string; r: () => number };
+export type Paint = { w: number; h: number; u: number; hue: number; c: (l: number, s?: number, turn?: number, a?: number) => string; r: () => number };
 
-const TAU = Math.PI * 2;
-const clamp = (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+export const TAU = Math.PI * 2;
+export const clamp = (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 /** The same numbers every time, so a scene keeps its shapes when the window changes size. */
-const dice = (seed: number) => () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
+export const dice = (seed: number) => () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
 
 function sheet(w: number, h: number, draw: (g: G) => void): HTMLCanvasElement {
   const c = document.createElement("canvas");
@@ -683,10 +683,11 @@ export const SCENE_NAMES: Record<SceneId, string> = { rain: "Rainy window", driv
 export const SCENE_IDS = Object.keys(SCENES) as SceneId[];
 
 /** Each song keeps its own scene. */
-export const sceneOf = (song: string): SceneId => SCENE_IDS[[...song].reduce((n, x) => (n * 31 + x.charCodeAt(0)) >>> 0, 7) % SCENE_IDS.length];
+export const pickFor = <T,>(song: string, from: T[]): T => from[[...song].reduce((n, x) => (n * 31 + x.charCodeAt(0)) >>> 0, 7) % from.length];
+export const sceneOf = (song: string): SceneId => pickFor(song, SCENE_IDS);
 
-/** Makes a scene ready to draw in `w` by `h` dots, in the hue of `accent`. */
-export function makeScene(id: SceneId, w: number, h: number, accent: [number, number, number]): Frame {
+/** What a picture of `w` by `h` dots is painted with, in the hue of `accent`. */
+export function paint(w: number, h: number, accent: [number, number, number]): Paint {
   const [r, g, b] = accent.map((v) => v / 255);
   const max = Math.max(r, g, b), d = max - Math.min(r, g, b);
   const hue = !d ? 230 : 60 * (max === r ? ((g - b) / d + 6) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4);
@@ -694,5 +695,8 @@ export function makeScene(id: SceneId, w: number, h: number, accent: [number, nu
   // Nights are blue, whatever the cover: the darker a colour, the further it drifts there. The cover's own is in the light.
   const night = ((248 - hue + 540) % 360) - 180;
   const c: Paint["c"] = (l, s = 50, turn = 0, a = 1) => `hsl(${(hue + turn * 0.7 + night * 0.8 * clamp((46 - l) / 34) + 720) % 360} ${s * rich}% ${l}% / ${a})`;
-  return SCENES[id]({ w, h, u: Math.min(Math.sqrt(w * h) / 100, w / 54), hue, c, r: dice(11) });
+  return { w, h, u: Math.min(Math.sqrt(w * h) / 100, w / 54), hue, c, r: dice(11) };
 }
+
+/** Makes a scene ready to draw. */
+export const makeScene = (id: SceneId, w: number, h: number, accent: [number, number, number]): Frame => SCENES[id](paint(w, h, accent));

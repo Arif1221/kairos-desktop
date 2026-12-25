@@ -1,6 +1,7 @@
 // Listens to the sound that is playing and says when a beat lands.
 // It only runs while something asks for it and music is playing.
 
+import { useSettings } from "../theme/settings";
 import { usePlayer } from "./store";
 import { listen } from "./sound";
 import { beatFinder } from "./beatFinder";
@@ -12,6 +13,7 @@ const beats = new Set<OnBeat>();
 const frames = new Set<OnFrame>();
 const STEP = 1000 / 60; // often enough for beats, whatever the screen's refresh rate
 
+let on = false;
 let raf = 0;
 let nap = 0;
 let bass = beatFinder();
@@ -26,9 +28,17 @@ function loudness(from: number, to: number): number {
   return 10 * Math.log10(sum + 1e-20);
 }
 
+function soon(wait: number) {
+  nap = window.setTimeout(() => {
+    // A window nobody sees gets no frames, but the widget dances on.
+    if (document.hidden && useSettings.getState().widget) look(performance.now());
+    else raf = requestAnimationFrame(look);
+  }, wait);
+}
+
 function look(now: number) {
   // Sleeps in between: asking for every frame keeps the whole window redrawing, 144 times a second on a fast screen.
-  nap = window.setTimeout(() => (raf = requestAnimationFrame(look)), STEP - 3);
+  soon(STEP - 3);
   const node = listen();
   if (levels.length !== node.frequencyBinCount) {
     levels = new Float32Array(node.frequencyBinCount);
@@ -50,13 +60,14 @@ function look(now: number) {
 
 function update() {
   const want = usePlayer.getState().playing && beats.size + frames.size > 0;
-  if (want && !raf) {
+  if (want && !on) {
+    on = true;
     bass = beatFinder();
-    raf = requestAnimationFrame(look);
-  } else if (!want && raf) {
+    soon(0);
+  } else if (!want && on) {
+    on = false;
     clearTimeout(nap);
     cancelAnimationFrame(raf);
-    raf = 0;
     spectrum.fill(0);
     wave.fill(128);
     for (const fn of frames) fn(spectrum, wave); // settle to a flat line

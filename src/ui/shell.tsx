@@ -8,7 +8,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { usePlayer } from "../player/store";
 import { next, prev, setSleep, setSpeed, retryVideo, setVideoMode, shownVideo, toggle, useSleep, useSpeed, useVideo } from "../player/engine";
 import { useLibrary } from "../library/store";
-import { CHOICES, layoutOf, useSettings, type Values } from "../theme/settings";
+import { layoutOf, useSettings } from "../theme/settings";
 import { yt } from "../yt/client";
 import { suggestions } from "../yt/music";
 import type { Track } from "../yt/types";
@@ -17,13 +17,13 @@ import { toast, useToasts } from "./toast";
 import { Art, Artists, LikeButton, trackMenu, useMenu, type MenuItem } from "./common";
 import { Cover, Visualiser } from "./effects";
 import { LyricsView, spaced, useSung, useSungLine, wordsOf } from "./lyrics";
-import { PET_NAMES } from "./pets";
 import { QueueView } from "./queue";
-import { Seek, SEEK_SCENES, SIMPLE_SEEKS } from "./seek";
+import { Seek } from "./seek";
 import { miniPlayer } from "../widget/host";
 import { NetPill, NextUp, NothingPlaying, SongTrouble } from "./states";
 import { askDownload } from "./sheets";
-import { BEATS, COVERS, LAYOUTS, openSettings, UpdateSteps, VISUALS } from "./settings";
+import { Part, Segs } from "./controls";
+import { LookPanel, openSettings, UpdateSteps } from "./settings";
 import { pickVideo } from "./sheets";
 import { VideoView } from "./video";
 import {
@@ -294,19 +294,12 @@ export function UpdateNote() {
 }
 
 /** Quick picks for how the player looks, inside its ⋯ menu. Everything is also in Settings. */
-function lookMenu(): MenuItem[] {
-  const s = useSettings.getState();
-  const pick = <K extends keyof Values>(key: K, list: readonly (readonly [Values[K], string])[]): MenuItem[] =>
-    list.map(([v, label]) => ({ label: `${s[key] === v ? "✓ " : ""}${label}`, onClick: () => s.set({ [key]: v } as Partial<Values>) }));
-  return [
-    ...(s.template === "sleeve" ? [] : [{ label: "Player layout", sub: LAYOUTS.map(([v, label]) => ({ label: `${layoutOf(s) === v ? "✓ " : ""}${label}`, onClick: () => s.set({ playerLayout: v }) })) }]),
-    { label: "Cover", sub: pick("coverShape", COVERS) },
-    { label: "Seek bar", sub: [...pick("seekScene", SIMPLE_SEEKS), "sep", ...pick("seekScene", SEEK_SCENES)] },
-    { label: "Beat effects", sub: [...pick("beat", BEATS), "sep", ...pick("visual", VISUALS)] },
-    { label: "Pet", sub: pick("pet", CHOICES.pet.map((p) => [p, PET_NAMES[p]] as const)) },
-    { label: s.widget ? "Close the desktop widget" : "Open the desktop widget", onClick: () => s.set({ widget: !s.widget }) },
-    { label: "All settings", onClick: () => openSettings("player") },
-  ];
+const lookMenu = (): MenuItem[] => [{ node: <LookPanel /> }, "sep", { label: "All settings", onClick: () => openSettings("player") }];
+
+const SPEEDS = [0.75, 0.9, 1, 1.1, 1.25, 1.5].map((r) => [r, `${r}×`] as const);
+function SpeedPick() {
+  const rate = useSpeed((s) => s.rate);
+  return <Part title="Speed"><Segs label="Speed" list={SPEEDS} value={rate} set={setSpeed} /></Part>;
 }
 
 // ---- Now Playing -----------------------------------------------------------
@@ -403,7 +396,7 @@ function Tools({ track, children }: { track: Track; children?: ReactNode }) {
     { label: "End of this song", onClick: () => setSleep("end") },
     ...(sleeping ? ["sep" as const, { label: "Turn off", onClick: () => setSleep(null) }] : []),
   ];
-  const speedMenu = (): MenuItem[] => [0.75, 0.9, 1, 1.1, 1.25, 1.5].map((r) => ({ label: `${r === rate ? "✓ " : ""}${r}×`, onClick: () => setSpeed(r) }));
+  const speedMenu = (): MenuItem[] => [{ node: <SpeedPick /> }];
   return (
       <div className="np-tools">
         {children}
@@ -432,7 +425,7 @@ function Tools({ track, children }: { track: Track; children?: ReactNode }) {
               { label: "Sleep timer", sub: sleepMenu() },
               { label: "Speed", sub: speedMenu() },
               { label: "Sound and equaliser", onClick: () => openSettings("sound") },
-              { label: "Look", sub: lookMenu() },
+              { label: "Look…", onClick: (e) => showMenu(e, lookMenu()) },
             ])
           }
         >

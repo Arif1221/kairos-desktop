@@ -92,7 +92,8 @@ export function Spinner({ label = "Loading" }: { label?: string }) {
 
 // ---- right-click menu -----------------------------------------------------
 
-export type MenuItem = { label: string; onClick?: () => void; sub?: MenuItem[]; danger?: boolean } | "sep";
+/** `node`: controls inside the menu, which stays open while you use them. */
+export type MenuItem = { label: string; onClick?: (e: MouseEvent) => void; sub?: MenuItem[]; danger?: boolean } | { node: ReactNode } | "sep";
 
 type MenuState = { open: { x: number; y: number; items: MenuItem[] } | null; show: (e: MouseEvent, items: MenuItem[]) => void; close: () => void };
 
@@ -116,7 +117,7 @@ export function MenuLayer() {
     const el = ref.current;
     const w = el?.offsetWidth ?? 220;
     const h = el?.offsetHeight ?? 200;
-    setPos({ x: Math.min(open.x, window.innerWidth - w - 8), y: Math.min(open.y, window.innerHeight - h - 8) });
+    setPos({ x: Math.max(8, Math.min(open.x, window.innerWidth - w - 8)), y: Math.max(8, Math.min(open.y, window.innerHeight - h - 8)) });
     const off = () => close();
     const key = (e: KeyboardEvent) => e.key === "Escape" && close();
     window.addEventListener("click", off);
@@ -130,7 +131,7 @@ export function MenuLayer() {
   }, [open, close]);
   if (!open) return null;
   return (
-    <div ref={ref} className={`menu ${pos.x > window.innerWidth - 500 ? "to-left" : ""}`} style={{ left: pos.x, top: pos.y }} role="menu" onContextMenu={(e) => e.preventDefault()}>
+    <div ref={ref} className={`menu ${open.items.some((i) => i !== "sep" && "node" in i) ? "panel" : ""} ${pos.x > window.innerWidth - 560 ? "to-left" : ""}`} style={{ left: pos.x, top: pos.y }} role="menu" onContextMenu={(e) => e.preventDefault()}>
       <MenuList items={open.items} />
     </div>
   );
@@ -151,6 +152,8 @@ function MenuList({ items }: { items: MenuItem[] }) {
       {items.map((it, i) =>
         it === "sep" ? (
           <div key={i} className="menu-sep" />
+        ) : "node" in it ? (
+          <div key={i} className="menu-node" onClick={(e) => e.stopPropagation()}>{it.node}</div>
         ) : it.sub ? (
           <div key={i} className="menu-item has-sub" role="menuitem" tabIndex={0} onMouseEnter={(e) => keepInside(e.currentTarget)} onFocus={(e) => keepInside(e.currentTarget)}>
             {it.label}
