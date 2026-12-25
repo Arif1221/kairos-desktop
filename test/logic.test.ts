@@ -1,3 +1,4 @@
+import { cleanMood, makeSound, moodName, MOODS, ring, SOUND_IDS, SPACES, under } from "../src/player/sounds.ts";
 import { around, calmStorage } from "../src/player/keep.ts";
 import { best, freeText, readings } from "../src/lib/lyricsMatch.ts";
 import { coreTitle, movement, NOT_A_VIDEO, otherVersion, ownVideo, rankVideos, viewCount, wellKnown, type VideoHit } from "../src/lib/videoMatch.ts";
@@ -6,6 +7,7 @@ import { pickUpload } from "../src/lib/uploads.ts";
 import { cueFor } from "../src/lib/petCues.ts";
 import { rowsNear } from "../src/lib/rowsNear.ts";
 import { picture } from "../src/lib/picture.ts";
+import { newestOf } from "../src/lib/newest.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { beatFinder } from "../src/player/beatFinder.ts";
@@ -296,6 +298,57 @@ test("a restart finds the same song in a long queue", () => {
 test("background settings keep to what the sliders allow", () => {
   assert.deepEqual(clean({ back: "sea", backBlur: 12, backDim: 45 }), { back: "sea", backBlur: 12, backDim: 45 });
   assert.deepEqual(clean({ back: "moon", backBlur: 31, backDim: 5 }), {});
-  assert.deepEqual([DEFAULTS.backBlur, DEFAULTS.backDim, DEFAULTS.depth], [2, 25, false]);
+  assert.deepEqual([DEFAULTS.backBlur, DEFAULTS.backDim, DEFAULTS.depth], [4, 25, false]);
+  assert.deepEqual(clean({ back: "snow", scene: "snow", backSpeed: 0 }), { back: "snow", scene: "snow", backSpeed: 0 });
+  assert.deepEqual(clean({ backSpeed: 301 }), {});
   assert.deepEqual(clean({ backBlur: "9", backDim: Number.NaN }), {});
+});
+
+test("the sounds to mix in are clean loops", () => {
+  for (const id of SOUND_IDS) {
+    const [l, r] = makeSound(id);
+    assert.equal(l.length, r.length);
+    assert.ok([l, r].every((c) => c.every((v) => Math.abs(v) <= 1)), `${id} is too loud or broken`); // NaN fails too
+    const loud = (from: number, to: number) => Math.sqrt(l.slice(from, to).reduce((n, v) => n + v * v, 0) / (to - from));
+    assert.ok(loud(0, l.length) > 0.005, `${id} is silent`);
+    assert.ok(Math.abs(l[0] - l[l.length - 1]) < 0.2, `${id} clicks where it starts again`);
+  }
+});
+
+test("a mix knows its mood, and a backup's mix is checked", () => {
+  for (const [name, mood] of Object.entries(MOODS)) assert.equal(moodName(mood), name);
+  assert.equal(moodName({ tone: "lofi", mix: { rain: 5 } }), null);
+  assert.deepEqual(cleanMood({ tone: "loud", mix: { rain: 400, wind: -3, fire: "x", drums: 9, waves: 40.4 } }), { mix: { rain: 100, waves: 40 } });
+  assert.deepEqual(cleanMood({}), {}); // a backup from before there were moods
+});
+
+test("every reverb dies away, and bigger spaces ring longer", () => {
+  const rate = 16000;
+  const rings = (Object.keys(SPACES) as (keyof typeof SPACES)[]).map((id) => {
+    const [l, r] = ring(id, rate);
+    const loud = (c: Float32Array, a: number, z: number) => c.slice(a * c.length, z * c.length).reduce((n, v) => n + v * v, 0);
+    for (const c of [l, r]) assert.ok(loud(c, 0.9, 1) < loud(c, 0, 0.3) / 1000, `${id} is cut off`); // NaN fails too
+    assert.notDeepEqual(l.slice(-50), r.slice(-50)); // wide, not one speaker's echo twice
+    return l.length / rate;
+  });
+  assert.ok(rings[0] < rings[2] && rings[2] < rings[3]);
+});
+
+test("a backup's reverb and saved curves are checked", () => {
+  const flat = Array(10).fill(0);
+  assert.deepEqual(cleanMood({ space: "church", wet: 900, mine: { Mine: flat, short: [1], loud: Array(10).fill(40) } }), { space: "church", wet: 100, mine: { Mine: flat } });
+  assert.deepEqual(cleanMood({ space: "moon", tone: "toString" }), {});
+});
+
+test("finds an artist's newest release", () => {
+  const card = (id: string, kind: "album" | "video", subtitle: string) => ({ id, kind, title: id, subtitle });
+  const shelf = (...cards: ReturnType<typeof card>[]) => ({ title: "", tracks: [], cards });
+  assert.equal(newestOf([shelf(card("old", "album", "2019"), card("album", "album", "2024")), shelf(card("ep", "album", "EP • 2024")), shelf(card("clip", "video", "2026"))])?.id, "album");
+  assert.equal(newestOf([shelf(card("x", "album", "Album"))]), undefined);
+});
+
+test("sounds stay under a quiet song and are left alone beside a loud one", () => {
+  assert.equal(under(0.25), 1);
+  assert.ok(under(0.003) < 0.4 && under(0.003) > under(0.0001));
+  assert.ok(under(0) >= 0.19); // never gone
 });

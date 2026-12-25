@@ -10,7 +10,7 @@ export const LOOKS = ["marquee", "studio", "sleeve"] as const;
 export const CHOICES = {
   theme: ["dark", "light", "black", "system"], // system: light or dark, whichever Windows uses
   template: LOOKS, // overall look: layout, corners, type
-  back: ["cover", "auto", "town", "sea", "hills"], // what is behind the app: the blurred cover, or a drawing (auto: each song has its own)
+  back: ["cover", "live", "silk", "aurora", "ocean", "nebula", "glass", "snow", "pixels", "room", "train", "coast", "falls", "shop", "auto", "town", "sea", "hills"], // what is behind the app: the blurred cover, a live wallpaper, a pixel-art loop or a crayon drawing (live, pixels, auto: each song has its own)
   blur: ["soft", "strong", "off"], // how much of the blurred cover shows behind the app
   blurDepth: ["clear", "soft", "dreamy"], // how blurred it is
   font: ["look", "urbanist", "segoe", "serif", "mono"],
@@ -33,7 +33,7 @@ export const CHOICES = {
   seekSmooth: ["crisp", "smooth", "silky"], // how softly it does that
   motion: ["off", "slow", "normal", "fast"], // how fast scene animations run
   beat: ["off", "gentle", "normal", "strong"], // effects that follow the sound
-  scene: ["auto", "rain", "drive", "fire", "lights", "deep", "lanterns"], // the picture to watch; auto: each song has its own
+  scene: ["auto", "rain", "drive", "fire", "lights", "deep", "lanterns", "silk", "aurora", "ocean", "nebula", "glass", "snow", "room", "train", "coast", "falls", "shop", "town", "sea", "hills"], // the picture to watch: a scene, or one of the backgrounds; auto: each song has its own scene
   watch: ["off", "behind", "only"], // that scene behind the lyrics, or in their place
   visual: ["off", "bars", "wave", "dots"], // moving picture of the sound behind the full player
   pet: PETS,
@@ -62,6 +62,7 @@ export type Values = { [K in keyof typeof CHOICES]: Pick<K> } & {
   followArt: boolean; // accent colour taken from the playing cover
   accent: string; // the accent when it doesn't follow the cover, as #rrggbb
   backBlur: number; // of a drawn background, in pixels
+  backSpeed: number; // of backgrounds and scenes, in percent
   backDim: number; // how much of the page's own colour lies over it, in percent
   timeLeft: boolean; // seek bar shows time left instead of the length
   scenes: boolean; // a scene where a song has no lyrics
@@ -155,7 +156,8 @@ export const DEFAULTS: Values = {
   videoFit: "contain",
   followArt: true,
   accent: "#f0b13c",
-  backBlur: 2,
+  backBlur: 4,
+  backSpeed: 100,
   backDim: 25,
   timeLeft: true,
   depth: false,
@@ -223,6 +225,7 @@ export function clean(raw: Record<string, unknown>): Partial<Values> {
       : k === "sideWidth" ? typeof v === "number" && v >= SIDE.least && v <= SIDE.most
       : k === "panelWidth" ? v === 0 || (typeof v === "number" && v >= 260 && v <= 640)
       : k === "backBlur" ? typeof v === "number" && v >= 0 && v <= 30
+      : k === "backSpeed" ? typeof v === "number" && v >= 0 && v <= 300
       : k === "backDim" ? typeof v === "number" && v >= 20 && v <= 90
       : k === "dlAtOnce" ? Number.isInteger(v) && (v as number) >= 1 && (v as number) <= 5
       : k === "hidden" ? Array.isArray(v) && v.every((x) => typeof x === "string")
@@ -244,7 +247,7 @@ type Settings = Values & { set: (patch: Partial<Values>) => void };
 export const useSettings = create<Settings>()(
   persist((set) => ({ ...DEFAULTS, set: (patch) => set(patch) }), {
     name: "kairos.settings.v2",
-    version: 11,
+    version: 12,
     // Version 0 had other templates (Kairos, Meadow, Midnight, Mono). Midnight was always dark.
     // Version 4 took most animals out; clean() gives you another pet instead.
     // Version 5 centres the lyrics; before it "left" was only how they came.
@@ -254,10 +257,11 @@ export const useSettings = create<Settings>()(
     // Version 9: the new side menu wants a little more room.
     // Version 10 lets every look use every player layout. "Stage" was only how it came, and Marquee ignored it.
     // Version 11: 3D is off until you turn it on, and drawings are clearer. Neither was ever out, so nobody chose them yet.
+    // Version 12: backgrounds are blurred by 4 pixels; 2 was how they came.
     // Before version 3 videos came at 720p unless you changed it, which looked soft on most screens.
     migrate: (old, from) => {
       const s = (old ?? {}) as Record<string, unknown>;
-      return { ...clean(s), ...(s.template === "midnight" && { theme: "dark" }), ...(from < 3 && s.videoHeight === 720 && { videoHeight: 1080 }), ...(from < 10 && s.playerLayout === "stage" && { playerLayout: "own" }), ...(from < 5 && s.lyricsAlign === "left" && { lyricsAlign: "center" }), ...(from < 7 && s.seekScene === "classic" && { seekScene: "glow" }), ...(from < 8 && { seekFx: "notes", seekFxAmount: "few", seekSmooth: "silky" }), ...(from < 9 && { sideWidth: SIDE.usual }), ...(from < 11 && { depth: false, backBlur: 2, backDim: 25 }) } as Settings;
+      return { ...clean(s), ...(s.template === "midnight" && { theme: "dark" }), ...(from < 3 && s.videoHeight === 720 && { videoHeight: 1080 }), ...(from < 10 && s.playerLayout === "stage" && { playerLayout: "own" }), ...(from < 5 && s.lyricsAlign === "left" && { lyricsAlign: "center" }), ...(from < 7 && s.seekScene === "classic" && { seekScene: "glow" }), ...(from < 8 && { seekFx: "notes", seekFxAmount: "few", seekSmooth: "silky" }), ...(from < 9 && { sideWidth: SIDE.usual }), ...(from < 11 && { depth: false, backDim: 25 }), ...((from < 11 || (from < 12 && s.backBlur === 2)) && { backBlur: 4 }) } as Settings;
     },
   }),
 );

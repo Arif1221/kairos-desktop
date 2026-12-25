@@ -7,6 +7,7 @@ import { useLibrary } from "../library/store";
 import type { ArtistPage, Track } from "../yt/types";
 import { useMood, useNav } from "./nav";
 import { isMissing, loadPicture, picture } from "../lib/picture";
+import { Art } from "./common";
 import { IPlay, IRadio, IShuffle } from "./icons";
 
 export const useMarquee = () => useSettings((s) => s.template === "marquee");
@@ -25,14 +26,27 @@ export function useColoursOf(thumb: string | undefined) {
 
 /** How much of the window a picture covers. */
 type Part = { w: number; h: number };
-const HERO: Part = { w: 1, h: 0.78 };
-/** The artist page's picture. */
-export const FACE: Part = { w: 0.6, h: 0.8 };
+export const HERO: Part = { w: 1, h: 0.78 };
 const cut = (url: string, { w, h }: Part) => picture(url, innerWidth * w, innerHeight * h)!;
-/** A few pixels of it: stretched, that is a soft blur that costs nothing to scroll. */
-const speck = (url: string | undefined) => url?.replace(/=w\d+-h\d+(-p)?/, "=w48-h48");
+/** Its colours, melted into each other. Blurred once while tiny, then only stretched, so it costs nothing to scroll. */
+export function Soft({ src }: { src: string }) {
+  const at = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const img = new Image();
+    img.referrerPolicy = "no-referrer";
+    img.onload = () => {
+      const g = at.current?.getContext("2d");
+      if (!g) return;
+      g.filter = "blur(9px) saturate(1.25)";
+      g.drawImage(img, -24, -40, 144, 144); // well over the edges, which the blur would make see-through
+    };
+    img.src = src;
+    return () => void (img.onload = null);
+  }, [src]);
+  return <canvas ref={at} className="mq-soft" width={96} height={64} />;
+}
 
-/** A wide picture. One that is only small or square goes to the right, over its own soft copy. */
+/** A wide picture at the right, melting into its own colours at the left, where the words are: they stay off faces. */
 export function Wide({ src: full, of }: { src?: string; of: Part }) {
   const [poor, setPoor] = useState<string>(); // has no big copy
   const big = full && cut(full, of);
@@ -44,7 +58,7 @@ export function Wide({ src: full, of }: { src?: string; of: Part }) {
   const failed = () => (src === full ? setShape("none") : setPoor(src));
   return (
     <div className={`mq-pic ${shape}`} aria-hidden="true">
-      {src && <div className="mq-soft" style={{ backgroundImage: `url("${speck(full)}")` }} />}
+      {src && <Soft src={picture(full, 96, undefined, 1)!} />}
       {src && shape !== "none" && (
         <img key={src} src={src} alt="" draggable={false} referrerPolicy="no-referrer" onError={failed}
           onLoad={({ currentTarget: i }) => (isMissing(i) ? failed() : setShape(i.naturalWidth > i.naturalHeight * 1.25 && i.naturalWidth >= innerWidth * of.w * 0.45 ? "wide" : "soft"))} />
@@ -69,6 +83,9 @@ function whyOf(star: Star): string {
   return "One of the artists you play most";
 }
 
+/** Long names are set smaller. */
+export const nameSize = (name: string) => (name.length > 20 ? "xs" : name.length > 11 ? "sm" : "");
+
 let lastStar = "";
 type Layer = { id: string; src?: string };
 /** The picture, fading in over the one before it. */
@@ -89,7 +106,7 @@ const loaded = (src: string | undefined) => loadPicture(src && cut(src, HERO), 5
 
 /**
  * Home's top: an artist you play a lot, over the whole width. The small pictures change who, and it goes on by itself.
- * The line on the small picture is the clock: a CSS animation, so what pauses it (pointing at a button, scrolling away,
+ * The ring around the small picture is the clock: a CSS animation, so what pauses it (pointing at a button, scrolling away,
  * the open player) is all in marquee.css. With "No motion" it never starts.
  */
 export function StarHero({ stars, greeting }: { stars: Star[]; greeting: ReactNode }) {
@@ -118,19 +135,21 @@ export function StarHero({ stars, greeting }: { stars: Star[]; greeting: ReactNo
     <section className="mq-hero" aria-label={star.name}>
       <Slides id={star.id} src={pic} />
       <div className="mq-words">
-        <h1 key={star.id} className={star.name.length > 20 ? "xs" : star.name.length > 11 ? "sm" : ""}><button title={`Open ${star.name}`} onClick={() => go({ name: "artist", id: star.id })}>{star.name}</button></h1>
+        <h1 key={star.id} className={nameSize(star.name)}><button title={`Open ${star.name}`} onClick={() => go({ name: "artist", id: star.id })}>{star.name}</button></h1>
         <p key={`${star.id}-why`}>{whyOf(star)}</p>
         <div className="mq-row">
           <button className="btn primary" disabled={!songs.length} onClick={() => playList(songs, 0, { radio: true })}><IPlay size={18} /> Play</button>
-          <button className="btn" disabled={!songs.length} onClick={() => playList(songs, Math.floor(Math.random() * songs.length), { shuffle: true, radio: true })}><IShuffle size={18} /> Shuffle</button>
-          <button className="btn" disabled={!songs.length} onClick={() => usePlayer.getState().playTrack(songs[0])}><IRadio size={18} /> Radio</button>
-          <span className="grow" />
+          <button className="mq-round" title="Shuffle" aria-label={`Shuffle ${star.name}`} disabled={!songs.length} onClick={() => playList(songs, Math.floor(Math.random() * songs.length), { shuffle: true, radio: true })}><IShuffle size={20} /></button>
+          <button className="mq-round" title="Radio" aria-label={`Radio from ${star.name}`} disabled={!songs.length} onClick={() => usePlayer.getState().playTrack(songs[0])}><IRadio size={20} /></button>
           {stars.length > 1 && (
             <div className="mq-pick" role="group" aria-label="Pick an artist">
               {stars.map((s) => (
-                <button key={s.id} className={s === star ? "on" : ""} aria-pressed={s === star} title={s.name} aria-label={s.name} onClick={() => show(s)}
-                  style={{ backgroundImage: `url("${picture(s.page?.thumb ?? s.songs[0]?.thumb, 56, 56) ?? ""}")` }}>
-                  {slides && s === star && <i onAnimationEnd={() => void onward()} />}
+                <button key={s.id} className={s === star ? "on" : ""} aria-pressed={s === star} title={s.name} aria-label={s.name} onClick={() => show(s)}>
+                  <Art small round src={picOf(s)} />
+                  <svg viewBox="0 0 54 54" aria-hidden="true">
+                    <circle cx="27" cy="27" r="25" />
+                    {slides && s === star && <circle className="clock" pathLength={1} cx="27" cy="27" r="25" onAnimationEnd={() => void onward()} />}
+                  </svg>
                 </button>
               ))}
             </div>

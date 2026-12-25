@@ -6,7 +6,7 @@ import { useCutOff } from "../lib/online";
 import { skipUpdate, useUpdate } from "../lib/updates";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { usePlayer } from "../player/store";
-import { next, prev, setSleep, setSpeed, retryVideo, setVideoMode, shownVideo, toggle, useSleep, useSpeed, useVideo } from "../player/engine";
+import { next, prev, retryVideo, setVideoMode, shownVideo, toggle, useSpeed, useVideo } from "../player/engine";
 import { useLibrary } from "../library/store";
 import { layoutOf, useSettings } from "../theme/settings";
 import { yt } from "../yt/client";
@@ -14,7 +14,7 @@ import { suggestions } from "../yt/music";
 import type { Track } from "../yt/types";
 import { useFull, useNav, usePanel } from "./nav";
 import { toast, useToasts } from "./toast";
-import { Art, Artists, LikeButton, trackMenu, useMenu, type MenuItem } from "./common";
+import { AddButton, Art, Artists, LikeButton, trackMenu, useMenu } from "./common";
 import { Cover, Visualiser } from "./effects";
 import { LyricsView, spaced, useSung, useSungLine, wordsOf } from "./lyrics";
 import { QueueView } from "./queue";
@@ -22,12 +22,14 @@ import { Seek } from "./seek";
 import { miniPlayer } from "../widget/host";
 import { NetPill, NextUp, NothingPlaying, SongTrouble } from "./states";
 import { askDownload } from "./sheets";
-import { Part, Segs } from "./controls";
-import { LookPanel, openSettings, UpdateSteps } from "./settings";
+import { BackPanel } from "./backPanel";
+import { ZenSwitch } from "./zen";
+import { BoardButton, showBoard, useSleepLeft } from "./board";
+import { openSettings, UpdateSteps } from "./settings";
 import { pickVideo } from "./sheets";
 import { VideoView } from "./video";
 import {
-  IMini, IBack, IClock, IClose, IDownload, IDown, IExpand, IForward, ILyrics, IMute, INext, IPause, IPlay,
+  IPalette, IMini, IBack, IClock, IClose, IDownload, IDown, IExpand, IForward, ILyrics, IMute, INext, IPause, IPlay,
   IMusic, IPrev, IQueue, IMore, IRepeat, IRepeatOne, ISearch, IShuffle, IVideo, IVideoOff, IVolume,
 } from "./icons";
 
@@ -58,6 +60,8 @@ export function TitleBar() {
       <span className="titlebar-name" {...useGrip()}>
         Kairos Music
       </span>
+      <ZenSwitch />
+      <button className="wbtn" aria-label="Background" title="Background" onDoubleClick={(e) => e.stopPropagation()} onClick={(e) => useMenu.getState().show(e, [{ node: <BackPanel /> }])}><IPalette size={16} /></button>
       <button className={`wbtn cube ${depth && !still ? "on" : ""}`} aria-label="3D motion" aria-pressed={depth} disabled={still} title={still ? "3D motion needs movement: Settings, Player, Movement" : depth ? "3D motion is on" : "3D motion is off"} onDoubleClick={(e) => e.stopPropagation()} onClick={() => useSettings.getState().set({ depth: !depth })}>
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true"><path d="M12 2.5l8.500 4.800v9.400L12 21.500l-8.500-4.800V7.300z" /><path className="cube-in" d="M12 12l8.500-4.700M12 12v9.500M12 12L3.500 7.300" /></svg>
       </button>
@@ -66,10 +70,10 @@ export function TitleBar() {
           <path d={full ? "M4.5 1v3.5H1M7.5 1v3.5H11M4.5 11V7.5H1M7.5 11V7.5H11" : "M1 4V1h3M8 1h3v3M11 8v3H8M4 11H1V8"} />
         </svg>
       </button>
-      <button className="wbtn" aria-label="Minimise" onClick={() => win()?.minimize()}>
+      <button className="wbtn" aria-label="Minimise" onClick={(e) => (e.currentTarget.blur(), win()?.minimize())}>
         <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M1 6h10" stroke="currentColor" strokeWidth="1.2" /></svg>
       </button>
-      {!full && <button className="wbtn" aria-label="Maximise" onClick={() => win()?.toggleMaximize()}>
+      {!full && <button className="wbtn" aria-label="Maximise" onClick={(e) => (e.currentTarget.blur(), win()?.toggleMaximize())}>
         <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><rect x="1.5" y="1.5" width="9" height="9" rx="1.5" fill="none" stroke="currentColor" strokeWidth="1.2" /></svg>
       </button>}
       <button className="wbtn close" aria-label="Close" onClick={() => win()?.close()}>
@@ -251,6 +255,7 @@ export function PlayerBar() {
               <Artists list={track.artists} className="t-artists" />
             </div>
             <LikeButton track={track} />
+            <AddButton track={track} className="icon-btn pb-add" size={18} />
           </>
         ) : (
           <>
@@ -270,6 +275,7 @@ export function PlayerBar() {
         <button className={`icon-btn ${nowOpen && panel === "queue" ? "on" : ""}`} title="Queue" disabled={!track} onClick={() => open("queue")}>
           <IQueue size={18} />
         </button>
+        <BoardButton className="icon-btn" size={18} />
         <Volume />
         <button className="icon-btn pb-mini" title="Mini player" aria-label="Mini player" disabled={!track} onClick={() => void miniPlayer()}><IMini size={18} /></button>
         <button className="icon-btn" title={nowOpen ? "Close Now Playing" : "Now Playing"} disabled={!track} onClick={toggleNow}>
@@ -291,15 +297,6 @@ export function UpdateNote() {
       <button className="icon-btn update-close" title="Not now" onClick={skipUpdate}><IClose size={14} /></button>
     </div>
   );
-}
-
-/** Quick picks for how the player looks, inside its ⋯ menu. Everything is also in Settings. */
-const lookMenu = (): MenuItem[] => [{ node: <LookPanel /> }, "sep", { label: "All settings", onClick: () => openSettings("player") }];
-
-const SPEEDS = [0.75, 0.9, 1, 1.1, 1.25, 1.5].map((r) => [r, `${r}×`] as const);
-function SpeedPick() {
-  const rate = useSpeed((s) => s.rate);
-  return <Part title="Speed"><Segs label="Speed" list={SPEEDS} value={rate} set={setSpeed} /></Part>;
 }
 
 // ---- Now Playing -----------------------------------------------------------
@@ -373,15 +370,8 @@ const PanelButton = ({ id, on, onClick }: { id: "lyrics" | "queue"; on: boolean;
 function Tools({ track, children }: { track: Track; children?: ReactNode }) {
   const patch = usePlayer((s) => s.patch);
   const showMenu = useMenu((s) => s.show);
-  const sleep = useSleep();
   const rate = useSpeed((s) => s.rate);
-  const [, tick] = useState(0);
-  useEffect(() => {
-    if (!sleep.at) return;
-    const t = setInterval(() => tick((n) => n + 1), 15_000); // keeps "12 min" current
-    return () => clearInterval(t);
-  }, [sleep.at]);
-  const sleepLabel = sleep.endOfSong ? "End of song" : sleep.at ? `${Math.max(1, Math.round((sleep.at - Date.now()) / 60_000))} min` : "";
+  const left = useSleepLeft();
   const share = async () => {
     try {
       await navigator.clipboard.writeText(`https://music.youtube.com/watch?v=${track.id}`);
@@ -390,23 +380,14 @@ function Tools({ track, children }: { track: Track; children?: ReactNode }) {
       toast("Couldn't copy the link");
     }
   };
-  const sleeping = !!(sleep.at || sleep.endOfSong);
-  const sleepMenu = (): MenuItem[] => [
-    ...[15, 30, 45, 60, 90].map((m) => ({ label: `${m} minutes`, onClick: () => setSleep(m) })),
-    { label: "End of this song", onClick: () => setSleep("end") },
-    ...(sleeping ? ["sep" as const, { label: "Turn off", onClick: () => setSleep(null) }] : []),
-  ];
-  const speedMenu = (): MenuItem[] => [{ node: <SpeedPick /> }];
   return (
       <div className="np-tools">
         {children}
+        <AddButton track={track} className="tool" size={20} />
+        <BoardButton className="tool" size={20} />
         <button className="tool" title="Mini player" aria-label="Mini player" onClick={() => void miniPlayer()}><IMini size={20} /></button>
-        {sleeping && (
-          <button className="tool on" title="Sleep timer" aria-label="Sleep timer" onClick={(e) => showMenu(e, sleepMenu())}>
-            <IClock size={18} />{sleepLabel}
-          </button>
-        )}
-        {rate !== 1 && <button className="tool on" title="Speed" aria-label="Speed" onClick={(e) => showMenu(e, speedMenu())}>{rate}×</button>}
+        {left && <button className="tool on" title="Sleep timer" aria-label="Sleep timer" onClick={() => showBoard("timer")}><IClock size={18} />{left}</button>}
+        {rate !== 1 && <button className="tool on" title="Speed" aria-label="Speed" onClick={() => showBoard("effects")}>{rate}×</button>}
         <button
           className="tool"
           title="More"
@@ -421,11 +402,6 @@ function Tools({ track, children }: { track: Track; children?: ReactNode }) {
                     "sep" as const,
                   ]),
               ...trackMenu(track),
-              "sep",
-              { label: "Sleep timer", sub: sleepMenu() },
-              { label: "Speed", sub: speedMenu() },
-              { label: "Sound and equaliser", onClick: () => openSettings("sound") },
-              { label: "Look…", onClick: (e) => showMenu(e, lookMenu()) },
             ])
           }
         >

@@ -3,12 +3,16 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { DRAWN_NAMES } from "./crayonArt";
+import { LIVE_NAMES } from "./liveArt";
+import { PIXEL_NAMES } from "./pixelArt";
 import { getVersion } from "@tauri-apps/api/app";
 import { create } from "zustand";
 import { checkForUpdate, downloadUpdate, installUpdate, MAKER, openMaker, openRepo, openUpdate, useUpdate } from "../lib/updates";
 import { forgetPages } from "../lib/useAsync";
 import { LANGUAGES, useLyricsPrefs } from "../lib/lyricsPrefs";
-import { BANDS, PRESETS, useSound } from "../player/sound";
+import { PRESETS, useSound } from "../player/sound";
+import { MOODS } from "../player/sounds";
+import { EffectPanel, EqPanel, MoodPanel } from "./sound";
 import { usePlayer } from "../player/store";
 import { useLibrary } from "../library/store";
 import { useLocalFiles } from "../library/localFiles";
@@ -18,8 +22,7 @@ import { clearCache, sizeText, useOffline } from "../library/offline";
 import { backUp, lastAuto } from "../library/backup";
 import { DEFAULTS, LOOKS, useSettings, values, type Template, type Values } from "../theme/settings";
 import { confirmed } from "./common";
-import { Scene, useSceneOf } from "./scene";
-import { SCENE_NAMES } from "./sceneArt";
+import { Scene, useSceneOf, VIEW_NAMES } from "./scene";
 import { DIMS, LyricsPreview, MODES, MOTIONS, NOW_SIZES, WORD_MOTIONS } from "./lyrics";
 import { useNav } from "./nav";
 import { PetArt } from "./petArt";
@@ -27,7 +30,7 @@ import { PET_NAMES, PET_PLACES } from "./pets";
 import { SEEK_FX, SEEK_SCENES, SeekArt, SIMPLE_SEEKS } from "./seek";
 import { HEIGHTS, pickFolder, restoreSheet, SOUNDS, useFolder } from "./sheets";
 import { toast } from "./toast";
-import { ALIGNS, backPic, coverPic, layoutPic, named, Part, Pick, scenePic, Segs, SIZES, SUB_PLACES, Switch, THREE_SIZES, Toggle, VIDEO_FITS, type Choice } from "./controls";
+import { ALIGNS, backPic, coverPic, layoutPic, named, Part, Pick, scenePic, Segs, SIZES, Slider, SUB_PLACES, Switch, THREE_SIZES, Toggle, VIDEO_FITS, type Choice } from "./controls";
 
 export const COVERS: Choice<Values["coverShape"]> = [["cover", "Plain"], ["framed", "Framed"], ["record", "Spinning record"], ["case", "3D CD case"], ["vinyl", "3D record in its sleeve"]];
 export const LAYOUTS: Choice<Values["playerLayout"]> = [["split", "Marquee"], ["stage", "Stage"], ["cover", "Big cover"], ["centre", "Centre"]];
@@ -40,7 +43,7 @@ const SECTIONS = {
   lyrics: "Lyrics",
   effects: "Beat and pets",
   playback: "Audio and playback",
-  sound: "Equaliser",
+  sound: "Sound",
   online: "Online and downloads",
   general: "General",
   library: "Library and backup",
@@ -52,6 +55,7 @@ const MENU_GROUPS: Section[][] = [["look", "player", "lyrics", "effects"], ["pla
 const TABS: Partial<Record<Section, readonly string[]>> = {
   online: ["Streaming", "Downloads", "Filters"],
   player: ["Seek bar", "Cover and video"],
+  sound: ["Equaliser", "Moods", "Effects"],
   lyrics: ["Style", "Words and sources", "Translation"],
 };
 
@@ -82,8 +86,9 @@ const INDEX: [string, Section, number, string][] = [
   ["Slideshow on Home", "look", 0, "marquee artists carousel auto change"],
   ["Theme", "look", 0, "dark light black night day amoled system windows auto"],
   ["Accent colour", "look", 0, "color swatch album cover custom"],
-  ["What's behind the app", "look", 0, "background drawing drawn crayon animated wallpaper town sea whale flowers cover"],
+  ["What's behind the app", "look", 0, "background drawing drawn crayon pixel art gif lofi loop animated live wallpaper silk aurora northern ocean moon sea nebula space stars glass rain cat train sunset beach waterfall noodle shop town sea whale flowers cover"],
   ["Blur", "look", 0, "background drawing soft"],
+  ["Speed", "look", 0, "background animation movement fast slow still scene"],
   ["Fade", "look", 0, "background drawing dim dark darkness bright readable"],
   ["Blurred cover", "look", 0, "background blur wallpaper"],
   ["Font", "look", 0, "typeface text urbanist serif mono"],
@@ -127,12 +132,14 @@ const INDEX: [string, Section, number, string][] = [
   ["Gapless", "playback", 0, "gap pause between songs"],
   ["Fade between songs", "playback", 0, "crossfade transition"],
   ["Pause when muted", "playback", 0, "mute volume"],
+  ["Moods and sounds", "sound", 1, "lofi rain study ambience background noise fire waves wind vinyl thunder train crickets mix forest storm stream river birds"],
+  ["Reverb and speed", "sound", 2, "effects echo room plate concert hall church stadium slowed sped up nightcore pitch lofi next room muffled"],
   ["Equaliser", "sound", 0, "equalizer eq bands bass boost presets"],
   ["Even out loud and quiet songs", "sound", 0, "normalise volume replaygain loudness"],
   ["Desktop widget", "general", 0, "mini player small window floating always on top"],
   ["Start page", "general", 0, "open home library startup"],
   ["Collapse the side", "general", 0, "sidebar menu icons hide panel narrow resize width wider"],
-  ["Menu items", "general", 0, "sidebar hide show navigation tabs"],
+  ["Menu items", "general", 0, "sidebar hide show navigation tabs auto playlists made for you"],
   ["Keep the screen on", "general", 0, "sleep display awake"],
   ["Reset settings", "general", 0, "default start over factory restore defaults"],
   ["Your music", "library", 0, "folders local files songs playlists import spotify"],
@@ -150,19 +157,6 @@ export function findSettings(q: string) {
   // A match in the title comes before one in the other words.
   return INDEX.filter(([t, at, , words]) => hit(t, `${words} ${SECTIONS[at].toLowerCase()}`)).sort((a, b) => Number(hit(b[0], "")) - Number(hit(a[0], "")));
 }
-
-/** A number you slide. */
-const Slide = ({ of, title, note, min, max, unit }: { of: "backBlur" | "backDim"; title: string; note?: string; min: number; max: number; unit: string }) => {
-  const now = useSettings((s) => s[of]);
-  return (
-    <Item title={title} note={note}>
-      <label className="s-slide">
-        <input type="range" aria-label={title} min={min} max={max} value={now} style={{ ["--pct" as string]: `${((now - min) / (max - min)) * 100}%` }} onChange={(e) => useSettings.getState().set({ [of]: Number(e.target.value) })} />
-        <span>{now ? `${now}${unit}` : "Off"}</span>
-      </label>
-    </Item>
-  );
-};
 
 /** One setting with its choices: at the end of the row when they fit, below it when they don't. */
 const Item = ({ title, note, children }: { title: string; note?: ReactNode; children: ReactNode }) => (
@@ -265,10 +259,11 @@ const LOOK_INFO: Record<Template, { label: string; about: string }> = {
   marquee: { label: "Marquee", about: "Big artist pictures, coloured by the song that plays" },
 };
 const ACCENTS = ["#f0b13c", "#ff7a59", "#f0577a", "#c678f0", "#7d8cff", "#45b4f0", "#3fc9a4", "#8fcf4a"];
-const MENU: [string, string][] = [["stats", "Stats"], ["liked", "Liked songs"], ["history", "Recently played"], ["downloads", "Downloads"], ["localfiles", "Music on this PC"]];
+const MENU: [string, string][] = [["auto", "Auto playlists"], ["stats", "Stats"], ["liked", "Liked songs"], ["history", "Recently played"], ["downloads", "Downloads"], ["localfiles", "Music on this PC"]];
 
 const SIDES: [Values["side"], string, string][] = [["shelf", "Collection", "Your whole library, with tabs"], ["rail", "Floating strip", "Slim, the library slides out"], ["words", "Words and covers", "Big names and a wall of covers"]];
-const THEMES: [Values["theme"], string][] = [["system", "System"], ["light", "Light"], ["dark", "Dark"], ["black", "Pure black"]];
+const BACKS: Choice<Values["back"]> = [["cover", "Album cover"], ["live", "Live by song"], ...named(LIVE_NAMES), ["pixels", "Pixel art by song"], ...named(PIXEL_NAMES), ["auto", "Crayon by song"], ...named(DRAWN_NAMES)];
+export const THEMES: [Values["theme"], string][] = [["system", "System"], ["light", "Light"], ["dark", "Dark"], ["black", "Pure black"]];
 
 function LookSettings() {
   const s = useSettings();
@@ -322,13 +317,14 @@ function LookSettings() {
         )}
       </Card>
       <Card title="Background" note={s.theme === "black" ? "The Pure black theme keeps everything behind the app black. What you pick here comes back with the other themes." : undefined}>
-        <Item title="What's behind the app" note="Drawings take the colours of the cover, and rest while the music is paused">
-          <Pick of="back" label="What's behind the app" list={[["cover", "Album cover"], ["auto", "Drawing by song"], ...named(DRAWN_NAMES)]} pic={backPic} />
+        <Item title="What's behind the app" note="All of them take the colours of the cover, and rest while the music is paused">
+          <Pick of="back" label="What's behind the app" list={BACKS} pic={backPic} />
         </Item>
         {s.back !== "cover" && (
           <>
-            <Slide of="backBlur" title="Blur" min={0} max={30} unit=" px" />
-            <Slide of="backDim" title="Fade" note="More makes text easier to read" min={20} max={90} unit="%" />
+            <Item title="Blur"><Slider of="backBlur" title="Blur" min={0} max={30} unit=" px" /></Item>
+            <Item title="Speed" note="Also of the scenes behind lyrics"><Slider of="backSpeed" title="Speed" min={0} max={300} unit="%" /></Item>
+            <Item title="Fade" note="More makes text easier to read"><Slider of="backDim" title="Fade" min={20} max={90} unit="%" /></Item>
           </>
         )}
         {s.back === "cover" && <Item title="Blurred cover" note="How much of the playing cover shows behind the app">
@@ -494,7 +490,7 @@ export function LookPanel() {
     <>
       {!sleeve && <Part title="Player layout"><Pick of="playerLayout" label="Player layout" list={LAYOUTS} pic={layoutPic} /></Part>}
       <Part title="Cover"><Pick of="coverShape" label="Cover" list={COVERS} pic={coverPic} /></Part>
-      <Part title="Behind the app"><Pick of="back" label="Behind the app" list={[["cover", "Album cover"], ["auto", "By song"], ...named(DRAWN_NAMES)]} pic={backPic} /></Part>
+      <Part title="Behind the app"><Pick of="back" label="Behind the app" list={BACKS} pic={backPic} /></Part>
       <Part title="Seek bar">
         <div className="scene-pick">
           {SIMPLE_SEEKS.map(([scene, label]) => <SeekChoice key={scene} scene={scene} label={label} kind="simple" id={id} />)}
@@ -557,7 +553,7 @@ function LyricsSettings({ tab }: { tab: number }) {
         {(s.scenes || s.watch !== "off") && <div className="scene-preview"><Scene id={scene} idle /></div>}
         <Switch of="scenes" title="Where there are no lyrics" note="Also while nothing plays" />
         <Item title="With lyrics" note="The picture button in the player has this too"><Pick of="watch" label="With lyrics" list={[["off", "No scene"], ["behind", "Behind them"], ["only", "In their place"]]} /></Item>
-        {(s.scenes || s.watch !== "off") && <Item title="Scene" note="By song gives each song its own"><Pick of="scene" label="Scene" list={[["auto", "By song"], ...named(SCENE_NAMES)]} pic={scenePic} /></Item>}
+        {(s.scenes || s.watch !== "off") && <Item title="Scene" note="By song gives each song its own"><Pick of="scene" label="Scene" list={[["auto", "By song"], ...named(VIEW_NAMES)]} pic={scenePic} /></Item>}
       </Card>
       <Card title="Scroll style">
         <Item title="The sung line" note="How it stands out. Wave glides the lines up one after another."><Pick of="lyricsMotion" label="Animation" list={named(MOTIONS)} /></Item>
@@ -608,50 +604,10 @@ function EffectSettings() {
   );
 }
 
-function SoundSettings() {
-  const s = useSound();
-  const setBand = (i: number, v: number) => {
-    const gains = [...s.gains];
-    gains[i] = v;
-    s.set({ gains, preset: "Custom" });
-  };
-  return (
-      <Card title="Equaliser">
-        <Toggle title="Equaliser and sound effects" on={s.on} onChange={(on) => s.set({ on })} />
-        <div className={`eq-box ${s.on ? "" : "off"}`} aria-disabled={!s.on}>
-          <Segs label="Presets" list={[...Object.keys(PRESETS), ...(s.preset === "Custom" ? ["Custom"] : [])].map((name) => [name, name] as const)} value={s.preset} disabled={!s.on} set={(preset) => PRESETS[preset] && s.set({ preset, gains: PRESETS[preset] })} />
-          <div className="eq-bands">
-            {BANDS.map((f, i) => (
-              <label key={f} className="eq-band">
-                <span className="eq-db">{s.gains[i] > 0 ? "+" : ""}{s.gains[i]}</span>
-                <span className="eq-slot">
-                  <input
-                    type="range"
-                    min={-12}
-                    max={12}
-                    step={1}
-                    value={s.gains[i]}
-                    style={{ ["--pct" as string]: `${((s.gains[i] + 12) / 24) * 100}%` }}
-                    disabled={!s.on}
-                    aria-label={`${f < 1000 ? f : f / 1000 + "k"} Hz`}
-                    onChange={(e) => setBand(i, Number(e.target.value))}
-                    onDoubleClick={() => setBand(i, 0)}
-                  />
-                </span>
-                <span className="eq-hz">{f < 1000 ? f : `${f / 1000}k`}</span>
-              </label>
-            ))}
-          </div>
-          <label className="eq-row">
-            <span>Bass boost</span>
-            <input type="range" min={0} max={12} step={1} value={s.bass} style={{ ["--pct" as string]: `${(s.bass / 12) * 100}%` }} disabled={!s.on} onChange={(e) => s.set({ bass: Number(e.target.value) })} />
-            <span className="eq-db">{s.bass ? `+${s.bass} dB` : "Off"}</span>
-          </label>
-          <Toggle title="Even out loud and quiet songs" on={s.level} disabled={!s.on} onChange={(level) => s.set({ level })} />
-          <p className="setting-note">Double-click a slider to reset it. Changes are instant.</p>
-        </div>
-      </Card>
-  );
+function SoundSettings({ tab }: { tab: number }) {
+  if (tab === 1) return <Card title="Moods and sounds" note="Mixed with whatever is playing. They pause with the music and follow the volume."><MoodPanel /></Card>;
+  if (tab === 2) return <Card title="Effects"><EffectPanel /></Card>;
+  return <Card title="Equaliser"><EqPanel /></Card>;
 }
 
 function LibrarySettings() {
@@ -703,6 +659,7 @@ const KEYS = [
   ["M", "Mute"],
   ["L", "Lyrics"],
   ["Q", "Up next"],
+  ["E", "Control panel: sound, lyrics, video, timer and look"],
   ["F11", "Full screen"],
   ["F", "Full screen, in the player"],
   ["Alt + ←", "Back a page"],
@@ -794,7 +751,7 @@ const PAGES: Record<Section, [typeof ISettings, (p: { tab: number }) => ReactNod
 // Which settings each page holds, for resetting one page.
 const PAGE_KEYS: Partial<Record<Section, (keyof Values)[]>> = {
   online: ["offline", "quality", "videoHeight", "cacheMb", "hideExplicit", "hideVideos", "country", "dlAsk", "dlVideo", "dlSound", "dlHeight", "dlCover", "dlLyrics", "dlAtOnce", "dlFolder"],
-  look: ["template", "side", "slides", "theme", "followArt", "accent", "back", "backBlur", "backDim", "blur", "blurDepth", "uiSize", "font", "corners"],
+  look: ["template", "side", "slides", "theme", "followArt", "accent", "back", "backBlur", "backSpeed", "backDim", "blur", "blurDepth", "uiSize", "font", "corners"],
   player: ["seekScene", "seekTint", "seekFx", "seekFxAmount", "seekBeat", "seekSmooth", "motion", "timeLeft", "playerLayout", "coverShape", "depth", "videoFit", "videoSubs", "subSize", "subPlace", "subBox", "videoMini"],
   lyrics: ["lyricsSize", "lyricsAlign", "lyricsMotion", "lyricsSpacing", "lyricsNow", "lyricsWord", "lyricsDim", "lyricsFollow", "fromLrclib", "fromKugou", "fromNetease", "fromYoutube"],
   effects: ["beat", "beatCover", "beatBack", "beatLyrics", "visual", "pet", "pet2", "petName", "petPlace", "petSize", "petSing", "petX", "petY", "pet2X", "pet2Y"],
@@ -802,13 +759,13 @@ const PAGE_KEYS: Partial<Record<Section, (keyof Values)[]>> = {
   general: ["startPage", "sideMini", "sideWidth", "panelWidth", "hidden", "widget", "widgetTop", "awake"],
   library: ["autoBackup"],
 };
-const SOUND0 = { on: false, preset: "Flat", gains: PRESETS.Flat, bass: 0, level: false };
+const SOUND0 = { on: false, preset: "Flat", gains: PRESETS.Flat, bass: 0, level: false, space: "off" as const, wet: 40, ...MOODS.Off };
 const LYRICS0 = { extra: "off", to: "en", words: true, style: "list" } as const;
 
 /** Puts one page's settings back to how they came, or all of them, and offers to undo it. */
 function reset(page?: Section) {
   const old = values();
-  const { on, preset, gains, bass, level } = useSound.getState();
+  const { set: _, ...sound } = useSound.getState();
   const { extra, to, words, style } = useLyricsPrefs.getState();
   const keys = page ? PAGE_KEYS[page] ?? [] : (Object.keys(DEFAULTS) as (keyof Values)[]);
   useSettings.getState().set(Object.fromEntries(keys.map((k) => [k, DEFAULTS[k]])));
@@ -818,12 +775,12 @@ function reset(page?: Section) {
     label: "Undo",
     run: () => {
       useSettings.getState().set(old);
-      useSound.getState().set({ on, preset, gains, bass, level });
+      useSound.getState().set(sound);
       useLyricsPrefs.getState().set({ extra, to, words, style });
     },
   });
 }
-const resetAll = () => void confirmed("Reset all settings?", "The look, player, lyrics, downloads and equaliser go back to how they came. Your music, playlists, history and downloaded files stay.", "Reset all").then((yes) => yes && reset());
+const resetAll = () => void confirmed("Reset all settings?", "The look, player, lyrics, downloads, sounds and equaliser go back to how they came. Your music, playlists, history and downloaded files stay.", "Reset all").then((yes) => yes && reset());
 
 export function Settings() {
   const { at, tab, find } = useSection();

@@ -26,15 +26,17 @@
 [data-template="studio"] .track.current { background: rgb(var(--accent) / 0.13); }
 [data-template="studio"] .hero { gap: 30px; }
 [data-template="studio"] .hero-art { width: 220px; box-shadow: 0 18px 46px rgb(0 0 0 / 0.34); }
-[data-template="studio"] .hero h1 { font-size: clamp(40px, 4.6vw, 68px); font-weight: 780; letter-spacing: -0.035em; line-height: 1; }
+[data-template="studio"] .hero h1 { font-size: clamp(40px, 4.6vw, 68px); font-weight: 780; letter-spacing: -0.035em; line-height: 1; padding-bottom: 0.12em; }
 /* The artist's picture reaches the panel's edges and fades into it. */
 [data-template="studio"] .artist-hero { height: 400px; margin: -16px calc(var(--pad) * -1) 0; padding: 0 var(--pad) 12px; border-radius: 0; }
-[data-template="studio"] .artist-hero::before { mask-image: linear-gradient(transparent, #000 16%, #000 58%, transparent); }
+[data-template="studio"] .artist-hero .mq-slide { mask-image: linear-gradient(transparent, #000 16%, #000 58%, transparent); }
 [data-template="studio"] .artist-hero-fade { background: linear-gradient(180deg, transparent 34%, rgb(0 0 0 / 0.5) 74%, transparent); }
 [data-template="studio"][data-theme="light"] .artist-hero { --text: 22 22 22; --muted: 22 22 22 / 0.88; --card: 255 255 255; --line: 0 0 0 / 0.09; color: rgb(var(--text)); }
 [data-template="studio"][data-theme="light"] .artist-hero-fade { background: linear-gradient(180deg, transparent 34%, rgb(255 255 255 / 0.66) 76%, transparent); }
-[data-template="studio"] .artist-hero h1 { font-size: clamp(48px, 6vw, 88px); font-weight: 800; letter-spacing: -0.04em; line-height: 0.98; }
-[data-template="studio"] .artist-hero + .shelf { margin-top: -8px; }
+[data-template="studio"] .artist-hero h1 { font-size: clamp(48px, 6vw, 88px); font-weight: 800; letter-spacing: -0.04em; line-height: 1; padding-bottom: 0.14em; }
+[data-template="studio"] .hero > .mq-soft { inset: -16px calc(var(--pad) * -1) -40px; width: calc(100% + 2 * var(--pad)); height: calc(100% + 56px); }
+[data-template="sleeve"] .hero > .mq-soft { border-radius: 24px; }
+[data-template="sleeve"] .hero:has(.mq-soft) { padding: 24px; }
 
 /* ---- Sleeve: the player is a card with the artwork filling its top ---- */
 .app.split { grid-template-columns: calc(var(--panel-w) + 12px) auto minmax(0, 1fr) !important; }
@@ -44,7 +46,7 @@
 [data-template="sleeve"] .page { gap: 36px; padding-top: 18px; }
 [data-template="sleeve"] .greeting { font-size: 40px; font-weight: 760; letter-spacing: -0.03em; }
 [data-template="sleeve"] .page h2 { font-size: 22px; font-weight: 700; letter-spacing: -0.015em; }
-[data-template="sleeve"] .hero h1, [data-template="sleeve"] .artist-hero h1 { font-size: clamp(40px, 4.4vw, 64px); font-weight: 780; letter-spacing: -0.035em; line-height: 1; }
+[data-template="sleeve"] .hero h1, [data-template="sleeve"] .artist-hero h1 { font-size: clamp(40px, 4.4vw, 64px); font-weight: 780; letter-spacing: -0.035em; line-height: 1; padding-bottom: 0.12em; }
 [data-template="sleeve"] .hero-art { width: 232px; border-radius: 20px; box-shadow: 0 18px 46px rgb(0 0 0 / 0.3); }
 [data-template="sleeve"] .artist-hero { height: 360px; border-radius: 24px; }
 [data-template="sleeve"] .track + .track { box-shadow: none; }

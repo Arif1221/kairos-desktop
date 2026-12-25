@@ -52,6 +52,19 @@ export function Switch({ of, title, note, then }: { of: Flags; title: string; no
   return <Toggle title={title} note={note} on={on} onChange={(v) => { set({ [of]: v }); then?.(); }} />;
 }
 
+type Slides = { of: "backBlur" | "backSpeed" | "backDim"; title: string; min: number; max: number; unit: string };
+/** A number you slide. */
+export function Slider({ of, title, min, max, unit }: Slides) {
+  const now = useSettings((s) => s[of]);
+  return (
+    <label className="s-slide" title={title}>
+      <b>{title}</b>
+      <input type="range" aria-label={title} min={min} max={max} value={now} style={{ ["--pct" as string]: `${((now - min) / (max - min)) * 100}%` }} onChange={(e) => useSettings.getState().set({ [of]: Number(e.target.value) })} />
+      <span>{now ? `${now}${unit}` : of === "backSpeed" ? "Still" : "Off"}</span>
+    </label>
+  );
+}
+
 /** A named choice inside a menu's panel. */
 export const Part = ({ title, children }: { title: string; children: ReactNode }) => <div className="part"><b>{title}</b>{children}</div>;
 
@@ -66,12 +79,12 @@ export const SUB_PLACES = [["bottom", "At the bottom"], ["top", "At the top"]] a
 
 // ---- pictures for the tiles ----
 
-const photo = (name: string) => <img src={`/pics/${name}.webp`} alt="" draggable={false} />;
+export const photo = (name: string) => <img src={`/pics/${name}.webp`} alt="" draggable={false} />;
 const mix = (names: string[]) => <span className="tile-mix">{names.map((n) => <img key={n} src={`/pics/${n}.webp`} alt="" draggable={false} />)}</span>;
 export const scenePic = (id: Values["scene"]) => (id === "auto" ? mix(["rain", "fire", "lights"]) : photo(id));
-export const backPic = (id: Values["back"]) => (id === "cover" ? <span className="tile-cover" /> : id === "auto" ? mix(["town", "sea", "hills"]) : photo(id));
+export const backPic = (id: Values["back"]) => (id === "cover" ? <span className="tile-cover" /> : id === "live" ? mix(["silk", "ocean", "nebula"]) : id === "pixels" ? mix(["coast", "shop", "falls"]) : id === "auto" ? mix(["town", "sea", "hills"]) : photo(id));
 
-const draw = (children: ReactNode) => <svg viewBox="0 0 96 54">{children}</svg>;
+export const draw = (children: ReactNode) => <svg viewBox="0 0 96 54">{children}</svg>;
 const lines = (x: number, w: number) => [15, 23, 31, 39].map((y, i) => <rect key={y} x={x} y={y - 2} width={i === 1 ? w : w * 0.7} height="4" rx="2" opacity={i === 1 ? 1 : 0.45} />);
 export const layoutPic = (id: Values["playerLayout"]) =>
   draw(

@@ -31,13 +31,19 @@ pub fn restore(app: &App) -> tauri::Result<()> {
     w.set_focus()?;
     // Windows doesn't tell when another window comes to lie over this one.
     std::thread::spawn(move || {
-        let mut was = false;
+        let (mut was, mut looks) = (false, 0u32);
         loop {
             std::thread::sleep(Duration::from_millis(250));
             let now = imp::unseen(&w);
             if now != was {
                 let _ = w.emit_to("main", "unseen", now);
                 was = now;
+            }
+            // Unseen for half a minute: the web view gives back what it can do without. Going to another window and back stays quick.
+            let long = looks >= 120;
+            looks = if now { looks.saturating_add(1) } else { 0 };
+            if long != (looks >= 120) {
+                imp::spare(&w, !long);
             }
         }
     });
@@ -80,11 +86,16 @@ mod imp {
     pub fn unseen(_: &tauri::WebviewWindow) -> bool {
         false
     }
+    pub fn spare(_: &tauri::WebviewWindow, _: bool) {}
 }
 
 #[cfg(windows)]
 mod imp {
     use super::{Place, WebviewWindow};
+    use webview2_com::Microsoft::Web::WebView2::Win32::{
+        ICoreWebView2_19, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL,
+    };
+    use windows::core::Interface;
     use windows::Win32::Foundation::{HWND, RECT};
     use windows::Win32::UI::WindowsAndMessaging::{
         GetForegroundWindow, GetShellWindow, GetSystemMetrics, GetWindowLongW, GetWindowPlacement, GetWindowRect, GetWindowThreadProcessId,
@@ -108,6 +119,16 @@ mod imp {
         let Ok(h) = w.hwnd() else { return };
         let p = WINDOWPLACEMENT { showCmd: SW_HIDE.0 as u32, rcNormalPosition: RECT { left, top, right, bottom }, ..EMPTY };
         let _ = unsafe { SetWindowPlacement(HWND(h.0), &p) };
+    }
+
+    /// Asks the web view to hold little memory, or as much as it likes. Pages and sound go on; an old web view that doesn't know this leaves it.
+    pub fn spare(w: &WebviewWindow, on: bool) {
+        let level = if on { COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW } else { COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL };
+        let _ = w.with_webview(move |view| unsafe {
+            if let Ok(web) = view.controller().CoreWebView2().and_then(|c| c.cast::<ICoreWebView2_19>()) {
+                let _ = web.SetMemoryUsageTargetLevel(level);
+            }
+        });
     }
 
     /// Minimised, or all of it behind the window you are using.

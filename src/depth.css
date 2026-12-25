@@ -1,15 +1,12 @@
 /* 3D: covers with a real front, back and sides, and things that lean towards the mouse (tilt.ts). */
 
 /* ---- leaning ---- */
-.card-art, .hero-art, .mq-slide, .mq-face .mq-pic img, .deck-item.cover .art { transition: transform 0.35s var(--out); }
+.card-art, .hero-art, .mq-slide, .deck-item.cover .art { transition: transform 0.35s var(--out); }
 .leaning.card-art { transform: perspective(620px) rotateX(calc(var(--ty) * -11deg)) rotateY(calc(var(--tx) * 13deg)) scale(1.04); transition-duration: 0.14s; }
 .leaning.hero-art { transform: perspective(900px) rotateX(calc(var(--ty) * -10deg)) rotateY(calc(var(--tx) * 12deg)) scale(1.02); transition-duration: 0.14s; }
 .deck-item.cover .leaning.art { transform: rotateX(calc(var(--ty) * -9deg)) rotateY(calc(var(--tx) * 11deg)); transition-duration: 0.14s; }
 /* Artist photos: the picture turns inside its frame, and the name floats in front of it. */
 .leaning .mq-slide { transform: perspective(1200px) rotateX(calc(var(--ty) * -1.6deg)) rotateY(calc(var(--tx) * 2.6deg)) scale(1.07); }
-.mq-face.leaning .mq-pic img { transform: perspective(1200px) rotateX(calc(var(--ty) * -2deg)) rotateY(calc(var(--tx) * 4deg)) scale(1.08); }
-.artist-hero::before { transition: transform 0.35s var(--out); }
-.artist-hero.leaning::before { transform: perspective(1200px) rotateX(calc(var(--ty) * -1.6deg)) rotateY(calc(var(--tx) * 2.6deg)) scale(1.07); }
 :is(.mq-words, .artist-hero-text) h1 { transition: translate 0.35s var(--out); }
 .leaning :is(.mq-words, .artist-hero-text) h1 { translate: calc(var(--tx) * 12px) calc(var(--ty) * 7px); }
 

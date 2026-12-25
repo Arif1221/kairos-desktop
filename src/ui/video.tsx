@@ -9,8 +9,9 @@ import { toast } from "./toast";
 import { useSettings } from "../theme/settings";
 import type { Track } from "../yt/types";
 import { useSungLine } from "./lyrics";
+import { showBoard, useBoard } from "./board";
 import { useMenu } from "./common";
-import { Part, Pick, Segs, SUB_PLACES, Switch, THREE_SIZES, VIDEO_FITS } from "./controls";
+import { Part, Pick, Segs, SUB_PLACES, Switch, THREE_SIZES, Toggle, VIDEO_FITS } from "./controls";
 import { Seek } from "./seek";
 import { downloadSheet, HEIGHTS, pickVideo } from "./sheets";
 import { IClose, IExpand, INext, IPause, IPlay, IPrev, ISettings } from "./icons";
@@ -131,7 +132,7 @@ export function VideoView({ track, mini = false, bare = false, subs = true, chip
     const onKey = (e: KeyboardEvent) => {
       const typing = /^(INPUT|TEXTAREA)$/.test((e.target as HTMLElement).tagName);
       if (e.key.toLowerCase() === "f" && !typing && !e.ctrlKey && !e.metaKey) setFull((f) => !f);
-      else if (e.key === "Escape" && full && !useMenu.getState().open) {
+      else if (e.key === "Escape" && full && !useMenu.getState().open && !useBoard.getState().open) {
         e.stopImmediatePropagation(); // Esc leaves full screen first, then closes the player
         setFull(false);
       }
@@ -148,20 +149,7 @@ export function VideoView({ track, mini = false, bare = false, subs = true, chip
   const tools = (
     <>
       {(subs || full) && <button className={`tool ${videoSubs ? "on" : ""}`} aria-pressed={videoSubs} title="Lyrics as subtitles" onClick={() => set({ videoSubs: !videoSubs })}>CC</button>}
-      <button
-        className="tool"
-        title="Video settings"
-        onClick={(e) =>
-          useMenu.getState().show(e, [
-            { node: <VideoPanel now={el.current?.videoHeight ? `${el.current.videoWidth} × ${el.current.videoHeight}` : ""} /> },
-            "sep",
-            { label: "Wrong video? Pick another", onClick: () => pickVideo(track) },
-            { label: "Download…", onClick: () => downloadSheet(track) },
-          ])
-        }
-      >
-        <ISettings size={18} />
-      </button>
+      <button className="tool" title="Video options" aria-label="Video options" onClick={() => showBoard("video")}><ISettings size={18} /></button>
       {!full && <button className="tool" onClick={() => setTheater(!theater)}>{theater ? "Smaller" : "Bigger"}</button>}
       <button className="tool" title={full ? "Leave full screen (F)" : "Full screen (F)"} onClick={() => setFull(!full)}><IExpand size={18} /></button>
     </>
@@ -210,12 +198,17 @@ export function VideoView({ track, mini = false, bare = false, subs = true, chip
   );
 }
 
-function VideoPanel({ now }: { now: string }) {
+/** The control panel's Video page. */
+export function VideoPanel() {
   const { videoHeight, videoSubs, set } = useSettings();
+  const track = usePlayer((s) => s.queue[s.index]);
+  const on = useVideo((s) => s.on);
+  const film = document.querySelector<HTMLVideoElement>(".np-video video");
   return (
-    <>
+    <div className="board-page">
+      <Toggle title="Play the music video" note="Songs without one keep their cover" on={on} onChange={(v) => void setVideoMode(v)} />
       {/* A quality picked by hand wins over the lower one of a slow connection. */}
-      <Part title={now ? `Quality, now ${now}` : "Quality"}><Segs label="Quality, up to" list={HEIGHTS} value={videoHeight} set={(v) => (useVideo.setState({ cap: null }), set({ videoHeight: v }))} /></Part>
+      <Part title={film?.videoHeight ? `Quality, now ${film.videoWidth} × ${film.videoHeight}` : "Quality"}><Segs label="Quality, up to" list={HEIGHTS} value={videoHeight} set={(v) => (useVideo.setState({ cap: null }), set({ videoHeight: v }))} /></Part>
       <Part title="Picture"><Pick of="videoFit" label="Picture" list={VIDEO_FITS} /></Part>
       <Switch of="videoSubs" title="Lyrics as subtitles" />
       {videoSubs && (
@@ -225,7 +218,14 @@ function VideoPanel({ now }: { now: string }) {
           <Switch of="subBox" title="Dark box behind them" />
         </>
       )}
-    </>
+      <Switch of="videoMini" title="Keep it in a corner on other pages" />
+      {track && !isLocalId(track.id) && (
+        <div className="nudge-row">
+          <button className="chip" onClick={() => pickVideo(track)}>Wrong video? Pick another</button>
+          <button className="chip" onClick={() => downloadSheet(track)}>Download…</button>
+        </div>
+      )}
+    </div>
   );
 }
 

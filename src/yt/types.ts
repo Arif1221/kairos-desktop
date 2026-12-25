@@ -34,6 +34,8 @@ export type Collection = {
   thumb?: string;
   description?: string;
   tracks: Track[];
+  /** An album's other versions, and more like it. */
+  shelves?: Shelf[];
 };
 
 export type ArtistPage = {
@@ -42,6 +44,10 @@ export type ArtistPage = {
   thumb?: string;
   description?: string;
   topSongs: Track[];
+  /** The list with all their songs. */
+  songsId?: string;
+  /** "2.6B plays", by song id. */
+  counts?: Record<string, string>;
   shelves: Shelf[];
 };
 

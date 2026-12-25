@@ -29,10 +29,10 @@ const grain = () => (paper ??= sheet(256, 256, (g) => {
   g.putImageData(d, 0, 0);
 }));
 
-function crayons({ w, h, c: night }: Paint, day: boolean, blur: number) {
+function crayons({ w, h, c: night }: Paint, day: boolean, blur: number, own: ImageBitmap[]) {
   const u = Math.min(h / 100, w / 120);
   /** The page's own colours: dark, or pale in the light theme. */
-  const c: Paint["c"] = (l, s = 55, turn = 0, a = 1) => (day ? night(60 + l * 0.75, s, turn, a) : night(l, s, turn, a));
+  const c: Paint["c"] = (l, s = 55, turn = 0, a = 1) => (day ? night(72 + l * 0.42, s, turn, a) : night(l, s, turn, a));
   const line = (g: G, r: () => number, x: number, y: number, a: number, long: number, wide: number, colour: string) => {
     const bend = (r() - 0.5) * long * 0.3, dx = Math.cos(a), dy = Math.sin(a);
     g.strokeStyle = colour;
@@ -70,7 +70,10 @@ function crayons({ w, h, c: night }: Paint, day: boolean, blur: number) {
         g.fillRect(0, 0, w / s, h / s);
       });
       const over = solid ? blur * 2 : 0; // or the edges of the window would blur into nothing
-      out.push(!blur ? one : sheet(w, h, (g) => ((g.filter = `blur(${blur}px)`), g.drawImage(one, -over, -over, w + over * 2, h + over * 2))));
+const done = !blur ? one : sheet(w, h, (g) => ((g.filter = `blur(${blur}px)`), g.drawImage(one, -over, -over, w + over * 2, h + over * 2)));
+      if (blur) one.close();
+      out.push(done);
+      own.push(done);
       yield;
     }
     return out;
@@ -107,7 +110,7 @@ function crayons({ w, h, c: night }: Paint, day: boolean, blur: number) {
     eye.arc(0, 0, R * 0.24, 0, TAU);
     fill(g, r, eye, [-R * 0.25, -R * 0.25, R * 0.5, R * 0.5], 0.8, ["hsl(36 85% 48%)", "hsl(44 90% 60%)", "hsl(28 80% 42%)"], 50, 2.5 * u, 0.5 * u);
   });
-  return { u, c, line, fill, hands, strokes, hill, daisy };
+  return { day, u, c, line, fill, hands, strokes, hill, daisy };
 }
 type Crayons = ReturnType<typeof crayons>;
 
@@ -126,7 +129,18 @@ function* town({ w, h }: Paint, { u, c, line, fill, hands, strokes, hill, daisy 
   const flow = (x: number, y: number) => Math.sin(x * 3.1 + y * 2) * 0.9 + Math.cos(y * 5 - x * 1.7) * 0.7 - 0.3;
   const sky = yield* strokes(2600, 0.55, 77, flow, c(9, 62), (r) => c(10 + r() * 13, 60 + r() * 15, -14 + r() * 26, 0.55));
   const land = yield* hands(w, h, 31, (g, r, wob) => {
-    const q = dice(5);
+    const q = dice(5), far = dice(12);
+    for (let i = 0, x = -2 * u; x < w; i++) { // roofs of the rest of the town
+      const wide = (6 + far() * 7) * u, tall = (8 + far() * 13) * u, y = h * 0.72, s = new Path2D();
+      s.moveTo(x, y);
+      s.lineTo(x + wob(0.4), y - tall);
+      s.lineTo(x + wide / 2, y - tall - 4 * u + wob(0.5));
+      s.lineTo(x + wide + wob(0.4), y - tall);
+      s.lineTo(x + wide, y);
+      fill(g, r, s, [x, y - tall - 4 * u, wide, tall + 4 * u], 1.5, [c(12, 50, -6), c(16, 50, 0), c(20, 46, 8)], 50, 5 * u, 0.6 * u);
+      for (let k = 0; k < 3; k++) if (far() < 0.6) { const p = new Path2D(), a = x + wide * (0.2 + far() * 0.5), b = y - tall * (0.4 + far() * 0.5); p.rect(a, b, 1.2 * u, 1.8 * u); fill(g, r, p, [a, b, 1.2 * u, 1.8 * u], 1.4, ["hsl(38 74% 54%)", "hsl(44 84% 66%)"], 5, 2 * u, 0.3 * u); }
+      x += wide * 0.94;
+    }
     hill(g, r, wob, 0.66, 0.06, 5, 1, [c(13, 48, 24), c(18, 50, 30), c(22, 46, 20), c(10, 50, 26)]);
     for (let i = 0, x = w * 0.46; i < 6; i++) {
       const wide = (9 + q() * 8) * u, tall = (17 + q() * 20) * u, y = h * 0.86, roof = (3 + q() * 5) * u, s = new Path2D();
@@ -150,11 +164,24 @@ function* town({ w, h }: Paint, { u, c, line, fill, hands, strokes, hill, daisy 
   const dash = yield* hands(9 * u, 2 * u, 1, (g, r, wob) => {
     for (let i = 0; i < 3; i++) line(g, r, 4.5 * u, u + wob(0.4), wob(0.004), 7 * u, 0.42 * u, c(80, 40, 10, 0.8));
   });
+  // The moon, in circles that the wind draws round it.
+  const moon = yield* hands(44 * u, 44 * u, 53, (g, r) => {
+    const m = 22 * u, disc = new Path2D();
+    for (let k = 0; k < 6; k++) for (let i = 0; i < 26 + k * 7; i++) { const a = r() * TAU, d = (9.5 + k * 1.9) * u; line(g, r, m + Math.cos(a) * d, m + Math.sin(a) * d, a + Math.PI / 2, 5 * u, 0.55 * u, `hsl(${46 + k * 4} ${70 - k * 6}% ${68 - k * 4}% / ${0.62 - k * 0.09})`); }
+    disc.arc(m, m, 7.6 * u, 0, TAU);
+    fill(g, r, disc, [m - 8 * u, m - 8 * u, 16 * u, 16 * u], 0.7, ["hsl(46 70% 74%)", "hsl(48 86% 84%)", "hsl(42 66% 64%)"], 130, 5 * u, 0.6 * u);
+  });
+  const star = yield* hands(7 * u, 7 * u, 71, (g, r, wob) => {
+    for (let i = 0; i < 4; i++) for (let k = 0; k < 2; k++) line(g, r, 3.5 * u + wob(0.2), 3.5 * u + wob(0.2), (i / 4) * Math.PI, (i % 2 ? 3 : 5.6) * u, 0.45 * u, k ? "hsl(48 90% 82%)" : "hsl(42 80% 64%)");
+  });
+  const lights = [[0.08, 0.12, 0.8], [0.31, 0.2, 1], [0.46, 0.08, 0.7], [0.58, 0.27, 0.6], [0.9, 0.34, 0.8], [0.95, 0.09, 0.9], [0.2, 0.36, 0.55]];
   const q = dice(3), wind = Array.from({ length: 150 }, () => ({ x: q(), y: q() * 0.62, at: q(), pace: 0.5 + q() }));
   const blooms = [[0.09, 0.86, 1.25], [0.27, 1, 1], [0.4, 0.93, 0.62], [0.93, 0.95, 1.3], [0.79, 1.03, 0.8], [0.01, 0.55, 0.7]];
   return (g, t, p) => {
     const n = Math.floor(t * FLIPS);
     g.drawImage(sky[n % 3], 0, 0);
+    lay(g, moon[n % 3], w * 0.74, h * 0.2, t * 0.03, 1 + p.kick * 0.04);
+    lights.forEach(([x, y, s], i) => ((g.globalAlpha = 0.6 + 0.4 * Math.sin(t * 1.1 + i * 2)), lay(g, star[(n + i) % 3], x * w, y * h, Math.sin(t * 0.3 + i) * 0.2, s * (1 + p.kick * 0.2))));
     for (const s of wind) {
       const k = (t * 0.05 * s.pace + s.at) % 1, x = (s.x + k * 0.5) % 1;
       g.globalAlpha = clamp(Math.sin(k * Math.PI) * (0.35 + p.level * 0.8));
@@ -170,7 +197,21 @@ function* town({ w, h }: Paint, { u, c, line, fill, hands, strokes, hill, daisy 
 /* ---- a whale and small fish between tall weeds ---- */
 function* sea({ w, h }: Paint, { u, c, line, fill, hands, strokes, hill }: Crayons): Painting {
   const water = yield* strokes(2400, 0.6, 41, (x, y) => Math.sin(x * 5 + y * 9) * 0.16, c(15, 60, -8), (r, y) => c(11 + r() * 12 + (1 - y) * 10, 58, -20 + r() * 26, 0.55));
+  const rays = yield* hands(w, h * 0.8, 43, (g, r) => {
+    for (let k = 0; k < 5; k++) for (let i = 0; i < 90; i++) {
+      const d = r(), x = w * (0.1 + k * 0.2) + d * h * 0.24 + (r() - 0.5) * (5 + d * 16) * u;
+      line(g, r, x, d * h * 0.74, 1.24, (8 + r() * 8) * u, 0.6 * u, c(56 + r() * 14, 56, -10 + r() * 20, 0.34 * (1 - d)));
+    }
+  }, true);
   const ground = yield* hands(w, h, 23, (g, r, wob) => {
+    const q = dice(15), kinds = [["hsl(352 58% 52%)", "hsl(4 66% 62%)", "hsl(344 52% 42%)"], ["hsl(28 74% 54%)", "hsl(34 82% 64%)", "hsl(20 66% 44%)"], ["hsl(292 34% 46%)", "hsl(300 40% 58%)", "hsl(284 36% 36%)"]];
+    const branch = (x: number, y: number, long: number, way: number, wide: number, inks: string[]) => {
+      if (long < 1.2 * u) return;
+      const nx = x + Math.cos(way) * long, ny = y + Math.sin(way) * long;
+      for (let k = 0; k < 4; k++) line(g, r, (x + nx) / 2 + wob(0.4), (y + ny) / 2 + wob(0.4), way, long * 1.2, wide * 0.6, inks[k % 3]);
+      for (const d of [-0.5, 0.42]) branch(nx, ny, long * (0.62 + q() * 0.16), way + d + (q() - 0.5) * 0.3, wide * 0.78, inks);
+    };
+    for (const [x, s, k] of [[0.22, 6, 0], [0.31, 4.5, 1], [0.42, 5, 2], [0.53, 3.6, 0], [0.72, 6.4, 1], [0.79, 4.6, 0]]) branch(x * w, h * 0.95, s * u, -1.57 + (q() - 0.5) * 0.3, 1.7 * u, kinds[k]);
     hill(g, r, wob, 0.93, 0.03, 6, 0.5, [c(11, 46, 30), c(16, 46, 36), c(20, 40, 26), c(8, 48, 30)]);
   });
   const weed = yield* hands(22 * u, 84 * u, 17, (g, r, wob) => {
@@ -239,6 +280,9 @@ function* sea({ w, h }: Paint, { u, c, line, fill, hands, strokes, hill }: Crayo
   return (g, t, p) => {
     const n = Math.floor(t * FLIPS), across = (pace: number, at: number, room: number) => w + room - (((t * pace + at) * u) % (w + room * 2));
     g.drawImage(water[n % 3], 0, 0);
+    g.globalAlpha = 0.6 + 0.25 * Math.sin(t * 0.4) + p.level * 0.15;
+    g.drawImage(rays[n % 3], Math.sin(t * 0.13) * 3 * u, 0);
+    g.globalAlpha = 1;
     lay(g, whale[n % 3], across(2.2, 70, 32 * u), h * (0.4 + 0.03 * Math.sin(t * 0.4)), Math.sin(t * 0.4 + 1) * 0.05);
     for (const a of air) {
       const k = (t * 0.045 * a.pace + a.at) % 1;
@@ -248,6 +292,8 @@ function* sea({ w, h }: Paint, { u, c, line, fill, hands, strokes, hill }: Crayo
     g.globalAlpha = 1;
     const middle = across(-4.5, 20, 24 * u);
     for (const f of school) lay(g, fish[(n + Math.floor(f.at)) % 3], middle + f.x * u + Math.sin(t * 0.7 + f.at) * 1.5 * u, h * 0.68 + f.y * u + Math.sin(t * 1.3 + f.at) * u, Math.sin(t * 2 + f.at) * 0.08, f.s, -1);
+    const other = across(3.1, 130, 20 * u);
+    for (const f of school.slice(0, 7)) lay(g, fish[(n + Math.floor(f.at)) % 3], w - other + f.x * 0.8 * u, h * 0.2 + f.y * 0.6 * u + Math.sin(t + f.at) * u, 0, f.s * 0.55);
     flat(g);
     g.drawImage(ground[n % 3], 0, 0);
     weeds.forEach(([x, y, s], i) => lay(g, weed[(n + i) % 3], x * w, y * h, Math.sin(t * 0.5 + i * 1.7) * (0.05 + p.level * 0.04), s, i % 2 ? -1 : 1, 0.5, 1));
@@ -256,9 +302,12 @@ function* sea({ w, h }: Paint, { u, c, line, fill, hands, strokes, hill }: Crayo
 }
 
 /* ---- big daisies on windy hills, under a paper sun ---- */
-function* hills({ w, h }: Paint, { u, c, line, fill, hands, strokes, hill, daisy }: Crayons): Painting {
+function* hills({ w, h }: Paint, { day, u, c, line, fill, hands, strokes, hill, daisy }: Crayons): Painting {
   const flow = (x: number, y: number) => Math.sin(x * 4 - 1) * 0.5 + Math.sin(y * 6 + x * 2) * 0.35;
-  const sky = yield* strokes(2400, 0.6, 59, flow, c(20, 58, -4), (r) => c(16 + r() * 14, 56 + r() * 12, -18 + r() * 24, 0.55));
+  const sky = yield* strokes(2400, 0.6, 59, flow, c(24, 58, -4), (r, y) => {
+    const low = clamp((y - 0.04) / 0.44) + (r() - 0.5) * 0.5, a = day ? 0.26 : 0.6; // the evening: blue at the top, then rose, then gold behind the hills
+    return low < 0.3 ? c(18 + r() * 14, 56, -18 + r() * 24, 0.6) : low < 0.62 ? `hsl(${318 + r() * 24} ${38 + r() * 14}% ${42 + r() * 12}% / ${a})` : `hsl(${12 + r() * 26} ${66 + r() * 16}% ${56 + r() * 12}% / ${a})`;
+  });
   const land = yield* hands(w, h, 47, (g, r, wob) => {
     const gold = ["hsl(42 62% 58%)", "hsl(38 58% 48%)", "hsl(46 66% 68%)"];
     [0.52, 0.66, 0.8].forEach((y, i) => {
@@ -275,6 +324,30 @@ function* hills({ w, h }: Paint, { u, c, line, fill, hands, strokes, hill, daisy
     disc.arc(m, m, 8.4 * u, 0, TAU);
     fill(g, r, disc, [m - 9 * u, m - 9 * u, 18 * u, 18 * u], 0.7, ["hsl(38 86% 54%)", "hsl(44 92% 64%)", "hsl(30 84% 50%)"], 150, 6 * u, 0.7 * u);
   });
+  const sails = yield* hands(30 * u, 30 * u, 67, (g, r, wob) => {
+    g.translate(15 * u, 15 * u);
+    for (let i = 0; i < 4; i++) {
+      g.save();
+      g.rotate((i / 4) * TAU);
+      const s = new Path2D();
+      s.rect(2.6 * u, 0.3 * u + wob(0.2), 11 * u, 3 * u);
+      fill(g, r, s, [2 * u, 0, 12 * u, 3.6 * u], 0.1, WHITE, 26, 4 * u, 0.4 * u);
+      for (let k = 0; k < 3; k++) line(g, r, 7 * u, wob(0.3), 0, 13 * u, 0.6 * u, "hsl(20 40% 24%)");
+      g.restore();
+    }
+  });
+  const mill = yield* hands(14 * u, 26 * u, 73, (g, r, wob) => {
+    const s = new Path2D(), cap = new Path2D(), door = new Path2D();
+    s.moveTo(2 * u, 26 * u), s.lineTo(4.2 * u + wob(0.4), 7 * u), s.lineTo(9.8 * u + wob(0.4), 7 * u), s.lineTo(12 * u, 26 * u);
+    fill(g, r, s, [2 * u, 6 * u, 10 * u, 20 * u], 1.4, ["hsl(20 26% 62%)", "hsl(28 34% 76%)", "hsl(12 24% 48%)"], 130, 5 * u, 0.6 * u);
+    cap.moveTo(3.4 * u, 7.4 * u), cap.quadraticCurveTo(7 * u, -1 * u + wob(0.6), 10.6 * u, 7.4 * u);
+    fill(g, r, cap, [3 * u, u, 8 * u, 7 * u], 0.4, ["hsl(350 46% 40%)", "hsl(356 52% 50%)", "hsl(342 42% 30%)"], 40, 4 * u, 0.6 * u);
+    door.rect(5.6 * u, 20 * u, 2.8 * u, 6 * u);
+    fill(g, r, door, [5.6 * u, 20 * u, 3 * u, 6 * u], 1.5, ["hsl(20 40% 24%)", "hsl(24 44% 32%)"], 12, 4 * u, 0.5 * u);
+  });
+  const bird = yield* hands(8 * u, 5 * u, 79, (g, r, wob) => {
+    for (const k of [-1, 1]) for (let i = 0; i < 2; i++) line(g, r, 4 * u + k * 1.5 * u, 2 * u + wob(0.3), k * -0.45, 3.4 * u, 0.5 * u, "hsl(260 30% 14%)");
+  });
   const white = yield* daisy(17 * u, 13, WHITE);
   const pink = yield* daisy(14 * u, 19, PINK);
   const petal = yield* hands(5 * u, 3 * u, 11, (g, r, wob) => {
@@ -287,7 +360,10 @@ function* hills({ w, h }: Paint, { u, c, line, fill, hands, strokes, hill, daisy
   return (g, t, p) => {
     const n = Math.floor(t * FLIPS);
     g.drawImage(sky[n % 3], 0, 0);
-    lay(g, sun[n % 3], w * 0.72, h * 0.25, t * 0.04, 1 + p.kick * 0.06);
+    lay(g, sun[n % 3], w * 0.72, h * 0.34, t * 0.04, 1.15 + p.kick * 0.06);
+    for (let i = 0; i < 5; i++) lay(g, bird[(n + i) % 3], ((((t * 0.012 + 0.2) % 1.2) - 0.1) * w) + [0, -9, -17, -10, -20][i] * u, h * 0.17 + [0, -4, -7, 5, 9][i] * u + Math.sin(t * 0.7 + i) * u, 0, 0.8 + 0.15 * Math.sin(t * 5 + i * 2));
+    lay(g, mill[n % 3], w * 0.27, h * 0.535, 0, 1, 1, 0.5, 1);
+    lay(g, sails[n % 3], w * 0.27, h * 0.535 - 19 * u, t * 0.35);
     flat(g);
     g.drawImage(land[n % 3], 0, 0);
     blooms.forEach(([img, x, y, s], i) => lay(g, img[(n + i) % 3], x * w, y * h, Math.sin(t * 0.6 + i * 1.4) * 0.13, s * (1 + p.kick * 0.05)));
@@ -304,8 +380,8 @@ export type DrawnId = keyof typeof DRAWN;
 export const DRAWN_NAMES: Record<DrawnId, string> = { town: "Night town", sea: "Underwater", hills: "Flower hills" };
 export const DRAWN_IDS = Object.keys(DRAWN) as DrawnId[];
 
-/** Starts a background of `w` by `h` dots: call next() until it's done, which gives the frames. `day`: for the light theme. */
-export function draw(id: DrawnId, w: number, h: number, accent: [number, number, number], day: boolean, blur: number): Painting {
-  const o = paint(w, h, accent);
-  return DRAWN[id](o, crayons(o, day, blur));
+/** Starts a background of `w` by `h` dots: call next() until it's done, which gives the frames. `day`: for the light theme. `free` gives its pictures back at once: they are tens of MB, and the browser can take minutes to notice that nobody needs them. */
+export function draw(id: DrawnId, w: number, h: number, accent: [number, number, number], day: boolean, blur: number): { painting: Painting; free: () => void } {
+  const o = paint(w, h, accent), own: ImageBitmap[] = [];
+  return { painting: DRAWN[id](o, crayons(o, day, blur, own)), free: () => own.splice(0).forEach((b) => b.close()) };
 }

@@ -32,6 +32,8 @@
 .sleeve .np-meta { align-items: flex-end; }
 .sleeve .np-tools { gap: 4px; }
 .np-tools .tool { border-radius: 10px; }
+/* Half a window has no room for it; it is in the ⋯ menu there. */
+.lay-cover .np-tools [aria-label="Add to playlist"] { display: none; }
 /* Beside Sleeve's panel the queue's header shares a row with the close and full screen buttons. */
 .beside .np-right:has(.queue-tools) { padding-top: 0; }
 .beside .queue-tools { height: var(--top-h); padding: 0 max(40px, calc(var(--winbtns) - var(--pad) + 44px)) 0 44px; }
@@ -161,7 +163,7 @@
 .mode-switch.looking svg { animation: pulse 1.1s ease-in-out infinite; }
 
 /* ---- a scene to watch (scene.tsx) ---- */
-.scene { display: block; width: 100%; height: 100%; }
+.scene { position: relative; display: block; width: 100%; height: 100%; }
 .scene-box { position: relative; flex: 1; min-height: 0; overflow: hidden; border-radius: 24px; background: #0b0a10; color: #fff; --text: 255 255 255; --muted: 255 255 255 / 0.78; box-shadow: 0 0 0 1px rgb(255 255 255 / 0.08); }
 .scene-box > .scene { position: absolute; inset: 0; }
 .scene-say, .scene-bar { position: absolute; left: 0; right: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; padding: 16px; text-align: center; text-shadow: 0 1px 10px rgb(0 0 0 / 0.6); }
@@ -181,6 +183,6 @@
 .nothing:has(> .scene) .btn.primary { text-shadow: none; }
 /* The scene behind the lyrics: a little darker, and the words white in every theme. */
 .scene-back { position: absolute; z-index: 0; inset: 0; overflow: hidden; border-radius: 24px; background: #0b0a10; box-shadow: 0 0 0 1px rgb(255 255 255 / 0.08); }
-.on-scene > :not(.scene-back, .lyr-tools) { position: relative; z-index: 1; --text: 255 255 255; --muted: 255 255 255 / 0.8; --accent: var(--accent-fill); --ink: 255 255 255; --ink-on: 20 16 28; color: #fff; padding-inline: 22px; }
+.on-scene > :not(.scene-back, .lyr-tools) { position: relative; z-index: 1; --text: 255 255 255; --muted: 255 255 255 / 0.8; --accent: var(--accent-fill); --glow: 255 255 255; --sung: #ffd76a; --ink: 255 255 255; --ink-on: 20 16 28; color: #fff; padding-inline: 22px; }
 .on-scene > :is(.lyrics, .stage).al-left { margin-left: 0; padding-left: 34px; }
 .on-scene > :is(.lyrics, .stage).al-right { margin-right: 0; padding-right: 34px; }

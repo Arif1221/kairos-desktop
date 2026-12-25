@@ -16,7 +16,7 @@ import { useRows } from "./rows";
 import { time } from "../lib/format";
 import { isMissing, picture } from "../lib/picture";
 import { useCutOff } from "../lib/online";
-import { IHeart, IHeartFill, IMore, IMusic, IPause, IPlay, IDownload } from "./icons";
+import { IHeart, IHeartFill, IMore, IMusic, IPause, IPlay, IPlus, IQueue, IDownload } from "./icons";
 
 /** `size` is how wide it is shown, in CSS pixels. `small` is for rows: decoding a big cover for every row makes scrolling stutter. */
 export function Art({ src: full, alt = "", className = "", round = false, small = false, size = small ? 56 : 220 }: { src?: string; alt?: string; className?: string; round?: boolean; small?: boolean; size?: number }) {
@@ -95,14 +95,16 @@ export function Spinner({ label = "Loading" }: { label?: string }) {
 /** `node`: controls inside the menu, which stays open while you use them. */
 export type MenuItem = { label: string; onClick?: (e: MouseEvent) => void; sub?: MenuItem[]; danger?: boolean } | { node: ReactNode } | "sep";
 
-type MenuState = { open: { x: number; y: number; items: MenuItem[] } | null; show: (e: MouseEvent, items: MenuItem[]) => void; close: () => void };
+/** `from`: the button that was clicked. The menu opens beside it, and a second click closes it. A right click has none. */
+type MenuState = { open: { x: number; y: number; items: MenuItem[]; from?: Element } | null; show: (e: MouseEvent, items: MenuItem[]) => void; close: () => void };
 
-export const useMenu = create<MenuState>((set) => ({
+export const useMenu = create<MenuState>((set, get) => ({
   open: null,
   show: (e, items) => {
     e.preventDefault();
     e.stopPropagation();
-    set({ open: { x: e.clientX, y: e.clientY, items } });
+    const from = e.type === "click" ? e.currentTarget : undefined;
+    set({ open: from && get().open?.from === from ? null : { x: e.clientX, y: e.clientY, items, from } });
   },
   close: () => set({ open: null }),
 }));
@@ -117,7 +119,16 @@ export function MenuLayer() {
     const el = ref.current;
     const w = el?.offsetWidth ?? 220;
     const h = el?.offsetHeight ?? 200;
-    setPos({ x: Math.max(8, Math.min(open.x, window.innerWidth - w - 8)), y: Math.max(8, Math.min(open.y, window.innerHeight - h - 8)) });
+    const at = open.from?.getBoundingClientRect();
+    let { x, y } = open;
+    if (at) {
+      // Under the button, or over it, or else at its side: never on it.
+      x = at.left;
+      y = at.bottom + 6;
+      if (y + h > window.innerHeight - 8) y = at.top - h - 6;
+      if (y < 8) x = at.left - w - 8 >= 8 ? at.left - w - 8 : at.right + 8;
+    }
+    setPos({ x: Math.max(8, Math.min(x, window.innerWidth - w - 8)), y: Math.max(8, Math.min(y, window.innerHeight - h - 8)) });
     const off = () => close();
     const key = (e: KeyboardEvent) => e.key === "Escape" && close();
     window.addEventListener("click", off);
@@ -222,6 +233,34 @@ export function AskLayer() {
   );
 }
 
+export const count = (n: number) => (n === 1 ? "1 song" : `${n} songs`);
+
+/** The playlists to add these songs to. */
+export function addMenu(tracks: Track[], after?: () => void): MenuItem[] {
+  const lib = useLibrary.getState();
+  return [
+    {
+      label: "New playlist…",
+      onClick: async () => {
+        const name = await askText("New playlist", "My playlist", "Create");
+        if (name == null) return;
+        lib.saveAsPlaylist(name, tracks);
+        after?.();
+        toast(`Saved ${count(tracks.length)} as ${name || "New playlist"}`);
+      },
+    },
+    ...(lib.playlists.length ? (["sep"] as MenuItem[]) : []),
+    ...lib.playlists.map((p) => ({
+      label: p.name,
+      onClick: () => {
+        const added = tracks.filter((t) => lib.addToPlaylist(p.id, t)).length;
+        after?.();
+        toast(added ? `Added ${count(added)} to ${p.name}` : `Already in ${p.name}`);
+      },
+    })),
+  ];
+}
+
 /** The standard menu for any song. */
 export function trackMenu(t: Track, extra: MenuItem[] = []): MenuItem[] {
   const p = usePlayer.getState();
@@ -235,26 +274,7 @@ export function trackMenu(t: Track, extra: MenuItem[] = []): MenuItem[] {
     ...(local ? [] : [{ label: "Start radio", onClick: () => p.playTrack(t) }]),
     "sep",
     { label: liked ? "Remove from Liked songs" : "Add to Liked songs", onClick: () => lib.toggleLike(t) },
-    {
-      label: "Add to playlist",
-      sub: [
-        {
-          label: "New playlist…",
-          onClick: async () => {
-            const name = await askText("New playlist", "My playlist", "Create");
-            if (name != null) {
-              lib.createPlaylist(name, t);
-              toast(`Added to ${name || "New playlist"}`);
-            }
-          },
-        },
-        ...(lib.playlists.length ? (["sep"] as MenuItem[]) : []),
-        ...lib.playlists.map((pl) => ({
-          label: pl.name,
-          onClick: () => toast(lib.addToPlaylist(pl.id, t) ? `Added to ${pl.name}` : `Already in ${pl.name}`),
-        })),
-      ],
-    },
+    { label: "Add to playlist", sub: addMenu([t]) },
     ...(local ? [] : isDownloaded(t.id)
       ? [
           { label: "Download the video…", onClick: () => downloadSheet(t) },
@@ -301,6 +321,11 @@ export function LikeButton({ track, size = 18 }: { track: Track; size?: number }
     </button>
   );
 }
+
+/** Opens your playlists, to put a song in one. */
+export const AddButton = ({ track, className, size }: { track: Track; className: string; size: number }) => (
+  <button className={className} title="Add to playlist" aria-label="Add to playlist" onClick={(e) => useMenu.getState().show(e, addMenu([track]))}><IPlus size={size} /></button>
+);
 
 /** The handle you drag a row by. */
 export const Grip = (props: ButtonHTMLAttributes<HTMLButtonElement>) => (
@@ -394,9 +419,11 @@ const TrackRow = memo(function TrackRow({ t, i, count, current, playing, picked,
         </div>
       )}
       <div className="t-end">
+        <button className="icon-btn quick" title="Play next" aria-label="Play next" onClick={() => (usePlayer.getState().playNext(t), toast("Playing next"))}><IQueue size={17} /></button>
+        <AddButton track={t} className="icon-btn quick" size={18} />
         <LikeButton track={t} size={16} />
         {note !== undefined && <span className="t-note">{note}</span>}
-        <span className="t-dur">{time(t.duration)}</span>
+        <span className="t-dur">{t.duration ? time(t.duration) : ""}</span>
         <button className="icon-btn more" title="More" onClick={(e) => act.current.menu(e, t, i)}>
           <IMore size={18} />
         </button>

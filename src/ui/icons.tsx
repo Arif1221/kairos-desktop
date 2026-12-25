@@ -3,7 +3,7 @@ import type { SVGProps } from "react";
 
 type P = SVGProps<SVGSVGElement> & { size?: number };
 
-const make = (d: string | string[], fill = true) =>
+export const make = (d: string | string[], fill = true) =>
   function Icon({ size = 20, ...rest }: P) {
     const paths = Array.isArray(d) ? d : [d];
     return (
@@ -36,10 +36,13 @@ export const IRepeatOne = make(["M17 2l4 4-4 4", "M3 11v-1a4 4 0 0 1 4-4h14", "M
 export const IHeart = make("M19.5 12.6 12 20l-7.5-7.4A5 5 0 1 1 12 6a5 5 0 1 1 7.5 6.6z", false);
 export const IHeartFill = make("M19.5 12.6 12 20l-7.5-7.4A5 5 0 1 1 12 6a5 5 0 1 1 7.5 6.6z");
 export const IVolume = make(["M11 5 6 9H2v6h4l5 4z", "M15.5 8.5a5 5 0 0 1 0 7", "M19 5a10 10 0 0 1 0 14"], false);
+export const IZen = make(["M12 19c-3-2-4-5-4-7.500 0-3 2-5.500 4-7.500 2 2 4 4.500 4 7.500 0 2.500-1 5.500-4 7.500z", "M12 19c-5 1-9-2-10-8 2.500 0 4.500.7 6 2", "M12 19c5 1 9-2 10-8-2.500 0-4.500.7-6 2"], false); // a lotus
+export const IRain = make(["M7 15a4.5 4.5 0 1 1 1-8.9A5.5 5.5 0 0 1 18.500 8a3.600 3.600 0 0 1-.5 7", "M9 15l-1.500 4", "M13 14l-2 6", "M16.500 15l-1.500 4"], false);
 export const IMute = make(["M11 5 6 9H2v6h4l5 4z", "M22 9l-6 6", "M16 9l6 6"], false);
 export const IMini = make(["M3.5 5h17a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1h-17a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z", "M12.5 12h5.5v3.5h-5.5z"], false);
 export const IScene = make(["M3 5.5h18v13H3z", "M3 16l5-5 4 4 3-3 6 5", "M16.5 9.2v.01"], false);
 export const ILyrics = make(["M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3z", "M5.5 11a6.5 6.5 0 0 0 13 0", "M12 17.5V21"], false);
+export const ITranslate = make(["M3 6h11", "M8.500 3.500V6", "M12 6c-1 4-4 7-8 8.500", "M6 9.500c1.500 2.500 3.500 4 6 5", "M12.500 20.500l4.250-10 4.250 10", "M14 17h5.500"], false);
 export const IQueue = make(["M3 6h13", "M3 12h13", "M3 18h9", "M17 15l4 3-4 3z"], false);
 export const IExpand = make(["M15 3h6v6", "M9 21H3v-6", "M21 3l-7 7", "M3 21l7-7"], false);
 export const IDown = make("M6 9l6 6 6-6", false);
@@ -84,3 +87,5 @@ export const IMicOff = make(["M3 3l18 18", "M9 9v2a3 3 0 0 0 4.500 2.600", "M15 
 export const IDisc = make(["M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z", "M12 14a2 2 0 1 0 0-4 2 2 0 0 0 0 4z", "M6.500 12A5.500 5.500 0 0 1 12 6.500"], false);
 export const ISide = make(["M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z", "M9.500 4v16"], false);
 export const ICheck = make("M5 12.500l4.500 4.500L19 7.500", false);
+export const IStats = make(["M6 20V10M12 20V4M18 20v-7"], false);
+export const IFolder = make(["M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z"], false);

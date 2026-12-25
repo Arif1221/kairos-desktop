@@ -1,0 +1,77 @@
+/* The light theme: white paper with a breath of the cover's colour, white cards on it, and one clear colour.
+   Raised things are white with a fine edge, never grey. Everything over a video stays dark, so it is left out here. */
+
+[data-theme="light"] {
+  --line: 20 20 40 / 0.1;
+  --hover: 20 20 40 / 0.055;
+  --raise: 0 0 0 1px rgb(20 20 40 / 0.055), 0 1px 3px rgb(20 20 40 / 0.07);
+  --lifted: 0 0 0 1px rgb(20 20 40 / 0.07), 0 6px 18px rgb(20 20 40 / 0.11);
+}
+[data-theme="light"][data-template="studio"] { --sheet: 255 255 255 / 0.62; }
+[data-theme="light"][data-template="marquee"] { --sheen: linear-gradient(rgb(255 255 255 / 0.62), rgb(255 255 255 / 0.5)); }
+[data-theme="light"][data-template] .sidebar { --tile: rgb(255 255 255 / 0.85); }
+
+/* Bars, hearts and round buttons carry the strong colour, words the darker one, and buttons with words the light one under dark letters. */
+[data-theme="light"] .app:not(:has(> .watch)) > :is(.playerbar, .sleeve), [data-theme="light"] .app:not(:has(> .watch)) :is(.np-dock, .seek-big, .transport.big, .np-tools, .np-meta) { --accent: var(--hot); }
+[data-theme="light"] .btn.primary, [data-theme="light"][data-template="marquee"] .btn.primary { background: rgb(var(--accent-fill)); color: #1b1013; }
+[data-theme="light"] .btn.primary:hover:not(:disabled), [data-theme="light"][data-template="marquee"] .btn.primary:hover:not(:disabled) { background: color-mix(in srgb, rgb(var(--accent-fill)) 88%, #000); }
+[data-theme="light"] .card-play { background: rgb(var(--hot)); color: #fff; }
+
+/* White cards */
+[data-theme="light"][data-template] .main :is(.recent .qp, .lib-tile):not(.current), [data-theme="light"][data-template="marquee"] .home-pair .qp:not(.current),
+[data-theme="light"] :is(.sd-home, .sd-tiles button, .sd-tabs button):not(.on), [data-theme="light"][data-template] :is(.topbar, .set-nav) .search,
+[data-theme="light"] .next-up, [data-theme="light"][data-template] .main :is(.btn:not(.primary, .ghost, .dark), .chip:not(.on), .pill:not(.on), .select, .text-input) { background-color: rgb(255 255 255 / 0.85); border-color: transparent; box-shadow: var(--raise); }
+[data-theme="light"][data-template] .main :is(.recent .qp, .lib-tile):not(.current):hover, [data-theme="light"][data-template="marquee"] .home-pair .qp:not(.current):hover,
+[data-theme="light"] :is(.sd-home, .sd-tiles button, .sd-tabs button):not(.on):hover,
+[data-theme="light"] .next-up:hover, [data-theme="light"][data-template] .main :is(.btn:not(.primary, .ghost, .dark), .chip:not(.on), .pill:not(.on)):hover:not(:disabled) { background-color: #fff; box-shadow: var(--lifted); }
+[data-theme="light"][data-template="studio"] .home-pair > .shelf { background: none; padding-inline: 0; }
+[data-theme="light"][data-template] .topbar .search:focus-within { background-color: #fff; box-shadow: 0 0 0 2px rgb(var(--hot)); }
+[data-theme="light"] .sidebar .sd-home.on { background: rgb(var(--accent-fill)); color: #1b1013; box-shadow: none; }
+[data-theme="light"] :is(.sd-tiles button, .sd-rail > button).on { background: rgb(var(--hot) / 0.16); color: rgb(var(--accent)); }
+[data-theme="light"] .sd-row > button.on:first-child { background: rgb(var(--hot) / 0.13); }
+[data-theme="light"] .sidebar.sd-rail { background: rgb(255 255 255 / 0.72); box-shadow: var(--lifted); border-color: transparent; }
+[data-theme="light"] .sd-fly { box-shadow: 0 0 0 1px rgb(20 20 40 / 0.06), 0 24px 60px rgb(20 20 40 / 0.2); border-color: transparent; }
+[data-theme="light"][data-template="studio"] .playerbar { box-shadow: var(--lifted); }
+[data-theme="light"] .app.now > .playerbar { box-shadow: none; }
+
+/* What is behind the bars is the page's own light, a little whiter. */
+[data-theme="light"][data-back="cover"] { --veil: 0.55 !important; }
+[data-theme="light"][data-back="drawn"] :is(.sleeve, .app:not(.now) > .playerbar) { background: rgb(var(--bg) / 0.8); }
+[data-theme="light"][data-back="drawn"] .main .page:not(.mq-home) { --muted: 22 22 22 / 0.96; }
+
+/* A track that plays, in Marquee: a soft tint, not a dark band */
+[data-theme="light"][data-template="marquee"] :is(.track, .qp, .qrow).current { --row: linear-gradient(90deg, rgb(var(--accent-fill) / 0.75), rgb(var(--accent-fill) / 0.35)); }
+
+/* Player */
+[data-theme="light"] .mq-list, [data-theme="light"] .mq-tools { background: rgb(255 255 255 / 0.66); box-shadow: var(--lifted); border-color: transparent; }
+[data-theme="light"] .mq-now .np-art { box-shadow: 0 24px 60px rgb(20 20 40 / 0.24); }
+
+/* Marquee's Home: the artist's picture comes out of the paper, and the words on it are dark. */
+[data-theme="light"][data-template="marquee"] .mq-hero:not(.plain), [data-theme="light"] .mq-hero:not(.plain) + .home-head { color: rgb(var(--text)); }
+[data-theme="light"] .mq-hero .mq-pic::after { background: linear-gradient(90deg, rgb(var(--bg) / 0.94), rgb(var(--bg) / 0.72) 34%, transparent 68%), linear-gradient(rgb(var(--bg) / 0.8), transparent 24%), linear-gradient(transparent 36%, rgb(var(--bg) / 0.9) 70%); }
+[data-theme="light"] .mq-round, [data-theme="light"][data-template="marquee"] .mq-hero .btn:not(.primary) { background: rgb(255 255 255 / 0.85); box-shadow: var(--raise); }
+[data-theme="light"] .mq-round:hover:not(:disabled), [data-theme="light"][data-template="marquee"] .mq-hero .btn:not(.primary):hover { background: #fff; }
+[data-theme="light"] .mq-pick { border-color: rgb(20 20 40 / 0.18); }
+[data-theme="light"] .mq-pick svg:not(.art svg) { stroke: rgb(var(--hot)); }
+[data-theme="light"] .mq-hero:not(.plain) + .home-head .seg { background: rgb(255 255 255 / 0.85); box-shadow: var(--raise); }
+[data-theme="light"] .mq-hero:not(.plain) + .home-head .seg button { color: rgb(var(--text) / 0.86); }
+[data-theme="light"] .mq-hero:not(.plain) + .home-head .seg button.on { background: rgb(var(--ink)); color: rgb(var(--ink-on)); }
+[data-theme="light"] .mq-home .home-head + .shelf .card-art { box-shadow: 0 10px 24px rgb(20 20 40 / 0.16); }
+[data-theme="light"][data-template]:not([data-template="marquee"]) .recent .qp.current { background: linear-gradient(rgb(var(--hot) / 0.13) 0 0), rgb(255 255 255 / 0.85); box-shadow: var(--raise); }
+[data-theme="light"][data-template="marquee"] .app.rail > .topbar::before { border-color: transparent; box-shadow: var(--lifted); }
+[data-theme="light"] .app:not(:has(> .watch)) .like.on { color: rgb(var(--hot)); }
+[data-theme="light"][data-template="sleeve"] .artist-hero .btn { color: rgb(22 22 22); }
+[data-theme="light"][data-template="sleeve"] .artist-hero .btn.primary { color: #1b1013; }
+[data-theme="light"] .app:not(:has(> .watch)) .switch input:checked, [data-theme="light"] .app:not(:has(> .watch)) .switch:hover input:checked:not(:disabled) { background: rgb(var(--hot)); }
+[data-theme="light"][data-template="marquee"] .sd-fly { background: rgb(252 251 252); }
+[data-theme="light"] .artist-side > * { background: rgb(255 255 255 / 0.86); box-shadow: var(--raise); }
+[data-theme="light"] .artist-side > .newest:hover { background: #fff; }
+[data-theme="light"] .mq-round { color: rgb(var(--ink)); }
+[data-theme="light"][data-template="marquee"] .hero .icon-btn { background: rgb(255 255 255 / 0.85); box-shadow: var(--raise); }
+
+/* Lyrics that glow: light can't shine on white paper, so the sung words take the cover's colour and shine in it. */
+[data-theme="light"] .app:not(:has(> .watch)) .lyr-wrap:not(.on-scene) { --glow: var(--hot); }
+[data-theme="light"] .app:not(:has(> .watch)) .lyr-wrap:not(.on-scene) :is(.mo-glow .lyric.now, .word-glow .lyric.now .w.on) { color: rgb(var(--accent)); }
+[data-theme="light"] .app:not(:has(> .watch)) .lyr-wrap:not(.on-scene) .mo-glow .lyric.now .w.on, [data-theme="light"] .app:not(:has(> .watch)) .lyr-wrap:not(.on-scene) .mo-glow .lyric.now:not(:has(.w)) { filter: drop-shadow(0 0 0.06em rgb(255 255 255 / 0.9)) drop-shadow(0 0 0.3em rgb(var(--glow) / 0.6)); }
+[data-theme="light"] .app:not(:has(> .watch)) .lyr-wrap:not(.on-scene) .word-glow .w.on { filter: drop-shadow(0 0 0.05em rgb(255 255 255 / 0.9)) drop-shadow(0 0 0.22em rgb(var(--glow) / 0.4)); }
+[data-theme="light"] .app:not(:has(> .watch)) .lyr-wrap:not(.on-scene) .word-glow .w.at { filter: drop-shadow(0 0 0.05em #fff) drop-shadow(0 0 0.34em rgb(var(--glow) / 0.85)); }

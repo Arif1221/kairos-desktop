@@ -1,4 +1,4 @@
-// The background behind every page when it's a drawn one (crayonArt.ts). Settings, Appearance, Background.
+// The background behind every page when it's a drawn one (crayonArt.ts), a pixel-art loop (pixelArt.ts) or a live wallpaper (liveArt.ts). Settings, Appearance, Background.
 
 import { useEffect, useRef, useState } from "react";
 import { feel, follower, pulse, STILL } from "../player/pulse";
@@ -6,14 +6,21 @@ import { usePlayer } from "../player/store";
 import { useSettings, type Values } from "../theme/settings";
 import type { Tick, Want } from "./crayon.worker";
 import { DRAWN_IDS, type DrawnId } from "./crayonArt";
+import { isLive, LIVE_IDS, type LiveId } from "./liveArt";
+import { isPixel, PIXEL_IDS, ROWS, type PixelId } from "./pixelArt";
 import { pickFor } from "./sceneArt";
+
+/** How fast backgrounds and scenes move: the app's own movement setting, times the slider. */
+export const useSpeed = () => useSettings((s) => (SPEED[s.motion] * s.backSpeed) / 100);
 
 const SPEED = { off: 0, slow: 0.6, normal: 1, fast: 1.5 };
 const EVERY = 1000 / 12; // ms between two frames: hand-made animation has few, and it leaves the PC alone
+const SMOOTH = 1000 / 24; // a live wallpaper glides
 const MOST = 1.8e6; // dots in one frame
+const MOST_LIVE = 4e5; // each of its dots is a lot of work for the graphics chip
 const MELT = 1.2; // seconds that frames go on after a new painting, so it can melt in while nothing plays
 
-const drawnOf = (back: Values["back"], song = ""): DrawnId | null => (back === "cover" ? null : back === "auto" ? pickFor(song, DRAWN_IDS) : back);
+const drawnOf = (back: Values["back"], song = ""): BackId | null => (back === "cover" ? null : back === "live" ? pickFor(song, LIVE_IDS) : back === "auto" ? pickFor(song, DRAWN_IDS) : back === "pixels" ? pickFor(song, PIXEL_IDS) : back);
 
 export function Drawn() {
   const back = useSettings((s) => (s.theme === "black" ? "cover" : s.back)); // pure black has nothing behind it
@@ -22,13 +29,15 @@ export function Drawn() {
   return id && <Sheet id={id} />;
 }
 
-function Sheet({ id }: { id: DrawnId }) {
+export type BackId = DrawnId | PixelId | LiveId;
+/** One of the backgrounds. With the lyrics (`view`) it's the dark one, sharp to watch or dimmed `behind` the words. */
+export function Sheet({ id, view, idle = false }: { id: BackId; view?: "behind" | "watch"; idle?: boolean }) {
   const box = useRef<HTMLDivElement>(null);
-  const speed = useSettings((s) => SPEED[s.motion]);
+  const speed = useSpeed();
   const beat = useSettings((s) => (s.beatBack ? s.beat : "off"));
   const dim = useSettings((s) => s.backDim);
-  const picked = useSettings((s) => s.backBlur);
-  const going = usePlayer((s) => s.playing);
+  const picked = useSettings((s) => (view === "watch" ? 0 : s.backBlur));
+  const going = usePlayer((s) => s.playing) || idle;
   const [blur, setBlur] = useState(picked);
   useEffect(() => {
     const t = setTimeout(setBlur, 150, picked); // not a new painting for every step of the slider
@@ -46,20 +55,25 @@ function Sheet({ id }: { id: DrawnId }) {
     const over = canvas.transferControlToOffscreen();
     const worker = new Worker(new URL("./crayon.worker.ts", import.meta.url), { type: "module" });
     worker.postMessage({ canvas: over }, [over]);
-    let made = "", asked = 0, t = 4, last = 0, melt = 0;
+    let made = "", look = "", asked = 0, t = 4, last = 0, melt = 0;
     const step = () => {
       asked = 0;
       const { clientWidth: cw, clientHeight: ch } = el;
       if (!cw || !ch || document.hidden) return void (last = 0);
       const root = document.documentElement;
-      const accent = getComputedStyle(root).getPropertyValue("--accent-fill").trim() || "240 177 60";
-      const day = root.dataset.theme === "light";
+      const accent = (getComputedStyle(el).getPropertyValue("--scene") || getComputedStyle(root).getPropertyValue("--accent-fill")).trim() || "240 177 60";
+      const day = !view && root.dataset.theme === "light";
       const key = `${now.id}|${cw}x${ch}|${accent}|${day}|${now.blur}`;
       if (key !== made) {
-        // A blurred picture needs fewer dots.
-        const scale = Math.min(devicePixelRatio || 1, Math.sqrt(MOST / (cw * ch)), now.blur ? 6 / now.blur : 9);
+        const screen = devicePixelRatio || 1;
+        // Each dot of a loop is a whole number of the screen's, so they all come out equally big.
+        const dot = Math.max(1, Math.round((ch * screen) / ROWS)) / screen, dots: Want["dots"] = [Math.ceil(cw / dot), Math.ceil(ch / dot)];
+        const pixel = isPixel(now.id);
+        look = pixel ? `width:${dots[0] * dot}px;height:${dots[1] * dot}px;${now.blur ? "" : "image-rendering:pixelated"}` : "";
+        // A blurred picture needs fewer dots: the blur covers at least two of them, or stretching it would show squares.
+        const scale = pixel ? (now.blur ? Math.min(1, 2 / now.blur) : 1 / dot) : isLive(now.id) ? Math.min(Math.sqrt(MOST_LIVE / (cw * ch)), now.blur ? 2 / now.blur : 9, screen) : Math.min(devicePixelRatio || 1, Math.sqrt(MOST / (cw * ch)), now.blur ? 3 / now.blur : 9);
         made = key;
-        const want: Want = { id: now.id, w: Math.round(cw * scale), h: Math.round(ch * scale), accent: accent.split(/\s+/).map(Number) as Want["accent"], day, blur: now.blur * scale };
+        const want: Want = { id: now.id, w: Math.round((pixel ? dots[0] * dot : cw) * scale), h: Math.round((pixel ? dots[1] * dot : ch) * scale), dots, accent: accent.split(/\s+/).map(Number) as Want["accent"], day, blur: now.blur * scale };
         worker.postMessage({ want });
       }
       const at = performance.now();
@@ -72,12 +86,12 @@ function Sheet({ id }: { id: DrawnId }) {
       const { level, kick } = follow(moving && beat !== "off" ? pulse : STILL, dt);
       const tick: Tick = { t, dt, level, kick };
       worker.postMessage({ tick });
-      asked = window.setTimeout(step, EVERY);
+      asked = window.setTimeout(step, isLive(now.id) ? SMOOTH : EVERY);
     };
     const wake = () => {
       if (!asked) asked = window.setTimeout(step);
     };
-    worker.onmessage = () => ((melt = now.speed ? MELT : 0.2), wake());
+    worker.onmessage = () => ((canvas.style.cssText = look), (melt = now.speed ? MELT : 0.2), wake());
     now.wake = wake;
     wake();
     const room = new ResizeObserver(wake);
@@ -95,6 +109,6 @@ function Sheet({ id }: { id: DrawnId }) {
       canvas.remove();
       stop();
     };
-  }, [beat]);
-  return <div ref={box} className="drawn" style={{ opacity: 1 - dim / 100 }} />;
+  }, [beat, view]);
+  return <div ref={box} className="drawn" style={{ opacity: view === "watch" ? 1 : view ? 0.56 : 1 - dim / 100 }} />;
 }

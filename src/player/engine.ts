@@ -575,7 +575,7 @@ export function toggle() {
   else audio.pause();
 }
 
-function pauseNow() {
+export function pauseNow() {
   if (target && !target.live) {
     target.play = false;
     store.getState().patch({ playing: false });
@@ -652,7 +652,7 @@ export const prev = () => store.getState().prev();
 
 /** The sleep timer: a time to stop at (ms since 1970), or stop when this song ends. */
 export const useSleep = create<{ at: number | null; endOfSong: boolean }>(() => ({ at: null, endOfSong: false }));
-export const useSpeed = create<{ rate: number }>(() => ({ rate: 1 }));
+export const useSpeed = create<{ rate: number; pitch: boolean }>(() => ({ rate: 1, pitch: false })); // pitch: it goes up and down with the speed
 const FADE_MS = 12000; // the last 12 s fade out instead of a hard stop
 
 export function setSleep(choice: number | "end" | null) {
@@ -664,6 +664,11 @@ export function setSleep(choice: number | "end" | null) {
 export function setSpeed(rate: number) {
   for (const el of players) el.playbackRate = rate;
   useSpeed.setState({ rate });
+}
+
+export function setPitch(pitch: boolean) {
+  for (const el of players) el.preservesPitch = !pitch;
+  useSpeed.setState({ pitch });
 }
 
 /** Called a few times a second: fades out, then pauses, when the sleep timer runs out. */
@@ -698,7 +703,8 @@ function songFade(): number {
   return Math.min(1, up, down);
 }
 
-function sleepFade(): number {
+/** 1, and down to 0 in the last seconds of the sleep timer. */
+export function sleepFade(): number {
   const { at } = useSleep.getState();
   return at ? Math.min(1, (at - Date.now()) / FADE_MS) : 1;
 }

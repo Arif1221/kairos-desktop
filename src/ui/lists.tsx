@@ -4,6 +4,7 @@ import { useMemo, useState, type MouseEvent } from "react";
 import { usePlayer } from "../player/store";
 import { isDownloaded } from "../library/offline";
 import { askDownload } from "./sheets";
+import { AUTO_LISTS, autoPlaylist, dailyMixes } from "../library/insights";
 import { isLocalId } from "../library/localFiles";
 import { useLibrary, type LocalPlaylist } from "../library/store";
 import type { Track } from "../yt/types";
@@ -11,9 +12,24 @@ import { useNav } from "./nav";
 import { Empty } from "./states";
 import { ISearch } from "./icons";
 import { toast } from "./toast";
-import { askText, confirmed, TrackList, useMenu, type MenuItem } from "./common";
+import { addMenu, askText, confirmed, count, TrackList, useMenu } from "./common";
 
-const count = (n: number) => (n === 1 ? "1 song" : `${n} songs`);
+/** Today's mixes. The same ones all day. */
+export function useMixes() {
+  const { plays, known, liked } = useLibrary();
+  const day = new Date().toDateString();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  return useMemo(() => dailyMixes(plays, known, liked, (id) => !isLocalId(id)), [day, plays.length + liked.length > 0]);
+}
+
+export const thisHour = () => Math.floor(Date.now() / 3_600_000);
+
+/** The auto playlists with enough songs in them. Picked again every hour, not at every song: they would move under your eyes. */
+export function useAuto() {
+  const { plays, known, liked } = useLibrary();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  return useMemo(() => AUTO_LISTS.map((a) => ({ ...a, tracks: autoPlaylist(a.id, plays, known, liked) })).filter((a) => a.tracks.length >= 4), [thisHour(), plays.length + liked.length > 0]);
+}
 
 type Managed = {
   onPlay?: () => void; // before a song of the list starts
@@ -99,31 +115,6 @@ export function ManagedList({ tracks, save, removeLabel, onRemove, note, onPlay 
       />
     </>
   );
-}
-
-function addMenu(tracks: Track[], after: () => void): MenuItem[] {
-  const lib = useLibrary.getState();
-  return [
-    {
-      label: "New playlist…",
-      onClick: async () => {
-        const name = await askText("New playlist", "My playlist", "Create");
-        if (name == null) return;
-        lib.saveAsPlaylist(name, tracks);
-        after();
-        toast(`Saved ${count(tracks.length)} as ${name || "New playlist"}`);
-      },
-    },
-    ...(lib.playlists.length ? (["sep"] as MenuItem[]) : []),
-    ...lib.playlists.map((p) => ({
-      label: p.name,
-      onClick: () => {
-        const added = tracks.filter((t) => lib.addToPlaylist(p.id, t)).length;
-        after();
-        toast(added ? `Added ${count(added)} to ${p.name}` : `Already in ${p.name}`);
-      },
-    })),
-  ];
 }
 
 /** Pinned first, then in the order you made them. */

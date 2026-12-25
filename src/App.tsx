@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { usePlayer } from "./player/store";
+import { Board, showBoard, useBoard } from "./ui/board";
 import { seekBy, shownVideo, toggle, next, prev, useVideo } from "./player/engine";
 import { useSettings, type Theme } from "./theme/settings";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
@@ -21,6 +22,8 @@ import { Drawn } from "./ui/backdrop";
 import { BeatBackdrop } from "./ui/effects";
 import { WindowPet } from "./ui/pets";
 import { Settings } from "./ui/settings";
+import { Zen } from "./ui/zen";
+import { useZen } from "./player/mood";
 import { MiniVideo, wholeScreen } from "./ui/video";
 import { NowPlaying, PlayerBar, SleevePanel, TitleBar, Toasts, TopBar } from "./ui/shell";
 import { Sidebar, SideGrip } from "./ui/sidebar";
@@ -52,7 +55,7 @@ const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 
 const DEPTH = { clear: 4.5, soft: 12, dreamy: 24 };
 const SLATE: RGB = [72, 76, 86];
 const QUIET: RGB = [38, 38, 42]; // nothing playing
-const PAGE: Record<Theme, RGB> = { light: [246, 246, 244], dark: [21, 21, 23], black: [0, 0, 0] };
+const PAGE: Record<Theme, RGB> = { light: [250, 250, 251], dark: [21, 21, 23], black: [0, 0, 0] };
 const WHITE: RGB = [255, 255, 255];
 const BLACK: RGB = [0, 0, 0];
 const TEXT: Record<Theme, RGB> = { light: [22, 22, 22], dark: [240, 240, 238], black: [240, 240, 238] };
@@ -113,7 +116,7 @@ function useTheme() {
       // Marquee lays a colour of the cover over the blurred cover, where the others use the theme's own.
       // With the blur off, that colour is all there is.
       const marquee = template === "marquee";
-      const base: RGB = !marquee || !c || !followArt ? PAGE[theme] : theme === "black" ? BLACK : theme === "light" ? mix(PAGE.light, vivid(c.tone, colour), 0.92) : mix([18, 16, 20], deep(vivid(c.tone, colour)), 0.6);
+      const base: RGB = !marquee || !c || !followArt ? PAGE[theme] : theme === "black" ? BLACK : theme === "light" ? mix(PAGE.light, vivid(c.tone, colour), 0.95) : mix([18, 16, 20], deep(vivid(c.tone, colour)), 0.6);
       const tint = showing && spot ? cover(base, spot, TEXT[theme], marquee ? TINT[blur] + 0.2 : TINT[blur], 5.6) : 1;
       const behind = spot ? mix(base, spot, tint) : base;
       if (marquee && motion !== "off" && !drawn) meltOver();
@@ -123,7 +126,7 @@ function useTheme() {
       const light = theme === "light";
       const plain = !c ? QUIET : (followArt && c.tone) || SLATE;
       const shade = dark ? cover(BLACK, c.deep.spot, WHITE, 0, 5.6) : 0;
-      css("--hot", light ? tune(colour, behind, theme) : pastel(colour)); // the player's buttons and seek bar
+      css("--hot", light ? tune(colour, WHITE, theme, 3.2) : pastel(colour)); // the player's buttons and seek bar
       css("--panel", black ? BLACK : light ? mix(WHITE, plain, 0.86) : deep(plain));
       root.style.setProperty("--cover", back && showing ? `url(${back.url})` : "none");
       root.style.setProperty("--cover-deep", dark ? `url(${c.deep.url})` : "none");
@@ -216,6 +219,8 @@ function useShortcuts() {
         if (e.key === "Escape") el.blur();
         return;
       }
+      // The arrows move the slider you are on, not the song.
+      if (e.key.startsWith("Arrow") && el.tagName === "INPUT" && el.closest(".board, .set-cols")) return;
       const p = usePlayer.getState();
       switch (e.key) {
         case " ":
@@ -254,12 +259,20 @@ function useShortcuts() {
           usePanel.setState({ shown: true });
           p.patch(p.nowOpen && p.panel === "queue" ? { nowOpen: false } : { nowOpen: true, panel: "queue" });
           break;
+        case "e":
+        case "E":
+          if (!e.ctrlKey && !e.metaKey) showBoard();
+          break;
         case "f":
         case "F":
           if (p.nowOpen && !shownVideo(p.queue[p.index]?.id)(useVideo.getState()) && !e.ctrlKey && !e.metaKey) useFull.setState((f) => ({ on: !f.on })); // a video has its own
           break;
         case "Escape":
           if (useMenu.getState().open) break;
+          if (useBoard.getState().open) {
+            useBoard.setState({ open: false });
+            break;
+          }
           if (useFull.getState().on) useFull.setState({ on: false });
           else p.patch({ nowOpen: false }); // Esc closes an open menu first, then full screen
           break;
@@ -353,6 +366,7 @@ export default function App() {
       el?.removeEventListener("scroll", on);
     };
   }, []);
+  const zen = useZen((z) => z.on);
   useEffect(watchTilt, []);
   useTheme();
   useWindow();
@@ -389,6 +403,8 @@ export default function App() {
       <MiniVideo />
       <BeatBackdrop />
       <WindowPet />
+      <Board />
+      {zen && <Zen />}
       <MenuLayer />
       <SheetLayer />
       <AskLayer />

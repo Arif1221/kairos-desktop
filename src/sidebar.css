@@ -37,6 +37,7 @@
 .sd-list { flex: 1; min-height: 0; margin: 0 -6px; padding: 0 6px 22px; overflow-y: auto; scrollbar-width: none; mask-image: linear-gradient(transparent, #000 6px, #000 calc(100% - 34px), transparent); animation: label 0.2s ease; }
 .sd-list::-webkit-scrollbar { display: none; }
 @keyframes label { from { opacity: 0; } }
+.sd-list h3 { margin: 0; padding: 12px 8px 4px; font-size: 13px; font-weight: 650; color: rgb(var(--muted)); }
 .sd-row { position: relative; }
 .sd-row > button:first-child { display: flex; align-items: center; gap: 12px; width: 100%; height: 58px; padding: 0 8px; border-radius: 15px; text-align: left; }
 .sd-row:hover > button:first-child { background: rgb(var(--hover)); }
@@ -140,4 +141,10 @@
 .sw-words i:nth-child(3) { left: 5%; width: 24%; top: 24%; height: 24%; background: repeating-linear-gradient(#fff 0 8px, transparent 8px 13px); }
 .sw-words i:nth-child(4) { left: 5%; width: 26%; top: 57%; bottom: 7%; background: conic-gradient(#e2745a 25%, #6b3a86 0 50%, #ffc066 0 75%, #24577a 0) 0 0 / 50% 50%; }
 [data-template="marquee"] .sd-fly { background: color-mix(in srgb, rgb(var(--bg)) 93%, rgb(var(--text))); }
-[data-template="marquee"] .app.rail > .topbar::before { left: -88px !important; }
+/* Marquee's header floats too, level with the strip, instead of running on behind it. */
+[data-template="marquee"] .app.rail:not(.now) > .topbar::before { inset: 6px 12px 6px 4px; border: 1px solid rgb(var(--line)); border-radius: 25px; box-shadow: 0 10px 30px rgb(0 0 0 / 0.2); }
+[data-template="marquee"] .app.rail[data-under] > .main { clip-path: inset(calc(var(--top-h) - 6px) 0 0 0); }
+[data-template="marquee"] .sidebar.sd-rail { margin-top: 6px; }
+[data-template="marquee"] .app.rail > .sd-fly { top: 6px; }
+[data-template="marquee"] .app.rail:not(.fs) > .titlebar { right: 16px; }
+[data-template="marquee"] .app.rail:not(.fs) { --winbtns: 354px; }

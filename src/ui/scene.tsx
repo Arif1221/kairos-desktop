@@ -5,23 +5,36 @@ import { feel, follower, pulse, STILL } from "../player/pulse";
 import { usePlayer } from "../player/store";
 import { useSettings } from "../theme/settings";
 import { IBack, IForward } from "./icons";
-import { makeScene, SCENE_IDS, SCENE_NAMES, sceneOf, type SceneId } from "./sceneArt";
+import { makeScene, SCENE_NAMES, sceneOf, type SceneId } from "./sceneArt";
+import { Sheet, useSpeed, type BackId } from "./backdrop";
+import { LIVE_NAMES } from "./liveArt";
+import { PIXEL_NAMES } from "./pixelArt";
+import { DRAWN_NAMES } from "./crayonArt";
 
-const SPEED = { off: 0, slow: 0.6, normal: 1, fast: 1.5 };
+type ViewId = SceneId | BackId;
+/** Everything that can be behind the lyrics: the scenes, and the app's backgrounds. */
+export const VIEW_NAMES: Record<ViewId, string> = { ...SCENE_NAMES, ...LIVE_NAMES, ...PIXEL_NAMES, ...DRAWN_NAMES };
+const VIEW_IDS = Object.keys(VIEW_NAMES) as ViewId[];
+
 const MOST = 1.6e6; // dots in one frame; past that a scene is drawn a little smaller and stretched
 const FADE = 0.9;
 const LEAST = 12; // ms between two frames
 
 /** The scene picked in Settings, or the one that belongs to this song. */
-export function useSceneOf(song: string): SceneId {
+export function useSceneOf(song: string): ViewId {
   const picked = useSettings((s) => s.scene);
   return picked === "auto" ? sceneOf(song) : picked;
 }
 
 /** `behind`: words lie over it, so it is darker, and drawn in less detail. */
-export function Scene({ id, idle = false, behind = false }: { id: SceneId; idle?: boolean; behind?: boolean }) {
+export function Scene({ id, idle, behind }: { id: ViewId; idle?: boolean; behind?: boolean }) {
+  if (id in SCENE_NAMES) return <Drawing id={id as SceneId} idle={idle} behind={behind} />;
+  return <div className="scene" role="img" aria-label={`${VIEW_NAMES[id]}, moving with the music`}><Sheet id={id as BackId} view={behind ? "behind" : "watch"} idle={idle} /></div>;
+}
+
+function Drawing({ id, idle = false, behind = false }: { id: SceneId; idle?: boolean; behind?: boolean }) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const speed = useSettings((s) => SPEED[s.motion]);
+  const speed = useSpeed();
   // It goes with the music and rests with it. With nothing to play (`idle`) it goes on by itself.
   const going = usePlayer((s) => s.playing) || idle;
   const live = useRef({ id, going, speed, wake: () => {} });
@@ -42,7 +55,7 @@ export function Scene({ id, idle = false, behind = false }: { id: SceneId; idle?
       last = at;
       const { clientWidth: cw, clientHeight: ch } = el;
       if (!cw || !ch) return;
-      const accent = getComputedStyle(document.documentElement).getPropertyValue("--accent-fill").trim() || "240 177 60";
+      const accent = (getComputedStyle(el).getPropertyValue("--scene") || getComputedStyle(document.documentElement).getPropertyValue("--accent-fill")).trim() || "240 177 60";
       const want = `${now.id}|${cw}x${ch}|${accent}`;
       if (want !== made) {
         // The next scene, or this one in the next song's colours, melts in over the last frame.
@@ -102,11 +115,11 @@ export function SceneView({ song, menu, back, children }: { song: string; menu?:
   const own = sceneOf(song);
   const id = useSceneOf(song);
   // The arrows look around without changing the setting; the next song has its own scene again.
-  const [other, setOther] = useState<SceneId | null>(null);
+  const [other, setOther] = useState<ViewId | null>(null);
   useEffect(() => setOther(null), [song]);
   const shown = (auto && other) || id;
   const go = (by: number) => {
-    const next = SCENE_IDS[(SCENE_IDS.indexOf(shown) + by + SCENE_IDS.length) % SCENE_IDS.length];
+    const next = VIEW_IDS[(VIEW_IDS.indexOf(shown) + by + VIEW_IDS.length) % VIEW_IDS.length];
     if (auto) setOther(next === own ? null : next);
     else set({ scene: next });
   };
@@ -118,7 +131,7 @@ export function SceneView({ song, menu, back, children }: { song: string; menu?:
         {children}
         <div className="scene-bar">
           <button className="icon-btn" title="Previous scene" aria-label="Previous scene" onClick={() => go(-1)}><IBack size={18} /></button>
-          <span aria-live="polite">{SCENE_NAMES[shown]}</span>
+          <span aria-live="polite">{VIEW_NAMES[shown]}</span>
           <button className="icon-btn" title="Next scene" aria-label="Next scene" onClick={() => go(1)}><IForward size={18} /></button>
           {back && <button className="pill sm" onClick={back}>Show lyrics</button>}
         </div>

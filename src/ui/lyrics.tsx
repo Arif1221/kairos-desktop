@@ -7,16 +7,18 @@ import { useSettings } from "../theme/settings";
 import { useAsync } from "../lib/useAsync";
 import { activeLine, toLrc, translateLines, type LyricLine, type SourceId, type Word } from "../lib/lyrics";
 import { lyricsPlan } from "../lib/lyricsLoad";
-import { useLyricsPrefs, type LyricsStyle } from "../lib/lyricsPrefs";
+import { LANGUAGES, useLyricsPrefs, type LyricsStyle } from "../lib/lyricsPrefs";
 import type { Track } from "../yt/types";
 import { toast } from "./toast";
+import { create } from "zustand";
+import { showBoard, useBoard } from "./board";
 import { useMenu, type MenuItem } from "./common";
+import { usePanel } from "./nav";
 import { useBeat } from "./effects";
 import { isKinetic, KINETIC, KineticStage } from "./kinetic";
-import { Scene, SceneView, useSceneOf } from "./scene";
-import { ALIGNS, named, Part, Pick, scenePic, Segs, SIZES, Switch, Toggle } from "./controls";
-import { SCENE_NAMES } from "./sceneArt";
-import { IScene } from "./icons";
+import { Scene, SceneView, useSceneOf, VIEW_NAMES } from "./scene";
+import { ALIGNS, named, Part, Pick, scenePic, Segs, SIZES, Slider, Switch, Toggle } from "./controls";
+import { IClock, IEdit, IExpand, IScene, IShrink, ITranslate } from "./icons";
 import { LyricsEmpty, LyricsWait } from "./states";
 
 export const MODES: [LyricsStyle, string][] = [
@@ -43,17 +45,65 @@ const SOURCES: [SourceId, string][] = [
   ["custom", "Your lyrics"],
 ];
 
-/** The lyrics' own menu: what you change while you read. The rest is in Settings. */
-function LyricsPanel({ timed }: { timed: boolean }) {
-  const { style, extra, words, set } = useLyricsPrefs();
+/** The song whose words are being edited. An edit you leave open is still there when you come back. */
+const useEditing = create<{ song: string | null }>(() => ({ song: null }));
+
+/** Moves the words earlier or later for one song. */
+function Nudge({ song }: { song: string }) {
+  const offset = useLyricsPrefs((s) => s.songs[song]?.offset ?? 0);
+  const shift = (d: number) => useLyricsPrefs.getState().setSong(song, { offset: Math.round((offset + d) * 10) / 10 });
   return (
     <>
-      {timed && <Part title="Style"><Segs label="Style" list={MODES} value={style} set={(v) => set({ style: v })} /></Part>}
+      <button className="pill sm" onClick={() => shift(-0.5)}>Earlier</button>
+      <button className="lyr-shift" title="Back to in time" onClick={() => shift(-offset)}>{offset === 0 ? "In time" : `${offset > 0 ? "+" : ""}${offset.toFixed(1)} s`}</button>
+      <button className="pill sm" onClick={() => shift(0.5)}>Later</button>
+    </>
+  );
+}
+
+/** The control panel's Lyrics page: this song's words, then how all lyrics look. */
+export function LyricsPanel() {
+  const { style, extra, to, words, custom, set } = useLyricsPrefs();
+  const song = usePlayer((s) => s.queue[s.index]?.id);
+  const inSight = usePlayer((s) => s.nowOpen && s.panel === "lyrics");
+  const aside = useBoard((b) => b.aside);
+  const edit = () => {
+    useEditing.setState({ song });
+    usePanel.setState({ shown: true });
+    usePlayer.getState().patch({ nowOpen: true, panel: "lyrics" });
+    useBoard.setState({ open: false });
+  };
+  return (
+    <div className="board-page">
+      {!(inSight && aside) && <LyricsPreview />}
+      {song && (
+        <>
+          <Part title="Too early or too late?"><div className="nudge-row"><Nudge song={song} /><span className="grow" /><button className="chip" onClick={edit}><IEdit size={15} /> Edit the words</button></div></Part>
+          <SourcePick song={song} custom={!!custom[song]} />
+        </>
+      )}
+      <Part title="Style"><Segs label="Style" list={MODES} value={style} set={(v) => set({ style: v })} /></Part>
       <Part title="Size"><Pick of="lyricsSize" label="Size" list={SIZES} /></Part>
       <Part title="Align"><Pick of="lyricsAlign" label="Align" list={ALIGNS} /></Part>
       <Part title="Second line"><Segs label="Second line" list={[["off", "None"], ["translate", "Translation"], ["romanize", "Latin letters"]]} value={extra} set={(v) => set({ extra: v })} /></Part>
-      {timed && <Toggle title="Word by word" on={words} onChange={(v) => set({ words: v })} />}
-    </>
+      {extra === "translate" && (
+        <label className="s-row"><span className="s-text"><b>Translate into</b></span>
+          <select className="select" value={to} onChange={(e) => set({ to: e.target.value })}>{LANGUAGES.map(([code, name]) => <option key={code} value={code}>{name}</option>)}</select>
+        </label>
+      )}
+      <Toggle title="Word by word" on={words} onChange={(v) => set({ words: v })} />
+      {style === "list" && (
+        <>
+          {words && <Part title="Word animation"><Pick of="lyricsWord" label="Word animation" list={named(WORD_MOTIONS)} /></Part>}
+          <Part title="The sung line"><Pick of="lyricsMotion" label="The sung line" list={named(MOTIONS)} /></Part>
+          <Part title="Size of the sung line"><Pick of="lyricsNow" label="Size of the sung line" list={named(NOW_SIZES)} /></Part>
+          <Part title="The other lines"><Pick of="lyricsDim" label="The other lines" list={named(DIMS)} /></Part>
+          <Part title="Space between lines"><Pick of="lyricsSpacing" label="Space between lines" list={[["tight", "Tight"], ["normal", "Normal"], ["airy", "Airy"]]} /></Part>
+          <Switch of="lyricsFollow" title="Follow the song" />
+        </>
+      )}
+      <ScenePanel />
+    </div>
   );
 }
 
@@ -67,7 +117,8 @@ const ScenePanel = () => (
   <>
     <Part title="Show"><Pick of="watch" label="Show" list={[["off", "Lyrics"], ["behind", "Lyrics on a scene"], ["only", "Scene"]]} /></Part>
     {/* Picking a scene is asking to see it. */}
-    <Part title="Scene"><Pick of="scene" label="Scene" list={[["auto", "By song"], ...named(SCENE_NAMES)]} pic={scenePic} also={() => (useSettings.getState().watch === "off" ? { watch: "behind" } : {})} /></Part>
+    <Part title="Scene"><Pick of="scene" label="Scene" list={[["auto", "By song"], ...named(VIEW_NAMES)]} pic={scenePic} also={() => (useSettings.getState().watch === "off" ? { watch: "behind" } : {})} /></Part>
+    <Slider of="backSpeed" title="Speed" min={0} max={300} unit="%" />
     <Switch of="scenes" title="Also where there are no lyrics" />
   </>
 );
@@ -104,7 +155,7 @@ function useExtraLines(key: string, texts: string[] | null) {
   return useAsync(extra !== "off" && texts?.length ? `tr:${key}:${to}` : null, () => translateLines(texts ?? [], to));
 }
 
-/** `page` switches between the cover and full-page lyrics; `settings` opens Settings, Lyrics. Both sit in the Aa menu. */
+/** `page` switches between the cover and full-page lyrics; `settings` opens Settings, Lyrics. */
 type ViewProps = { track: Track; focus: boolean; page: { label: string; onClick: () => void }; settings: () => void };
 export function LyricsView({ track, focus, page, settings }: ViewProps) {
   const prefs = useLyricsPrefs();
@@ -120,7 +171,8 @@ export function LyricsView({ track, focus, page, settings }: ViewProps) {
   const shape = useLyricsLook();
   const beatOn = useSettings((s) => s.beatLyrics);
   const showMenu = useMenu((s) => s.show);
-  const [editing, setEditing] = useState(false);
+  const editing = useEditing((s) => s.song === track.id);
+  const setEditing = (on: boolean) => useEditing.setState({ song: on ? track.id : null });
   const [timing, setTiming] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const userScrolled = useRef(0);
@@ -180,19 +232,8 @@ export function LyricsView({ track, focus, page, settings }: ViewProps) {
     clearTimeout(reading.current);
     reading.current = window.setTimeout(() => delete box.current?.dataset.reading, 4000);
   };
-  const shift = (d: number) => prefs.setSong(track.id, { offset: Math.round((offset + d) * 10) / 10 });
-
   const set = useSettings.getState().set;
   const sources: MenuItem = { node: <SourcePick song={track.id} custom={!!custom} /> };
-  const menu = (): MenuItem[] => [
-    { node: <LyricsPanel timed={!!lines} /> },
-    sources,
-    "sep",
-    page,
-    ...(lines ? [{ label: "Early or late? Fix timing", onClick: () => setTiming(true) }] : []),
-    { label: "Edit the words", onClick: () => setEditing(true) },
-    { label: "All lyrics settings", onClick: settings },
-  ];
   const watch = useSettings((s) => s.watch);
   const scene = useSceneOf(track.id);
   // First in every version of this view, so it runs on while the lyrics arrive.
@@ -201,14 +242,15 @@ export function LyricsView({ track, focus, page, settings }: ViewProps) {
   const button = (
     <div className="lyr-tools">
       <button className={`icon-btn ${watch === "off" ? "" : "on"}`} title="Scenes" aria-label="Scenes" onClick={(e) => showMenu(e, [{ node: <ScenePanel /> }])}><IScene size={20} /></button>
-      <button className="icon-btn lyr-menu" title="Lyrics options" aria-label="Lyrics options" onClick={(e) => showMenu(e, menu())}>Aa</button>
+      {texts && <button className={`icon-btn ${prefs.extra === "off" ? "" : "on"}`} title={prefs.extra === "off" ? "Translate" : "Hide the second line"} aria-label="Translate" aria-pressed={prefs.extra !== "off"} onClick={() => prefs.set({ extra: prefs.extra === "off" ? "translate" : "off" })}><ITranslate size={20} /></button>}
+      {lines && <button className={`icon-btn ${timing ? "on" : ""}`} title="Early or late? Fix the timing" aria-label="Fix the timing" aria-pressed={timing} onClick={() => setTiming(!timing)}><IClock size={20} /></button>}
+      <button className="icon-btn" title={page.label} aria-label={page.label} onClick={page.onClick}>{focus ? <IShrink size={20} /> : <IExpand size={20} />}</button>
+      <button className="icon-btn lyr-menu" title="Lyrics options" aria-label="Lyrics options" onClick={() => showBoard("lyrics", true)}>Aa</button>
     </div>
   );
   const nudge = timing && lines && (
     <div className="lyr-nudge" role="group" aria-label="Lyrics timing">
-      <button className="pill sm" onClick={() => shift(-0.5)}>Earlier</button>
-      <button className="lyr-shift" title="Back to in time" onClick={() => shift(-offset)}>{offset === 0 ? "In time" : `${offset > 0 ? "+" : ""}${offset.toFixed(1)} s`}</button>
-      <button className="pill sm" onClick={() => shift(0.5)}>Later</button>
+      <Nudge song={track.id} />
       <button className="pill sm on" onClick={() => setTiming(false)}>Done</button>
     </div>
   );

@@ -5,14 +5,23 @@ import { useNet } from "./online";
 import { useSettings } from "../theme/settings";
 
 const memo = new Map<string, unknown>();
+const MOST = 80; // pages; the oldest goes first
+
+function keep(key: string, data: unknown) {
+  memo.delete(key);
+  memo.set(key, data);
+  if (memo.size > MOST) memo.delete(memo.keys().next().value!);
+}
 
 /** Forgets every loaded page, for when a setting changes what YouTube Music would answer. */
 export const forgetPages = () => memo.clear();
 
 /** The same memory, for a part of a screen that is loaded with others. */
 export async function remembered<T>(key: string, load: () => Promise<T>): Promise<T> {
-  if (!memo.has(key)) memo.set(key, await load());
-  return memo.get(key) as T;
+  if (memo.has(key)) return memo.get(key) as T;
+  const data = await load();
+  keep(key, data);
+  return data;
 }
 
 export type Async<T> = { data?: T; error?: string; loading: boolean; reload: () => void };
@@ -33,7 +42,7 @@ export function useAsync<T>(key: string | null, load: () => Promise<T>): Async<T
     setState((s) => ({ data: s.data, loading: true }));
     load()
       .then((data) => {
-        if (!(data as { missing?: boolean } | null)?.missing) memo.set(key, data); // half an answer is asked for again next time
+        if (!(data as { missing?: boolean } | null)?.missing) keep(key, data); // half an answer is asked for again next time
         if (live) setState({ data, loading: false });
       })
       .catch((e: unknown) => {

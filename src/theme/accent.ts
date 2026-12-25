@@ -64,14 +64,14 @@ export function contrast(a: RGB, b: RGB): number {
 
 export const mix = (a: RGB, b: RGB, share: number): RGB => a.map((v, k) => Math.round(v * share + b[k] * (1 - share))) as RGB;
 
-/** The accent as text on this background: moves lighter or darker until it reads (4.5:1). */
-export function tune(rgb: RGB, on: RGB, theme: Mode): RGB {
+/** The accent on this background: moves lighter or darker until it reads. 4.5:1 for text; buttons and bars do with 3. */
+export function tune(rgb: RGB, on: RGB, theme: Mode, ratio = 4.5): RGB {
   const [h, s, l0] = rgbToHsl(rgb);
-  const step = theme === "light" ? -0.03 : 0.03;
-  let l = theme === "light" ? Math.min(l0, 0.45) : Math.max(l0, 0.58);
-  const full = lift(s, theme === "light" ? 0.68 : 0.45); // dark colours look dull sooner than light ones
+  const step = theme === "light" ? -0.015 : 0.03;
+  let l = theme === "light" ? Math.min(Math.max(l0, 0.45), 0.52) : Math.max(l0, 0.58);
+  const full = lift(s, theme === "light" ? 0.82 : 0.45); // dark colours look dull sooner than light ones
   let out = hslToRgb(h, full, l);
-  while (contrast(out, on) < 4.5 && l > 0 && l < 1) {
+  while (contrast(out, on) < ratio && l > 0 && l < 1) {
     l = Math.min(1, Math.max(0, l + step));
     out = hslToRgb(h, full, l);
   }
@@ -104,7 +104,7 @@ const toByte = (l: number) => Math.round(255 * (l <= 0.0031308 ? l * 12.92 : 1.0
 
 /** The brightness (0 to 1, as light) that a dark backdrop reaches at most, and that a light one keeps at least. */
 const DEEPEST = 0.15;
-const PALEST = 0.62;
+const PALEST = 0.76;
 
 /**
  * Darkens or lightens a picture for text by changing only how much light it gives, not its hue.
@@ -118,7 +118,7 @@ export function regrade(px: Uint8ClampedArray, size: number, pale: boolean): RGB
     const y = 0.2126 * r + 0.7152 * g + 0.0722 * b;
     if (pale) {
       // Stronger colour first, as white takes most of it away; then mixed with white until it's light enough.
-      [r, g, b] = [r, g, b].map((v) => Math.min(1, Math.max(0, y + (v - y) * 1.7)));
+      [r, g, b] = [r, g, b].map((v) => Math.min(1, Math.max(0, y + (v - y) * 1.35)));
       const k = (1 - (PALEST + (1 - PALEST) * y * 0.8)) / (1 - Math.min(y, 0.98));
       [r, g, b] = [r, g, b].map((v) => 1 - (1 - v) * Math.min(1, k));
     } else {

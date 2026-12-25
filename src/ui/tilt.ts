@@ -4,7 +4,7 @@
 import { useSettings } from "../theme/settings";
 
 /** What you point at, and the part of it that leans. */
-const LEANS = [[".card", ".card-art"], [".cover-box", ".cover"], [".deck-item.cover", ".art"], [".hero", ".hero-art"], [".mq-hero", ""], [".mq-top", ".mq-face"], [".artist-hero", ""]] as const;
+const LEANS = [[".card", ".card-art"], [".cover-box", ".cover"], [".deck-item.cover", ".art"], [".hero", ".hero-art"], [".mq-hero", ""], [".artist-hero", ""]] as const;
 
 let now: HTMLElement | null = null;
 function rest() {

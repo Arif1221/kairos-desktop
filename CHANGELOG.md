@@ -3,6 +3,25 @@
 Each version's notes are also on its [release page](https://github.com/Arif1221/kairos-desktop/releases).
 The release workflow takes them from this file.
 
+## 0.9.0
+
+**New**
+- **Moods and sounds.** Mix rain, thunder, waves, a fire, crickets, a train, vinyl crackle and more with your music, each with its own volume. Or pick a mood such as Rainy day, Lofi or Deep forest with one click.
+- **Zen mode.** A switch at the top: the app gives way to a moving scene, a clock and its sounds, with a timer that fades them out.
+- **One control panel.** Sound, lyrics, video, timer and look in one place: the sliders button in the bottom bar and the player, or the E key.
+- **Equaliser and reverb.** Draw a ten-band curve and save your own. Put the music in a room, a plate, a concert hall, a church or a stadium, make it sound lofi or like it's next door, and change the speed with or without the pitch.
+- **Live wallpapers and pixel art.** Eleven new moving backgrounds, from northern lights and a moonlit sea to a rainy room and the last train. Change them with the button at the top, set their speed, and use any of them behind the lyrics too.
+- **Auto playlists in the side menu.**
+
+**Better**
+- The light theme, the artist pages and the slideshow on Home have a new look.
+- Every scene is drawn again with more detail, and the blur on backgrounds is smoother. It is 4 pixels unless you choose another.
+- Translation, timing and full-page lyrics have their own buttons beside the lyrics.
+- Uses less memory: backgrounds, sounds and pages you left are let go, and Kairos gives memory back while it's minimised or covered.
+
+**Fixed**
+- In Marquee, the top of the folded side menu fits the header when you scroll.
+
 ## 0.8.0
 
 **New**

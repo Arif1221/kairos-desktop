@@ -2,7 +2,7 @@
 // that floats over the page, or big words with a wall of covers. The first and last collapse into the rail.
 // Sleeve has its own menu, a row along the top.
 
-import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { usePlayer } from "../player/store";
 import { toggle } from "../player/engine";
 import { useOffline } from "../library/offline";
@@ -13,16 +13,11 @@ import { useUpdate } from "../lib/updates";
 import { SIDE, useSettings } from "../theme/settings";
 import { useFly, useNav, type Route } from "./nav";
 import { Art, askText, useMenu } from "./common";
-import { inOrder, playlistMenu } from "./lists";
+import { inOrder, playlistMenu, useAuto, useMixes } from "./lists";
 import { UpdateNote, useGrip } from "./shell";
-import { IClock, IDownload, IHeartFill, IHome, IPause, IPlay, IPlus, ISettings, ISide } from "./icons";
+import { make, IFolder, IStats, IClock, IDownload, IHeartFill, IHome, IPause, IPlay, IPlus, ISettings, ISide } from "./icons";
 
-const line = (d: ReactNode) => function Icon({ size = 22 }: { size?: number }) {
-  return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{d}</svg>;
-};
-const IShelf = line(<path d="M5 4v16M9 4v16M14 4l5 16" />);
-const IStats = line(<path d="M6 20V10M12 20V4M18 20v-7" />);
-const IFolder = line(<path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z" />);
+const IShelf = make(["M5 4v16M9 4v16M14 4l5 16"], false);
 
 /** The places in the menu. `short`: for a tile. Those you hid in Settings are left out. */
 type Place = { name: "liked" | "history" | "downloads" | "localfiles" | "stats"; title: string; short: string; word: string; Icon: (p: { size?: number }) => ReactNode };
@@ -74,25 +69,40 @@ const NewList = ({ m, className = "icon-btn", size = 19 }: { m: MenuData; classN
   </button>
 );
 
-type Entry = { key: string; title: string; sub: string; art: ReactNode; route: Route; playId?: string; play?: () => void; menu?: (e: MouseEvent) => void };
+type Entry = { key: string; group?: string; title: string; sub: string; art: ReactNode; route: Route; playId?: string; play?: () => void; menu?: (e: MouseEvent) => void };
 const HEART = <span className="sd-heart"><IHeartFill size={19} /></span>;
 const openSaved = (x: SavedItem): Route => ({ name: x.kind, id: x.id });
 
-/** Your lists as entries: liked songs first, then playlists (pinned ones on top), then saved ones from YouTube Music. */
+/** A few playlists made from your listening: today's first mix, then the fullest of the rest. Recently liked comes last, as Liked songs is right above. */
+function useMade(): Entry[] {
+  const [mix] = useMixes();
+  const auto = useAuto();
+  const group = "Made for you";
+  return [
+    ...(mix ? [{ key: mix.id, group, title: mix.title, sub: `${mix.artist} and more`, art: <Art small src={mix.seed.thumb} />, route: { name: "mix", id: mix.id } as Route }] : []),
+    ...["on-repeat", "this-time", "new-finds", "most-played", "forgotten", "recent-likes"].flatMap((id) => auto.filter((a) => a.id === id)).map((a): Entry => ({
+      key: a.id, group, title: a.title, sub: songs(a.tracks.length), art: <Art small src={a.tracks[0].thumb} />, route: { name: "auto", id: a.id }, play: () => usePlayer.getState().playList(a.tracks, 0),
+    })),
+  ].slice(0, 4);
+}
+
+/** Your lists as entries: liked songs first, a few auto playlists, then playlists (pinned ones on top), then saved ones from YouTube Music. */
 function useLists(withLiked = true): Entry[] {
   const { liked, playlists, saved } = useLibrary();
   const hidden = useSettings((s) => s.hidden);
+  const made = useMade();
   const player = usePlayer.getState();
   return [
     ...(withLiked && !hidden.includes("liked") ? [{ key: "liked", title: "Liked songs", sub: songs(liked.length), art: HEART, route: { name: "liked" } as Route, playId: "liked", play: liked.length ? () => player.playList(liked, 0) : undefined }] : []),
+    ...(hidden.includes("auto") ? [] : made),
     ...inOrder(playlists).map((p): Entry => ({
-      key: p.id, title: p.name, sub: songs(p.tracks.length), art: <Art small src={p.tracks.find((t) => t.thumb)?.thumb} />, route: { name: "local", id: p.id }, playId: p.id,
+      key: p.id, group: "Your playlists", title: p.name, sub: songs(p.tracks.length), art: <Art small src={p.tracks.find((t) => t.thumb)?.thumb} />, route: { name: "local", id: p.id }, playId: p.id,
       play: p.tracks.length ? () => player.playList(p.tracks, 0) : undefined, menu: (e) => playlistMenu(e, p),
     })),
-    ...saved.filter((x) => x.kind === "playlist").map((x) => savedEntry(x)),
+    ...saved.filter((x) => x.kind === "playlist").map((x) => ({ ...savedEntry(x), group: "Your playlists" })),
   ];
 }
-const savedEntry = (x: SavedItem): Entry => ({ key: `${x.kind}${x.id}`, title: x.title, sub: x.kind === "artist" ? "Artist" : x.subtitle || (x.kind === "album" ? "Album" : "Playlist"), art: <Art small round={x.kind === "artist"} src={x.thumb} />, route: openSaved(x) });
+const savedEntry = (x: SavedItem): Entry => ({ key: `${x.kind}${x.id}`, title: x.title, sub: x.kind === "artist" ? "Artist" : x.subtitle?.replace("N/A", "") || (x.kind === "album" ? "Album" : "Playlist"), art: <Art small round={x.kind === "artist"} src={x.thumb} />, route: openSaved(x) });
 
 /** The cover's play button. On the list that is playing it shows moving bars until you point at it. */
 function PlayCover({ entry }: { entry: Entry }) {
@@ -141,7 +151,7 @@ function Collection({ m }: { m: MenuData }) {
         {TABS.map((t) => <button key={t} className={t === tab ? "on" : ""} aria-pressed={t === tab} onClick={() => setTab((lastTab = t))}>{t}</button>)}
       </div>
       <div className="sd-list" key={tab}>
-        {entries.map((e) => <Row key={e.key} entry={e} m={m} />)}
+        {entries.map((e, i) => <Fragment key={e.key}>{e.group && e.group !== entries[i - 1]?.group && <h3>{e.group}</h3>}<Row entry={e} m={m} /></Fragment>)}
         {tab === "Playlists" && !own && <button className="sd-new" onClick={() => void m.newList()}><IPlus size={18} /> Make your first playlist</button>}
         {tab !== "Playlists" && !entries.length && <p className="sd-none">{tab === "Albums" ? "Albums you save show up here. The heart is on the album's page." : "Artists you follow show up here. Follow is on the artist's page."}</p>}
       </div>

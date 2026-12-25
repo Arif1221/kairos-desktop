@@ -53,7 +53,8 @@ const USER_AGENT: Record<AudioClient, string> = {
 // The library still sends a 2022 version of the phone app, which YouTube turns down (400).
 (Constants.CLIENTS.YTMUSIC_ANDROID as { VERSION: string }).VERSION = "7.21.50";
 
-const text = (v: Node): string => (v == null ? "" : String(v.toString?.() ?? v)).trim();
+/** An empty text comes as "N/A" from the library that reads YouTube. */
+const text = (v: Node): string => (v == null ? "" : String(v.toString?.() ?? v)).trim().replace(/^N\/A$/, "");
 
 /** Bigger artwork: YouTube image links carry their size, e.g. "=w120-h120". */
 export function upscale(url: string | undefined, size = 544): string | undefined {
@@ -180,6 +181,7 @@ const pages = new Map<string, Paged>();
 
 async function searchOne(yt: Innertube, q: string, type: SearchKind) {
   const res: Node = await yt.music.search(q, { type });
+  if (pages.size > 20) pages.delete(pages.keys().next().value!); // whole answers of YouTube, and only the last searches are scrolled further
   pages.set(`${type}:${q}`, res as Paged);
   const items: Node[] = (res.contents ?? []).flatMap((s: Node) => s?.contents ?? []);
   return items;
@@ -315,6 +317,7 @@ export async function album(yt: Innertube, id: string): Promise<Collection> {
     thumb,
     description: text(h?.description?.description) || undefined,
     tracks,
+    shelves: (a.sections ?? []).map(shelfFrom).filter((s: Shelf | null): s is Shelf => !!s),
   };
 }
 
@@ -343,10 +346,17 @@ export async function artist(yt: Innertube, id: string): Promise<ArtistPage> {
   const a: Node = await yt.music.getArtist(id);
   const h = a.header;
   let topSongs: Track[] = [];
+  let songsId: string | undefined;
+  const counts: Record<string, string> = {};
   const shelves: Shelf[] = [];
   for (const s of a.sections ?? []) {
     if (s?.type === "MusicShelf" && !topSongs.length) {
       topSongs = (s.contents ?? []).map((i: Node) => trackFromRow(i)).filter((t: Track | null): t is Track => !!t);
+      songsId = s.endpoint?.payload?.browseId?.replace(/^VL/, "");
+      for (const i of s.contents ?? []) {
+        const n = (i.flex_columns ?? []).map((c: Node) => text(c?.title)).find((x: string) => /^[\d.,]+[KMB]? plays$/.test(x));
+        if (n) counts[i.id] = n;
+      }
       continue;
     }
     const shelf = shelfFrom(s);
@@ -358,6 +368,8 @@ export async function artist(yt: Innertube, id: string): Promise<ArtistPage> {
     thumb: pickThumb(h?.thumbnail, 1200),
     description: text(h?.description) || undefined,
     topSongs,
+    songsId,
+    counts,
     shelves,
   };
 }

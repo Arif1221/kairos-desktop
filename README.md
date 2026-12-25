@@ -45,10 +45,19 @@ The songs, artists and covers in these pictures are made up.
 - The next song loads early, so Next is instant
 - Equaliser, playback speed, and Windows media keys
 
+**Moods and sounds**
+- Mix rain, thunder, waves, wind, fire, crickets, a train, vinyl crackle, soft noise, forest rain, a storm or a stream with the music, each with its own volume
+- Reverb: a room, a plate, a concert hall, a church or a stadium, as much as you like
+- A ten-band equaliser you draw as a curve, with presets and your own saved curves
+- Make the song itself sound lofi or like it's playing in the next room, and slow it down or speed it up with or without the pitch
+- All of it in one control panel, with lyrics, video, timer and look: the sliders button in the bottom bar and the player, or the E key
+- Zen mode, a switch at the top: the app gives way to a moving scene, a clock and its sounds, with a timer that fades them out
+- One-click moods such as Rainy day, Lofi, Deep forest and Winter cabin
+
 **Lyrics**
 - Synced lyrics from LRCLIB, KuGou, NetEase and YouTube Music, word by word where available
-- Crayon backgrounds behind the whole app: a night town, underwater or flower hills, in the colours of the cover, with blur and fade to choose
-- Six drawn scenes that move with the music, such as a night drive or northern lights, behind the lyrics or in their place
+- Moving backgrounds behind the whole app, in the colours of the cover, with speed, blur and fade to choose: live wallpapers (silk, a northern sky, a moonlit sea, a nebula, rain on glass, a winter night), pixel-art loops (a rainy room, the last train, a sunset coast, a waterfall, a noodle shop) and crayon drawings (a night town, underwater, flower hills)
+- Six drawn scenes that move with the music, such as a night drive or northern lights, behind the lyrics or in their place. Any background of the app can go there too
 - 7 styles, from a scrolling list to karaoke, with a live preview in Settings
 - Translation, your own edits, and a timing offset for each song
 
@@ -187,8 +196,11 @@ linked to a Vercel project from the old web version.
 | `src/library/` | Liked songs, playlists, downloads, imports, backup |
 | `src/theme/settings.ts` | Every setting and its default |
 | `src/ui/` | Screens and components |
+| `src/player/sounds.ts` | The rain, waves and other sounds, made in the app |
 | `src/ui/sceneArt.ts` | The scenes to watch, drawn on a canvas |
 | `src/ui/crayonArt.ts` | The crayon backgrounds behind the app |
+| `src/ui/liveArt.ts` | The live wallpapers behind the app |
+| `src/ui/pixelArt.ts` | The pixel-art loops behind the app |
 | `src-tauri/src/stream.rs` | The `stream://` audio protocol |
 
 ## Known risks

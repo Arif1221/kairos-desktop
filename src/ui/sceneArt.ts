@@ -54,6 +54,44 @@ function stars(g: G, { r, u }: Paint, w: number, h: number, n: number) {
     g.fill();
   }
 }
+/** The Milky Way: a leaning band of faint light and fine stars. */
+function milky(g: G, { r, u, c }: Paint, w: number, h: number, a = 1) {
+  const soft = glow((a) => c(74, 60, 16, a)), at = (k: number) => [w * (0.12 + k * 0.9), h * (0.98 - k * 1.05)] as const;
+  g.globalCompositeOperation = "lighter";
+  for (let i = 0; i < 90; i++) {
+    const [x, y] = at(r()), off = (r() + r() + r() - 1.5) * h * 0.2;
+    light(g, soft, x + off * 0.6, y + off, (5 + r() * 13) * u, (0.02 + r() * 0.045) * a, 0.8);
+  }
+  for (let i = 0; i < 620; i++) {
+    const [x, y] = at(r()), off = (r() + r() + r() - 1.5) * h * 0.26;
+    g.fillStyle = `rgb(255 255 255 / ${(0.12 + r() * 0.5) * a})`;
+    const d = (0.09 + r() ** 5 * 0.2) * u;
+    g.fillRect(x + off * 0.6, y + off, d, d);
+  }
+  g.globalCompositeOperation = "source-over";
+}
+/** A bank of mist lying at `y`. */
+function mist(g: G, { r, u }: Paint, img: HTMLCanvasElement, w: number, y: number, a: number, n = 26) {
+  for (let i = 0; i < n; i++) light(g, img, ((i + r()) / n) * w, y + (r() - 0.5) * 3 * u, (12 + r() * 16) * u, a * (0.5 + r()), 0.2);
+}
+/** Blades of grass along `y`. */
+function grass(g: G, { r }: Paint, w: number, y: number, n: number, tall: number, colour: string) {
+  g.strokeStyle = colour;
+  g.lineCap = "round";
+  for (let i = 0; i < n; i++) {
+    const x = r() * w, high = tall * (0.35 + r() * 0.75), lean = (r() - 0.5) * tall * 0.7;
+    g.lineWidth = tall * (0.04 + r() * 0.05);
+    (g.beginPath(), g.moveTo(x, y), g.quadraticCurveTo(x, y - high * 0.6, x + lean, y - high), g.stroke());
+  }
+}
+/** The edges a little darker, which draws the eye in. */
+function corners(g: G, w: number, h: number, a = 0.5) {
+  const f = g.createRadialGradient(w / 2, h * 0.52, Math.min(w, h) * 0.45, w / 2, h * 0.52, Math.hypot(w, h) * 0.56);
+  f.addColorStop(0, "rgb(2 2 10 / 0)");
+  f.addColorStop(1, `rgb(2 2 10 / ${a})`);
+  g.fillStyle = f;
+  g.fillRect(0, 0, w, h);
+}
 const pine = (g: G, x: number, y: number, s: number) => {
   g.beginPath();
   g.moveTo(x, y - s);
@@ -83,25 +121,45 @@ function rain(o: Paint): Frame {
   const { w, h, u, c, r } = o;
   const back = sheet(w, h, (g) => {
     wash(g, 0, 0, w, h, [[0, c(7, 45, -20)], [0.55, c(17, 45, -8)], [0.8, c(24, 50)], [1, c(9, 45, -14)]]);
-    // Houses, far out of focus.
-    g.filter = `blur(${1.6 * u}px)`;
-    for (let i = 0; i < 9; i++) {
-      const x = (i / 8.2 - 0.06) * w, wide = (0.1 + r() * 0.1) * w, tall = (0.28 + r() * 0.4) * h;
-      g.fillStyle = c(9 + r() * 7, 42, -16);
-      g.fillRect(x, h * 0.86 - tall, wide, tall + h * 0.2);
-    }
-    g.filter = "none";
+    // The town, far out of focus: houses, their windows, the glow over the street and its shine on the wet ground.
+    const warm = glow((a) => `rgb(255 190 120 / ${a})`), cool = glow((a) => c(58, 90, 0, a));
+    /** Blurred as one picture: a blur for each window would hold the graphics chip up. */
+    const soft = (px: number, draw: (g: G) => void) => {
+      const one = sheet(w, h, draw);
+      g.filter = `blur(${px * u}px)`;
+      g.drawImage(one, 0, 0);
+      g.filter = "none";
+    };
+    soft(1.3, (g) => {
+      for (let i = 0; i < 11; i++) {
+        const x = (i / 10.2 - 0.06) * w, wide = (0.08 + r() * 0.08) * w, tall = (0.26 + r() * 0.42) * h, top = h * 0.8 - tall;
+        g.fillStyle = c(8 + r() * 8, 42, -16);
+        g.fillRect(x, top, wide, tall + h * 0.3);
+        for (let y = top + 3 * u; y < h * 0.74; y += 4.4 * u)
+          for (let k = x + 2 * u; k < x + wide - 2 * u; k += 3.8 * u)
+            if (r() < 0.3) (g.fillStyle = r() < 0.7 ? `rgb(255 196 122 / ${0.5 + r() * 0.5})` : c(66, 80, 0, 0.7)), g.fillRect(k, y, 1.9 * u, 2.5 * u);
+      }
+    });
+    g.globalCompositeOperation = "lighter";
+    for (let i = 0; i < 7; i++) light(g, i % 2 ? cool : warm, ((i + r()) / 7) * w, h * (0.7 + r() * 0.12), (22 + r() * 20) * u, 0.26 + r() * 0.16, 0.6);
+    soft(1.1, (g) => {
+      for (let i = 0; i < 26; i++) {
+        const x = r() * w, y = h * (0.82 + r() * 0.05);
+        wash(g, x, y, (0.8 + r() * 2.4) * u, h * (0.08 + r() * 0.12), [[0, i % 3 ? `rgb(255 186 112 / ${0.4 + r() * 0.4})` : c(60, 90, 0, 0.6)], [1, "rgb(0 0 0 / 0)"]]);
+      }
+    });
+    g.globalCompositeOperation = "source-over";
   });
   const tints = [glow((a) => c(66, 95, 0, a)), glow((a) => c(72, 90, 24, a)), glow((a) => c(60, 90, -40, a)), glow((a) => `rgb(255 214 160 / ${a})`)];
   const disc = tints.map((_, k) =>
     sheet(96, 96, (g) => {
       const col = (a: number) => (k === 3 ? `rgb(255 214 160 / ${a})` : c([66, 72, 60][k], 92, [0, 24, -40][k], a));
       const f = g.createRadialGradient(48, 48, 0, 48, 48, 46);
-      [[0, 0.42], [0.8, 0.52], [0.93, 0.78], [1, 0]].forEach(([at, a]) => f.addColorStop(at, col(a)));
+      [[0, 0.5], [0.72, 0.56], [0.88, 0.72], [1, 0]].forEach(([at, a]) => f.addColorStop(at, col(a)));
       g.fillStyle = f;
       g.fillRect(0, 0, 96, 96);
     }));
-  const lamps = Array.from({ length: 30 }, (_, i) => ({ x: r() * w, y: h * (0.3 + r() ** 0.7 * 0.6), s: (2.4 + r() * 5.2) * u, k: Math.floor(r() * 4), band: i % 8, a: 0.35 + r() * 0.5 }));
+  const lamps = Array.from({ length: 26 }, (_, i) => ({ x: r() * w, y: h * (0.72 - r() ** 2 * 0.42 + r() * 0.08), s: (1.3 + r() ** 2.4 * 6) * u, k: Math.floor(r() * 4), band: i % 8, a: 0.85 + r() * 0.6 }));
   const cars = Array.from({ length: 5 }, (_, i) => ({ x: r() * w, v: (i % 2 ? 1 : -1) * (3 + r() * 4) * u, k: i % 2 ? 3 : 0 }));
   // A drop shows the street upside down: light at its foot, dark at its top.
   const bead = sheet(64, 64, (g) => {
@@ -116,8 +174,23 @@ function rain(o: Paint): Frame {
   });
   type Drop = { x: number; y: number; s: number };
   const put = (g: G, d: Drop, tall = 1) => g.drawImage(bead, d.x - d.s, d.y - d.s * tall, d.s * 2, d.s * 2 * tall);
-  const small: Drop[] = Array.from({ length: 170 }, () => ({ x: r() * w, y: r() * h, s: (0.24 + r() ** 3 * 1.1) * u }));
-  const run = Array.from({ length: 9 }, () => ({ x: r() * w, y: r() * h, s: (0.8 + r() * 0.8) * u, v: 0, wait: r() * 5 }));
+  const small: Drop[] = Array.from({ length: 330 }, () => ({ x: r() * w, y: r() * h, s: (0.16 + r() ** 5 * 1.15) * u }));
+  const run = Array.from({ length: 11 }, () => ({ x: r() * w, y: r() * h, s: (0.8 + r() * 0.8) * u, v: 0, wait: r() * 5 }));
+  // The glass is misted. A drop wipes a path as it runs, which slowly mists over again.
+  const less = 4;
+  const fog = sheet(w / less, h / less, (g) => (wash(g, 0, 0, w / less, h / less, [[0, c(16, 34, -10, 0.42)], [0.6, c(34, 40, 0, 0.3)], [1, c(18, 34, -10, 0.4)]]), corners(g, w / less, h / less, 0.3)));
+  const clean = sheet(w / less, h / less, (g) => g.drawImage(fog, 0, 0));
+  const f = fog.getContext("2d")!;
+  const wipe = (x: number, y: number, to: number, wide: number) => {
+    f.globalCompositeOperation = "destination-out";
+    f.lineCap = "round";
+    f.lineWidth = wide / less;
+    f.strokeStyle = "rgb(0 0 0 / 0.5)";
+    (f.beginPath(), f.moveTo(x / less, y / less), f.lineTo(x / less, to / less), f.stroke());
+  };
+  for (const d of run) for (let y = Math.max(0, d.y - h * (0.2 + r() * 0.5)); y < d.y; y += 2 * u) wipe(d.x + Math.sin(y / (5 * u)) * 0.6 * u, y, y + 2 * u, d.s * 1.2);
+  for (const d of small) if (d.s > 0.5 * u) wipe(d.x, d.y, d.y + 0.01, d.s * 2);
+  let again = 0;
   return (g, t, dt, p) => {
     g.drawImage(back, 0, 0);
     g.globalCompositeOperation = "lighter";
@@ -149,6 +222,14 @@ function rain(o: Paint): Frame {
     }
     g.stroke();
     g.globalCompositeOperation = "source-over";
+    if ((again += dt) > 0.6) {
+      again = 0;
+      f.globalCompositeOperation = "destination-over";
+      f.globalAlpha = 0.05;
+      f.drawImage(clean, 0, 0);
+      f.globalAlpha = 1;
+    }
+    g.drawImage(fog, 0, 0, w, h);
     for (const d of small) put(g, d);
     for (const d of run) {
       d.wait -= dt * (1 + p.level);
@@ -158,6 +239,7 @@ function rain(o: Paint): Frame {
       const before = d.y;
       d.y += d.v * dt;
       d.x += Math.sin(d.y / (5 * u)) * d.v * dt * 0.05;
+      if (d.y - before > 0.05) wipe(d.x, before, d.y, d.s * 1.25);
       // It takes the drops it meets with it, and leaves small ones behind.
       for (const b of small)
         if (Math.abs(b.x - d.x) < d.s + b.s * 0.6 && b.y > before - d.s && b.y < d.y + d.s) {
@@ -177,17 +259,21 @@ function drive(o: Paint): Frame {
   const road = h * 0.84;
   const sky = sheet(w, h, (g) => {
     wash(g, 0, 0, w, h, [[0, c(6, 55, -30)], [0.45, c(16, 55, -16)], [0.72, c(38, 60)], [0.84, c(58, 72, 14)], [1, c(20, 40)]]);
-    stars(g, o, w, h * 0.6, 110);
+    milky(g, o, w, h * 0.7, 0.8);
+    stars(g, o, w, h * 0.6, 130);
   });
   const moon = glow((a) => c(84, 80, 10, a));
   const moonAt = [w * 0.7, h * 0.27, 6.4 * u] as const;
   // Strips that repeat: they are drawn twice, side by side, and pushed along.
-  const strip = (base: number, high: number, colour: string, rough: number, more?: (g: G, long: number, y: (x: number) => number) => void) => {
+  const strip = (base: number, high: number, colour: string, foot: string, rough: number, more?: (g: G, long: number, y: (x: number) => number) => void) => {
     const long = Math.ceil(w * 1.6);
     const at = hills(r, rough);
     const y = (x: number) => base - high * (0.55 + 0.45 * at(x / long));
     return sheet(long, h, (g) => {
-      g.fillStyle = colour;
+      const f = g.createLinearGradient(0, base - high, 0, base + high * 0.12); // mist lies at its foot
+      f.addColorStop(0, colour);
+      f.addColorStop(1, foot);
+      g.fillStyle = f;
       g.beginPath();
       g.moveTo(0, h);
       for (let x = 0; x <= long; x += 3) g.lineTo(x, y(x));
@@ -196,14 +282,22 @@ function drive(o: Paint): Frame {
       more?.(g, long, y);
     });
   };
-  const far = strip(h * 0.76, h * 0.26, c(30, 48, -6), 0.62);
-  const mid = strip(h * 0.8, h * 0.17, c(20, 48, -12), 0.6);
-  const near = strip(h * 0.835, h * 0.08, c(11, 46, -18), 0.55, (g, long, y) => {
-    for (let i = 0; i < 46; i++) {
-      const x = ((i + r() * 0.8) / 46) * long, s = (5 + r() * 8) * u;
+  const far = strip(h * 0.76, h * 0.26, c(26, 48, -8), c(50, 58, 6), 0.62);
+  const mid = strip(h * 0.8, h * 0.17, c(17, 48, -12), c(36, 50), 0.6);
+  const near = strip(h * 0.835, h * 0.08, c(9, 46, -18), c(15, 44, -12), 0.55, (g, long, y) => {
+    for (let i = 0; i < 84; i++) {
+      const x = ((i + r() * 0.8) / 84) * long, s = (4 + r() ** 1.6 * 10) * u;
       if (x > s * 0.4 && x < long - s * 0.4) pine(g, x, y(x) + u, s);
     }
   });
+  const veil = glow((a) => c(72, 44, 4, a));
+  const clouds = sheet(w * 1.6, h * 0.5, (g) => {
+    for (let i = 0; i < 9; i++) {
+      const x = (0.12 + r() * 0.76) * w * 1.6, y = (0.25 + r() * 0.6) * h * 0.5;
+      for (let k = 0; k < 12; k++) light(g, veil, x + (r() - 0.5) * 34 * u, y + (r() - 0.5) * 2.4 * u, (6 + r() * 9) * u, 0.05 + r() * 0.05, 0.2);
+    }
+  });
+  const edge = sheet(w / 6, h / 6, (g) => corners(g, w / 6, h / 6, 0.42));
   const slide = (g: G, img: HTMLCanvasElement, way: number) => {
     const x = -(way % img.width);
     g.drawImage(img, x, 0);
@@ -276,10 +370,21 @@ function drive(o: Paint): Frame {
     (g.beginPath(), g.arc(...moonAt, 0, TAU), g.fill());
     g.fillStyle = c(82, 50, 4, 0.55);
     for (const [x, y, s] of [[-0.3, -0.2, 0.24], [0.28, 0.16, 0.32], [-0.1, 0.45, 0.17], [0.3, -0.45, 0.13]]) (g.beginPath(), g.arc(moonAt[0] + x * moonAt[2], moonAt[1] + y * moonAt[2], s * moonAt[2], 0, TAU), g.fill());
+    slide(g, clouds, way * 0.02);
     slide(g, far, way * 0.05);
     slide(g, mid, way * 0.13);
     slide(g, near, way * 0.42);
     wash(g, 0, road - 0.6 * u, w, h - road + u, [[0, c(26, 34, -8)], [0.08, c(12, 32, -14)], [1, c(5, 34, -20)]]);
+    // The moon on the wet road.
+    g.globalCompositeOperation = "lighter";
+    light(g, moon, moonAt[0], road + (h - road) * 0.5, 9 * u, 0.34, 1.3);
+    g.globalCompositeOperation = "source-over";
+    // A rail along the far side.
+    g.fillStyle = c(4, 36, -20);
+    for (let x = -(way % (7 * u)); x < w; x += 7 * u) g.fillRect(x, road - 3.1 * u, 0.6 * u, 3.4 * u);
+    g.fillRect(0, road - 3.2 * u, w, 0.95 * u);
+    g.fillStyle = c(62, 40, 6, 0.4);
+    g.fillRect(0, road - 3.2 * u, w, 0.16 * u);
     g.fillStyle = c(82, 60, 10, 0.75);
     for (let x = -(way % (12 * u)); x < w; x += 12 * u) g.fillRect(x, road + (h - road) * 0.52, 5.4 * u, 0.5 * u);
     const cx = w * 0.4 - 17 * cu, cy = road + (h - road) * 0.4 - 13.2 * cu + Math.sin(t * 7) * 0.05 * cu - p.kick * 0.32 * cu;
@@ -288,6 +393,8 @@ function drive(o: Paint): Frame {
     for (let x = gap - (way % gap) - gap; x < w + gap; x += gap) {
       light(g, warm, x - 5 * u, road - 25 * u, (8 + p.kick * 2) * u, 0.85);
       light(g, warm, x - 5 * u, road + 3 * u, 17 * u, 0.32 + p.kick * 0.16, 0.24);
+      light(g, warm, x - 5 * u, road - 14 * u, 26 * u, 0.13);
+      light(g, warm, x - 5 * u, road + 7 * u, 3 * u, 0.4 + p.kick * 0.2, 3); // and in the wet
     }
     // The beam.
     const bx = cx + 31.6 * cu, by = cy + 7.8 * cu;
@@ -315,6 +422,12 @@ function drive(o: Paint): Frame {
     }
     g.fillStyle = "rgb(0 0 0 / 0.4)";
     (g.beginPath(), g.ellipse(cx + 17 * cu, cy + 13.4 * cu, 16 * cu, 1.1 * cu, 0, 0, TAU), g.fill());
+    g.save(); // the car in the wet road
+    g.globalAlpha = 0.12;
+    g.translate(0, (cy + 13.3 * cu) * 2);
+    g.scale(1, -1);
+    g.drawImage(car, cx, cy);
+    g.restore();
     g.drawImage(car, cx, cy);
     for (const x of [8, 25.4]) {
       g.save();
@@ -323,6 +436,7 @@ function drive(o: Paint): Frame {
       g.drawImage(wheel, -3 * cu, -3 * cu);
       g.restore();
     }
+    g.drawImage(edge, 0, 0, w, h);
   };
 }
 
@@ -334,30 +448,76 @@ function fire(o: Paint): Frame {
   const fx = w * 0.54, fy = ground + 4 * s;
   const back = sheet(w, h, (g) => {
     wash(g, 0, 0, w, h, [[0, c(5, 50, -26)], [0.5, c(12, 50, -14)], [0.82, c(27, 48, -4)], [1, c(10, 40)]]);
+    milky(g, o, w, h * 0.86);
     stars(g, o, w, h * 0.7, 170);
+    const haze = glow((a) => c(48, 46, 0, a));
     const ridge = hills(r, 0.6);
     g.fillStyle = c(16, 44, -10);
     (g.beginPath(), g.moveTo(0, h));
     for (let x = 0; x <= w; x += 4) g.lineTo(x, h * 0.68 - h * 0.09 * ridge((x / w) * 0.7));
     (g.lineTo(w, h), g.fill());
-    for (const [n, tall, col, y] of [[26, 15, c(10, 42, -14), ground - 1.5 * u], [13, 28, c(6, 40, -18), ground]] as const) {
+    for (const [n, tall, col, y] of [[44, 11, c(17, 42, -10), ground - 3 * u], [30, 17, c(10, 42, -14), ground - 1.5 * u], [15, 30, c(5, 40, -18), ground]] as const) {
       g.fillStyle = col;
       for (let i = 0; i < n; i++) {
         const x = ((i + r()) / n) * w;
         if (tall < 20 || Math.abs(x - fx) > w * 0.22) pine(g, x, y + u, (tall * (0.65 + r() * 0.6)) * u);
       }
       g.fillRect(0, y, w, h);
+      if (tall < 20) mist(g, o, haze, w, y - 2 * u, 0.2);
     }
+    // What the fire lights up among the trees.
+    g.globalCompositeOperation = "lighter";
+    light(g, glow((a) => `rgb(255 140 60 / ${a})`), fx, ground - 8 * u, 40 * u, 0.2);
+    g.globalCompositeOperation = "source-over";
     wash(g, 0, ground, w, h - ground, [[0, c(9, 36, -10)], [1, c(4, 36, -20)]]);
-    // The tent, lit from inside.
-    const tx = fx - 25 * s, ty = ground + 1.4 * s;
-    const f = g.createLinearGradient(tx - 10 * s, 0, tx + 12 * s, 0);
-    f.addColorStop(0, c(20, 50));
-    f.addColorStop(1, c(52, 70, 8));
-    g.fillStyle = f;
-    (g.beginPath(), g.moveTo(tx - 11 * s, ty), g.lineTo(tx, ty - 14 * s), g.lineTo(tx + 11 * s, ty), g.fill());
-    g.fillStyle = "rgb(255 206 128)";
-    (g.beginPath(), g.moveTo(tx - 1 * s, ty), g.lineTo(tx + 1.4 * s, ty - 11 * s), g.lineTo(tx + 6 * s, ty), g.fill());
+    grass(g, o, w, ground + 0.6 * u, 420, 2.2 * u, c(8, 36, -12));
+    for (let i = 0; i < 150; i++) { // blades that catch the light, fewer the further from the fire
+      const off = (r() + r() - 1) * 40 * s, x = fx + off, y = ground + r() * (h - ground), near = 1 - Math.abs(off) / (40 * s);
+      g.strokeStyle = `rgb(255 158 78 / ${0.34 * near * r()})`;
+      g.lineWidth = 0.16 * u;
+      (g.beginPath(), g.moveTo(x, y), g.lineTo(x + (r() - 0.5) * u, y - (0.8 + r() * 1.4) * u), g.stroke());
+    }
+    // The tent, lit from inside: its far side, the ropes, the front with its seams, and the open flap.
+    const tx = fx - 27 * s, ty = ground + 1.6 * s;
+    const shape = (fill: string | CanvasGradient, ...at: number[]) => {
+      g.fillStyle = fill;
+      g.beginPath();
+      for (let i = 0; i < at.length; i += 2) g.lineTo(tx + at[i] * s, ty + at[i + 1] * s);
+      g.fill();
+    };
+    g.fillStyle = "rgb(0 0 0 / 0.4)";
+    (g.beginPath(), g.ellipse(tx - s, ty, 17 * s, 1.5 * s, 0, 0, TAU), g.fill());
+    g.strokeStyle = c(40, 30, 0, 0.6);
+    g.lineWidth = 0.16 * s;
+    for (const [x, y, k] of [[1, -14, 15], [-9, -12.6, -20]]) (g.beginPath(), g.moveTo(tx + x * s, ty + y * s), g.lineTo(tx + k * s, ty + 0.6 * s), g.stroke());
+    const side = g.createLinearGradient(tx - 17 * s, 0, tx, 0), front = g.createLinearGradient(tx - 8 * s, 0, tx + 12 * s, 0);
+    side.addColorStop(0, c(12, 48, -8));
+    side.addColorStop(1, c(27, 54));
+    front.addColorStop(0, c(38, 64, 4));
+    front.addColorStop(0.55, "rgb(255 178 96)");
+    front.addColorStop(1, c(50, 66, 8));
+    shape(side, -17, 0, -9, -12.6, 1, -14, -8, 0);
+    shape(front, -8, 0, 1, -14, 12, 0);
+    const inside = g.createRadialGradient(tx + 2 * s, ty - 3 * s, 0, tx + 2 * s, ty - 3 * s, 9 * s);
+    inside.addColorStop(0, "rgb(255 240 196)");
+    inside.addColorStop(1, "rgb(240 146 62)");
+    shape(inside, -1.6, 0, 1, -11.4, 5.6, 0);
+    shape(c(44, 62, 4), 5.6, 0, 1, -11.4, 7.6, -1.4);
+    shape("rgb(60 26 20)", 0.4, 0, 0.6, -2.4, 2.4, -3.2, 4.2, -1.6, 4.4, 0); // someone's bag
+    g.strokeStyle = "rgb(70 30 24 / 0.4)";
+    (g.beginPath(), g.moveTo(tx + s, ty - 14 * s), g.lineTo(tx - 4.6 * s, ty), g.moveTo(tx + s, ty - 14 * s), g.lineTo(tx + 9 * s, ty), g.stroke());
+    g.globalCompositeOperation = "lighter";
+    light(g, glow((a) => `rgb(255 180 96 / ${a})`), tx + 3 * s, ty + 0.6 * s, 17 * s, 0.34, 0.26);
+    g.globalCompositeOperation = "source-over";
+    // Stones around the fire.
+    for (let i = 0; i < 11; i++) {
+      const k = (i / 11) * TAU, x = fx + Math.cos(k) * 9.6 * s, y = fy + 1.2 * s + Math.sin(k) * 2.4 * s, big = (1 + r() * 0.6) * s;
+      g.fillStyle = c(13 + r() * 5, 20, -8);
+      (g.beginPath(), g.ellipse(x, y, big * 1.2, big * 0.8, 0, 0, TAU), g.fill());
+      g.fillStyle = "rgb(255 160 84 / 0.4)";
+      (g.beginPath(), g.ellipse(x - Math.cos(k) * big * 0.5, y - big * 0.3, big * 0.6, big * 0.32, 0, 0, TAU), g.fill());
+    }
+    corners(g, w, h, 0.5);
   });
   const hot = glow((a) => `rgb(255 168 74 / ${a})`);
   const tongue = (g: G, x: number, wide: number, tall: number, sway: number, fill: string) => {
@@ -369,6 +529,8 @@ function fire(o: Paint): Frame {
     g.quadraticCurveTo(x, fy + wide * 0.4, x - wide, fy);
     g.fill();
   };
+  const puff = glow((a) => c(60, 16, 0, a)), fly = glow((a) => `rgb(214 255 130 / ${a})`);
+  const flies = Array.from({ length: 16 }, () => ({ x: r() * w, y: ground - (r() * 14 - 5) * u, at: r() * TAU, v: 0.2 + r() * 0.3 }));
   const sparks: { x: number; y: number; vx: number; vy: number; age: number; long: number }[] = [];
   let owed = 0, felt = 0;
   const cat = (g: G, t: number, p: Pulse) => {
@@ -394,7 +556,12 @@ function fire(o: Paint): Frame {
     g.globalCompositeOperation = "lighter";
     light(g, hot, fx, fy - 6 * s, (38 + 9 * wild + Math.sin(t * 9) * 0.8) * s, 0.4 * wild + 0.14);
     light(g, hot, fx, fy + s, 34 * s, 0.4 * wild, 0.2);
+    for (const k of flies) light(g, fly, k.x + Math.sin(t * k.v + k.at) * 7 * u, k.y + Math.sin(t * k.v * 1.7 + k.at * 3) * 3 * u, 1.1 * u, clamp(Math.sin(t * 0.9 + k.at * 5) * 1.6 - 0.3));
     g.globalCompositeOperation = "source-over";
+    for (let i = 0; i < 9; i++) {
+      const k = (t * 0.07 + i / 9) % 1;
+      light(g, puff, fx + (Math.sin(k * 5 + i) * 2 + k * 9) * s, fy - (12 + k * 46) * s, (3 + k * 13) * s, 0.13 * Math.sin(k * Math.PI));
+    }
     g.strokeStyle = "#1a0f0c";
     g.lineWidth = 2.1 * s;
     g.lineCap = "round";
@@ -427,21 +594,32 @@ function lights(o: Paint): Frame {
   const shore = h * 0.7;
   const sky = sheet(w, shore, (g) => {
     wash(g, 0, 0, w, shore, [[0, c(4, 60, -34)], [0.6, c(10, 55, -20)], [1, c(22, 50, -8)]]);
+    milky(g, o, w, shore, 0.6);
     stars(g, o, w, shore, 190);
   });
   const at = hills(r, 0.66), low = hills(r, 0.6);
   const land = sheet(w, shore, (g) => {
-    g.fillStyle = c(12, 40, -20);
-    (g.beginPath(), g.moveTo(0, shore));
-    for (let x = 0; x <= w; x += 3) g.lineTo(x, shore - h * (0.13 + 0.09 * at((x / w) * 0.8)));
-    (g.lineTo(w, shore), g.fill());
+    // Two ranges of peaks with snow on them, and mist before each.
+    const haze = glow((a) => c(46, 50, 6, a));
+    for (const [k, high, dark] of [[0, 0.3, 20], [1, 0.2, 11]] as const) {
+      const y = (x: number) => shore - h * high * (0.44 + 0.4 * at((x / w) * 0.8 + k * 0.37) + 0.16 * Math.abs(low((x / w) * 3 + k)) + 0.04 * Math.abs(at((x / w) * 11)));
+      const f = g.createLinearGradient(0, shore - h * high, 0, shore);
+      f.addColorStop(0, c(dark + 14, 40, -8));
+      f.addColorStop(0.5, c(dark, 42, -16));
+      f.addColorStop(1, c(dark + 8, 44, -8));
+      g.fillStyle = f;
+      (g.beginPath(), g.moveTo(0, shore));
+      for (let x = 0; x <= w; x += 2) g.lineTo(x, y(x));
+      (g.lineTo(w, shore), g.fill());
+      mist(g, o, haze, w, shore - 1.5 * u, 0.24);
+    }
     g.fillStyle = c(5, 40, -26);
     (g.beginPath(), g.moveTo(0, shore));
     for (let x = 0; x <= w; x += 3) g.lineTo(x, shore - h * (0.03 + 0.025 * low(x / w)));
     (g.lineTo(w, shore), g.fill());
-    for (let i = 0; i < 40; i++) {
+    for (let i = 0; i < 90; i++) {
       const x = r() * w;
-      pine(g, x, shore - h * 0.015, (3 + r() * 7 * (0.5 + Math.abs(x / w - 0.5))) * u);
+      pine(g, x, shore - h * 0.012, (2.4 + r() * 8 * (0.35 + Math.abs(x / w - 0.5))) * u);
     }
     // A hut with its lamp on.
     const x = w * 0.27;
@@ -451,8 +629,21 @@ function lights(o: Paint): Frame {
     g.fillStyle = "rgb(255 206 130)";
     g.fillRect(x + 2.1 * u, shore - 3.9 * u, 1.7 * u, 1.6 * u);
   });
+  // Close by: firs at the sides, reeds, and a jetty with a boat.
+  const front = sheet(w, h, (g) => {
+    const dark = c(2.5, 40, -26);
+    g.fillStyle = dark;
+    for (const [x, tall] of [[-0.01, 66], [0.075, 46], [0.13, 30], [1.01, 58], [0.945, 40], [0.9, 24]]) pine(g, x * w, h + 2 * u, tall * u);
+    grass(g, o, w, h, 260, 6 * u, dark);
+    const jx = w * 0.6, jy = h * 0.875;
+    g.fillStyle = dark;
+    g.fillRect(jx, jy, w * 0.3, 0.9 * u);
+    for (let i = 0; i < 6; i++) g.fillRect(jx + (1 + i * 4.6) * u, jy - 1.4 * u, 0.7 * u, h - jy);
+    (g.beginPath(), g.moveTo(jx - 15 * u, jy + 1.2 * u), g.quadraticCurveTo(jx - 8 * u, jy + 5.4 * u, jx - 1.5 * u, jy + 1 * u), g.quadraticCurveTo(jx - 8 * u, jy + 2.6 * u, jx - 15 * u, jy + 1.2 * u), g.fill());
+    corners(g, w, h, 0.4);
+  });
   // The curtains are drawn small and stretched, which also makes them soft.
-  const small = 5;
+  const small = 4;
   const veil = sheet(w / small, shore / small, () => undefined);
   const v = veil.getContext("2d")!;
   const ray = [c(60, 95, 0, 1), c(66, 92, 34, 1), c(62, 90, -46, 1)].map((col, k) =>
@@ -471,13 +662,13 @@ function lights(o: Paint): Frame {
     v.clearRect(0, 0, veil.width, veil.height);
     v.globalCompositeOperation = "lighter";
     for (let k = 0; k < 3; k++)
-      for (let x = 0; x < veil.width; x += 2) {
+      for (let x = 0; x < veil.width; x++) {
         const s = (x / veil.width) * (w / h) * 1.2 + k * 3.1;
         const foot = 0.62 - k * 0.11 + 0.1 * Math.sin(s * 2.1 + t * 0.21 + k) + 0.06 * Math.sin(s * 4.7 - t * 0.34) + 0.02 * Math.sin(s * 11 + t * 0.8);
         const tall = 0.42 + 0.14 * Math.sin(s * 3.3 + t * 0.4 + k * 2) + 0.18 * band(p, x / veil.width);
-        const a = 0.28 + 0.26 * Math.sin(s * 9 + t * 0.9 + k) + 0.16 * Math.sin(s * 23 - t * 1.7) + 0.34 * p.level + 0.2 * p.kick;
+        const a = 0.28 + 0.26 * Math.sin(s * 9 + t * 0.9 + k) + 0.12 * Math.sin(s * 23 - t * 1.7) + 0.13 * Math.sin(s * 71 + t * 1.1 + 3 * Math.sin(s * 13)) + 0.1 * Math.sin(s * 157 - t * 2.3) + 0.34 * p.level + 0.2 * p.kick;
         v.globalAlpha = clamp(a * (k ? 0.62 : 0.95));
-        v.drawImage(ray[k], x, (foot - tall) * veil.height, 2, tall * veil.height);
+        v.drawImage(ray[k], x, (foot - tall) * veil.height, 1, tall * veil.height);
       }
     g.drawImage(sky, 0, 0);
     g.imageSmoothingQuality = "medium";
@@ -514,7 +705,8 @@ function lights(o: Paint): Frame {
       g.globalCompositeOperation = "source-over";
     }
     g.globalAlpha = 1;
-    wash(g, 0, shore, w, deep, [[0, c(60, 70, 0, 0.1)], [0.1, c(10, 50, -20, 0.1)], [1, c(3, 60, -30, 0.72)]]);
+    wash(g, 0, shore, w, deep, [[0, c(60, 70, 0, 0.16)], [0.1, c(10, 50, -20, 0.06)], [1, c(3, 60, -30, 0.6)]]);
+    g.drawImage(front, 0, 0);
   };
 }
 
@@ -523,27 +715,62 @@ function deep(o: Paint): Frame {
   const { w, h, u, c, r } = o;
   const back = sheet(w, h, (g) => {
     wash(g, 0, 0, w, h, [[0, c(34, 66, 8)], [0.35, c(18, 66)], [1, c(4, 66, -24)]]);
-    const bed = hills(r, 0.6);
-    g.fillStyle = c(3, 60, -26);
-    (g.beginPath(), g.moveTo(0, h));
-    for (let x = 0; x <= w; x += 4) g.lineTo(x, h * 0.95 - h * 0.03 * bed(x / w));
-    (g.lineTo(w, h), g.fill());
+    light(g, glow((a) => c(76, 80, 10, a)), w * 0.4, -h * 0.1, h * 0.8, 0.5, 0.8); // the sun, far above
+    // Rocks and coral, each row nearer and darker.
+    for (const [k, high, l] of [[0, 0.24, 15], [1, 0.16, 8], [2, 0.07, 3]] as const) {
+      const bed = hills(r, 0.68), y = (x: number) => h - h * high * (0.5 + 0.5 * bed((x / w) * (0.8 + k * 0.3)) + 0.5 * Math.abs(x / w - 0.5));
+      const f = g.createLinearGradient(0, h * (1 - high * 1.3), 0, h);
+      f.addColorStop(0, c(l + 6, 62, -12));
+      f.addColorStop(1, c(l, 62, -22));
+      g.fillStyle = f;
+      (g.beginPath(), g.moveTo(0, h));
+      for (let x = 0; x <= w; x += 3) g.lineTo(x, y(x));
+      (g.lineTo(w, h), g.fill());
+      g.lineCap = "round";
+      const branch = (x: number, y: number, long: number, way: number, thick: number) => {
+        if (long < 0.7 * u) return;
+        const nx = x + Math.cos(way) * long, ny = y + Math.sin(way) * long;
+        g.lineWidth = thick;
+        (g.beginPath(), g.moveTo(x, y), g.lineTo(nx, ny), g.stroke());
+        for (const d of [-0.45, 0.4]) branch(nx, ny, long * (0.64 + r() * 0.16), way + d + (r() - 0.5) * 0.3, thick * 0.72);
+      };
+      for (let i = 0; i < 7; i++) {
+        const x = r() * w;
+        g.strokeStyle = r() < 0.4 ? c(l + 14, 60, 60) : c(l + 7, 62, -14);
+        branch(x, y(x) + u, (1.6 + r() * 2.2) * u * (0.7 + k * 0.4), -Math.PI / 2 + (r() - 0.5) * 0.4, (0.5 + k * 0.2) * u);
+      }
+    }
+    corners(g, w, h, 0.5);
   });
   const shine = glow((a) => c(74, 95, 6, a));
   const jelly = Array.from({ length: 6 }, (_, i) => ({ x: ((i * 0.618 + 0.22) % 1) * w, y: (0.16 + ((i * 0.37) % 1) * 0.66) * h, s: [7.4, 4.8, 6, 3.4, 4.2, 2.8][i] * Math.min(u, w / 46), at: r() * TAU, turn: [0, 40, -34, 18, -58, 8][i], tilt: (r() - 0.5) * 0.4, push: 0 }));
   const dust = Array.from({ length: 70 }, () => ({ x: r() * w, y: r() * h, v: (0.4 + r() * 1.6) * u, s: (0.25 + r() ** 2 * 0.7) * u, at: r() * TAU }));
   const weed = Array.from({ length: 16 }, () => ({ x: r() * w, tall: (8 + r() * 20) * u, at: r() * TAU, s: (0.5 + r() * 0.7) * u }));
+  // One soft beam, stretched for each.
+  const beam = sheet(80, 200, (g) => {
+    g.filter = "blur(7px)";
+    const f = g.createLinearGradient(0, 0, 0, 200);
+    f.addColorStop(0, c(82, 80, 10, 0.9));
+    f.addColorStop(1, c(82, 80, 10, 0));
+    g.fillStyle = f;
+    (g.beginPath(), g.moveTo(24, -10), g.lineTo(40, -10), g.lineTo(62, 200), g.lineTo(18, 200), g.fill());
+  });
+  const shoal = Array.from({ length: 34 }, () => ({ x: (r() + r() - 1) * 17, y: (r() + r() - 1) * 6, s: 0.5 + r() * 0.5, at: r() * TAU }));
   let felt = 0;
   return (g, t, dt, p) => {
     g.drawImage(back, 0, 0);
+    // Small fish, far off, turning as one.
+    const span = w + 60 * u, sx = ((t * 3.4 * u + w * 0.3) % span) - 30 * u, sy = h * 0.6 + Math.sin(t * 0.23) * 7 * u;
+    g.fillStyle = c(58, 60, 0, 0.6);
+    for (const f of shoal) {
+      const x = sx + (f.x + Math.sin(t * 0.5 + f.at) * 1.2) * u, y = sy + (f.y + Math.sin(t * 0.7 + f.x * 0.2 + f.at) * 0.8) * u, z = f.s * u, tail = Math.sin(t * 9 + f.at) * 0.3 * z;
+      (g.beginPath(), g.moveTo(x + z * 1.3, y), g.quadraticCurveTo(x, y - z * 0.75, x - z, y), g.lineTo(x - z * 1.7, y - z * 0.5 + tail), g.lineTo(x - z * 1.7, y + z * 0.5 + tail), g.lineTo(x - z, y), g.quadraticCurveTo(x, y + z * 0.75, x + z * 1.3, y), g.fill());
+    }
     g.globalCompositeOperation = "lighter";
-    for (let i = 0; i < 6; i++) {
-      const x = w * (0.02 + i * 0.19) + Math.sin(t * 0.17 + i * 2) * 7 * u;
-      const f = g.createLinearGradient(0, 0, 0, h * 0.86);
-      f.addColorStop(0, c(80, 80, 10, 0.1 + 0.07 * Math.sin(t * 0.5 + i * 1.7) + 0.08 * p.level));
-      f.addColorStop(1, c(80, 80, 10, 0));
-      g.fillStyle = f;
-      (g.beginPath(), g.moveTo(x, 0), g.lineTo(x + (5 + i) * u, 0), g.lineTo(x + (22 + i * 3) * u, h * 0.86), g.lineTo(x + 6 * u, h * 0.86), g.fill());
+    for (let i = 0; i < 7; i++) {
+      g.globalAlpha = clamp(0.2 + 0.12 * Math.sin(t * 0.5 + i * 1.7) + 0.14 * p.level);
+      g.drawImage(beam, w * (i * 0.15 - 0.08) + Math.sin(t * 0.17 + i * 2) * 7 * u, 0, (24 + i * 4) * u, h * (0.74 + (i % 3) * 0.1));
+      g.globalAlpha = 1;
     }
     for (const d of dust) {
       d.y -= d.v * dt;
@@ -612,22 +839,35 @@ function lanterns(o: Paint): Frame {
   const warm = glow((a) => `rgb(255 176 92 / ${a})`);
   const back = sheet(w, h, (g) => {
     wash(g, 0, 0, w, h, [[0, c(8, 55, -34)], [0.4, c(20, 52, -20)], [0.7, c(42, 55)], [0.82, c(62, 70, 16)], [0.821, c(22, 46, -6)], [1, c(6, 50, -26)]]);
-    stars(g, o, w, h * 0.5, 100);
-    for (const [y, high, col] of [[0.78, 0.17, c(27, 42, -10)], [0.81, 0.09, c(16, 42, -18)]] as const) {
+    milky(g, o, w, h * 0.7, 0.7);
+    stars(g, o, w, h * 0.5, 120);
+    const haze = glow((a) => c(66, 60, 14, a));
+    for (const [y, high, col] of [[0.75, 0.24, c(34, 44, -4)], [0.78, 0.17, c(24, 42, -10)], [0.81, 0.09, c(14, 42, -18)]] as const) {
       const at = hills(r, 0.58);
       g.fillStyle = col;
       (g.beginPath(), g.moveTo(0, shore));
       for (let x = 0; x <= w; x += 3) g.lineTo(x, Math.min(shore, h * y - h * high * (0.45 + 0.55 * at((x / w) * 0.8))));
       (g.lineTo(w, shore), g.fill());
+      mist(g, o, haze, w, shore - 3 * u, 0.14);
     }
+    g.fillStyle = c(9, 44, -22);
+    for (let i = 0; i < 40; i++) pine(g, r() * w, shore, (2.5 + r() * 4.5) * u);
     for (let i = 0; i < 17; i++) {
       const x = ((i + r() * 0.6) / 17) * w, wide = (3.4 + r() * 2.6) * u, tall = (2.6 + r() * 3) * u;
       g.fillStyle = c(8, 44, -24);
       g.fillRect(x, shore - tall, wide, tall);
       (g.beginPath(), g.moveTo(x - 0.8 * u, shore - tall), g.quadraticCurveTo(x + wide / 2, shore - tall - 1.4 * u, x + wide / 2, shore - tall - 2.8 * u), g.quadraticCurveTo(x + wide / 2, shore - tall - 1.4 * u, x + wide + 0.8 * u, shore - tall), g.fill());
       g.fillStyle = "rgb(255 202 126 / 0.95)";
-      if (r() < 0.8) g.fillRect(x + wide * 0.3, shore - tall * 0.62, 0.9 * u, 1.1 * u), light(g, warm, x + wide * 0.38, shore + 2.4 * u, 3 * u, 0.3, 1.6);
+      if (r() < 0.8) {
+        for (const k of wide > 4.6 * u ? [0.2, 0.58] : [0.38]) g.fillRect(x + wide * k, shore - tall * 0.62, 0.9 * u, 1.1 * u);
+        light(g, warm, x + wide * 0.45, shore - tall * 0.45, 4 * u, 0.4);
+        light(g, warm, x + wide * 0.38, shore + 2.4 * u, 3 * u, 0.4, 1.8);
+      }
+      if (i % 4 === 1) light(g, warm, x - u, shore - 1.2 * u, 1.3 * u, 1); // a lamp on the quay
     }
+    g.fillStyle = c(4, 40, -26);
+    g.fillRect(0, shore - 0.3 * u, w, 0.7 * u);
+    corners(g, w, h, 0.4);
   });
   const paper = sheet(80, 100, (g) => {
     const f = g.createRadialGradient(40, 84, 4, 40, 60, 74);
@@ -640,6 +880,7 @@ function lanterns(o: Paint): Frame {
   });
   type Lamp = { x: number; y: number; z: number; at: number };
   const make = (y: number): Lamp => ({ x: r() * w, y, z: 0.22 + r() ** 1.8 * 0.78, at: r() * TAU });
+  const far = Array.from({ length: 70 }, () => ({ x: r() * w, y: r() * shore, v: 0.25 + r() * 0.5, at: r() * TAU })); // a long way off: only their light
   const up = Array.from({ length: 34 }, () => make(r() * shore * 1.05)).sort((a, b) => a.z - b.z);
   let felt = 0, lift = 0;
   return (g, t, dt, p) => {
@@ -647,6 +888,13 @@ function lanterns(o: Paint): Frame {
     felt = p.kick;
     lift *= Math.exp(-dt * 2);
     g.drawImage(back, 0, 0);
+    g.globalCompositeOperation = "lighter";
+    for (const l of far) {
+      l.y -= l.v * u * dt;
+      if (l.y < 0) l.y = shore - 6 * u;
+      light(g, warm, l.x + Math.sin(t * 0.2 + l.at) * u, l.y, (0.7 + l.v) * u, (0.6 + 0.2 * Math.sin(t * 2 + l.at)) * clamp((shore - l.y) / (10 * u)));
+    }
+    g.globalCompositeOperation = "source-over";
     for (const l of up) {
       l.y -= (1.1 + 3.3 * l.z) * (1 + lift * 1.5) * u * dt;
       l.x += Math.sin(t * 0.35 + l.at) * l.z * 0.9 * u * dt;
@@ -674,6 +922,19 @@ function lanterns(o: Paint): Frame {
       (g.moveTo(x, y), g.lineTo(x + long, y));
     }
     g.stroke();
+    // A boat drifts by with a lantern of its own.
+    const bx = ((t * 0.7 * u + w * 0.62) % (w + 30 * u)) - 15 * u, by = shore + (h - shore) * 0.52 + Math.sin(t * 0.9) * 0.2 * u;
+    g.globalCompositeOperation = "lighter";
+    light(g, warm, bx + 4 * u, by + 5 * u, 4 * u, 0.6 + p.kick * 0.2, 1.7);
+    light(g, warm, bx + 4 * u, by - 3.6 * u, 6 * u, 0.7 + p.kick * 0.2);
+    g.globalCompositeOperation = "source-over";
+    g.fillStyle = g.strokeStyle = c(4, 40, -26);
+    (g.beginPath(), g.moveTo(bx - 8 * u, by - 0.8 * u), g.quadraticCurveTo(bx, by + 3 * u, bx + 8 * u, by - 1.2 * u), g.quadraticCurveTo(bx, by + 0.8 * u, bx - 8 * u, by - 0.8 * u), g.fill());
+    (g.beginPath(), g.ellipse(bx - 3 * u, by - 1.4 * u, 1.1 * u, 1.9 * u, 0, 0, TAU), g.arc(bx - 2.9 * u, by - 3.9 * u, 0.75 * u, 0, TAU), g.fill());
+    g.lineWidth = 0.24 * u;
+    (g.beginPath(), g.moveTo(bx + 4 * u, by), g.lineTo(bx + 4 * u, by - 5 * u), g.stroke());
+    g.fillStyle = "#ffdf9a";
+    (g.beginPath(), g.ellipse(bx + 4 * u, by - 3.6 * u, 0.7 * u, 0.95 * u, 0, 0, TAU), g.fill());
   };
 }
 

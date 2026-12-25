@@ -8,6 +8,7 @@ import { clean, useSettings, values } from "../theme/settings";
 import { useLyricsPrefs } from "../lib/lyricsPrefs";
 import { inTauri } from "../lib/http";
 import { useSound } from "../player/sound";
+import { cleanMood, isCurve } from "../player/sounds";
 import { mergeVideos, useVideo } from "../player/engine";
 
 const FORMAT = "kairos-desktop-backup";
@@ -27,11 +28,11 @@ const today = () => new Date().toLocaleDateString("en-CA"); // 2026-12-23, in lo
 function contents(): string {
   const { liked, playlists, history, saved, plays, known } = useLibrary.getState();
   const { songs, custom } = useLyricsPrefs.getState();
-  const { on, preset, gains, bass, level } = useSound.getState();
+  const { set: _, ...sound } = useSound.getState();
   const videos = Object.fromEntries(Object.entries(useVideo.getState().map).filter(([, v]) => v));
   return JSON.stringify({
     format: FORMAT, version: 2, created: new Date().toISOString(),
-    library: { liked, playlists, history, saved, plays, known }, lyrics: { songs, custom }, videos, sound: { on, preset, gains, bass, level }, settings: values(),
+    library: { liked, playlists, history, saved, plays, known }, lyrics: { songs, custom }, videos, sound, settings: values(),
   });
 }
 
@@ -109,9 +110,10 @@ export function restoreFrom(data: Backup, withSettings: boolean): RestoreResult 
     delete s.dlFolder; // a folder of the PC the backup came from
     useSettings.getState().set(s);
     const { on, preset, gains, bass, level } = (data.sound ?? {}) as Partial<ReturnType<typeof useSound.getState>>;
-    if (Array.isArray(gains) && gains.length === 10 && gains.every((g) => Number.isFinite(g) && Math.abs(g) <= 12)) {
+    if (isCurve(gains)) {
       useSound.getState().set({ on: !!on, preset: String(preset), gains, bass: Number.isFinite(bass) ? Math.max(0, Math.min(12, bass!)) : 0, level: !!level });
     }
+    if (data.sound) useSound.getState().set(cleanMood(data.sound));
   }
   return added;
 }

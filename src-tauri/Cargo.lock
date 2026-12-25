@@ -1857,7 +1857,7 @@ dependencies = [
 
 [[package]]
 name = "kairos-music"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "lofty",
  "reqwest 0.12.28",
@@ -1869,6 +1869,7 @@ dependencies = [
  "tauri-plugin-dialog",
  "tauri-plugin-http",
  "tauri-plugin-opener",
+ "webview2-com",
  "windows",
 ]
 

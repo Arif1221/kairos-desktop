@@ -6,20 +6,15 @@ import { useLibrary } from "../library/store";
 import { time, totalTime } from "../lib/format";
 import { toast } from "./toast";
 import { Art, askText, Grip, trackMenu, useMenu } from "./common";
-import { Toggle } from "./controls";
 import { useReorder } from "./reorder";
 import { useRows } from "./rows";
 import { QueueEnd } from "./states";
-import { IClose, IMore } from "./icons";
-
-const SimilarToo = () => {
-  const radio = usePlayer((s) => s.radio);
-  return <Toggle title="Add similar songs as you listen" on={radio} onChange={(on) => usePlayer.getState().patch({ radio: on })} />;
-};
+import { IClose, IPlus, IRadio, IShuffle, ITrash } from "./icons";
 
 export function QueueView() {
   const queue = usePlayer((s) => s.queue);
   const index = usePlayer((s) => s.index);
+  const radio = usePlayer((s) => s.radio);
   const { playAt, removeAt, moveInQueue, setUpcoming } = usePlayer.getState();
   const showMenu = useMenu((s) => s.show);
   const { handle, mark, held } = useReorder(moveInQueue);
@@ -43,21 +38,10 @@ export function QueueView() {
     <>
       <div className="queue-tools">
         <span className="muted">{after.length ? `${after.length === 1 ? "1 song" : `${after.length} songs`} left · ${totalTime(after.map((t) => t.duration))}` : "Last song"}</span>
-        <button
-          className="icon-btn"
-          title="Queue options"
-          aria-label="Queue options"
-          onClick={(e) =>
-            showMenu(e, [
-              ...(after.length > 1 ? [{ label: "Shuffle what's next", onClick: () => change([...after].sort(() => Math.random() - 0.5), "Mixed up what's next") }] : []),
-              { node: <SimilarToo /> },
-              { label: "Save as playlist", onClick: () => void save() },
-              ...(after.length ? ["sep" as const, { label: "Clear what's next", onClick: () => change([], "Cleared what's next") }] : []),
-            ])
-          }
-        >
-          <IMore size={20} />
-        </button>
+        <button className={`icon-btn ${radio ? "on" : ""}`} title="Add similar songs as you listen" aria-label="Add similar songs as you listen" aria-pressed={radio} onClick={() => (usePlayer.getState().patch({ radio: !radio }), toast(radio ? "No more similar songs" : "Similar songs will follow"))}><IRadio size={19} /></button>
+        {after.length > 1 && <button className="icon-btn" title="Shuffle what's next" aria-label="Shuffle what's next" onClick={() => change([...after].sort(() => Math.random() - 0.5), "Mixed up what's next")}><IShuffle size={18} /></button>}
+        <button className="icon-btn" title="Save as playlist" aria-label="Save as playlist" onClick={() => void save()}><IPlus size={20} /></button>
+        {after.length > 0 && <button className="icon-btn" title="Clear what's next" aria-label="Clear what's next" onClick={() => change([], "Cleared what's next")}><ITrash size={18} /></button>}
       </div>
       <div className="queue">
         <div data-list data-long={rows.long || undefined} ref={rows.ref} style={rows.style}>
