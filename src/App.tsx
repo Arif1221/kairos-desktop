@@ -220,7 +220,7 @@ function useShortcuts() {
         return;
       }
       // The arrows move the slider you are on, not the song.
-      if (e.key.startsWith("Arrow") && el.tagName === "INPUT" && el.closest(".board, .set-cols")) return;
+      if (e.key.startsWith("Arrow") && el.tagName === "INPUT" && el.closest(".board, .set-cols, .menu")) return;
       const p = usePlayer.getState();
       switch (e.key) {
         case " ":

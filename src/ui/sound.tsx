@@ -5,9 +5,11 @@ import { setPitch, setSpeed, useSpeed } from "../player/engine";
 import { BANDS, listen, PRESETS, useSound } from "../player/sound";
 import { moodName, MOODS, SOUND_IDS, SOUNDS, SPACES, TONES, type Mix, type SoundId, type Space } from "../player/sounds";
 import { usePlayer } from "../player/store";
+import type { BackId } from "./backdrop";
 import { askText } from "./common";
 import { draw, named, Part, photo, Segs, Toggle } from "./controls";
 import { IPlus, ITrash } from "./icons";
+import type { SceneId } from "./sceneArt";
 import { toast } from "./toast";
 
 const pct = (v: number) => ({ ["--pct" as string]: `${v}%` });
@@ -25,7 +27,8 @@ function Slide({ name, value, min, max, step = 1, rest, say, set }: { name: stri
 
 // ---- moods ----
 
-const PICS: Record<string, string> = { "Rainy day": "rain", Lofi: "town", Study: "lanterns", Fireside: "fire", Seaside: "sea", "Night camp": "lights", "Night train": "drive", "Deep forest": "falls", Storm: "glass", Riverside: "hills", "Winter cabin": "snow" };
+/** The picture of each mood, here and in Zen mode. */
+export const VIEWS: Record<string, SceneId | BackId> = { "Rainy day": "glass", Lofi: "room", Study: "town", Fireside: "fire", Seaside: "ocean", "Night camp": "aurora", "Night train": "train", "Deep forest": "falls", Storm: "rain", Riverside: "hills", "Winter cabin": "snow" };
 
 /** A slider for every sound. */
 export function Mixer({ mix, set }: { mix: Mix; set: (mix: Mix) => void }) {
@@ -50,9 +53,11 @@ export function Mixer({ mix, set }: { mix: Mix; set: (mix: Mix) => void }) {
 
 export function MoodPanel() {
   const { tone, mix, set } = useSound();
+  const playing = usePlayer((s) => s.playing);
   return (
     <div className="board-page">
-      <Segs label="Moods" list={Object.keys(MOODS).map((k) => [k, k] as const)} value={moodName({ tone, mix })} set={(k) => set(MOODS[k])} pic={(k) => (PICS[k] ? photo(PICS[k]) : <span className="tile-cover" />)} />
+      {!playing && <p className="fine">Moods pause with the music. Play a song to hear them.</p>}
+      <Segs label="Moods" list={Object.keys(MOODS).map((k) => [k, k] as const)} value={moodName({ tone, mix })} set={(k) => set(MOODS[k])} pic={(k) => (VIEWS[k] ? photo(VIEWS[k]) : <span className="tile-cover" />)} />
       <Part title="Mix your own">
         <Mixer mix={mix} set={(mix) => set({ mix })} />
       </Part>

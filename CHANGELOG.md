@@ -3,6 +3,17 @@
 Each version's notes are also on its [release page](https://github.com/Arif1221/kairos-desktop/releases).
 The release workflow takes them from this file.
 
+## 0.9.1
+
+**Better**
+- Moods say so when they're silent because nothing is playing.
+- Each mood has the same picture in the control panel as in Zen mode.
+
+**Fixed**
+- Pausing Zen mode no longer cancels its timer: it goes on with the time that was left.
+- The arrow keys move the sliders in the Background and Scenes menus, instead of skipping through the song.
+- Resetting the sound, or all settings, also puts the speed and pitch back to normal. Undo brings them back.
+
 ## 0.9.0
 
 **New**

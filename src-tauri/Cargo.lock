@@ -1857,7 +1857,7 @@ dependencies = [
 
 [[package]]
 name = "kairos-music"
-version = "0.9.0"
+version = "0.9.1"
 dependencies = [
  "lofty",
  "reqwest 0.12.28",

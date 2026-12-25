@@ -3,19 +3,16 @@
 import { useEffect, useRef, useState } from "react";
 import { pauseNow, toggle } from "../player/engine";
 import { useZen } from "../player/mood";
-import { MOODS } from "../player/sounds";
+import { MOODS, zenTurn } from "../player/sounds";
 import { usePlayer } from "../player/store";
-import type { BackId } from "./backdrop";
 import { useBoard } from "./board";
 import { useMenu } from "./common";
 import { photo, Segs } from "./controls";
 import { IClock, IPause, IPlay, ISliders, IVolume, IZen } from "./icons";
 import { useFull } from "./nav";
 import { Scene } from "./scene";
-import type { SceneId } from "./sceneArt";
-import { Mixer } from "./sound";
+import { Mixer, VIEWS } from "./sound";
 
-const VIEWS: Record<string, SceneId | BackId> = { "Rainy day": "glass", Lofi: "room", Study: "town", Fireside: "fire", Seaside: "ocean", "Night camp": "aurora", "Night train": "train", "Deep forest": "falls", Storm: "rain", Riverside: "hills", "Winter cabin": "snow" };
 const NAMES = Object.keys(VIEWS);
 const LAST = 20_000; // ms over which the sounds fade out at the end of the timer
 const REST = 3500; // ms without a move until only the scene and the clock are left
@@ -29,7 +26,7 @@ export function setZen(on: boolean) {
     useMenu.getState().close();
     useBoard.setState({ open: false });
   } else if (paused && !usePlayer.getState().playing) toggle();
-  useZen.setState({ on, going: true, until: 0, fade: 1 });
+  useZen.setState({ on, going: true, until: 0, kept: 0, fade: 1 });
 }
 
 export function ZenSwitch() {
@@ -41,9 +38,9 @@ export function ZenSwitch() {
   );
 }
 
-const pick = (mood: string) => useZen.setState({ mood, mix: MOODS[mood].mix, going: true });
+const pick = (mood: string) => useZen.setState((z) => ({ mood, mix: MOODS[mood].mix, ...(!z.going && zenTurn(z, Date.now())) }));
 const sound = (volume: number) => useZen.setState({ volume: Math.max(0, Math.min(1, volume)) });
-const play = () => useZen.setState((z) => ({ going: !z.going, fade: 1, until: 0 }));
+const play = () => useZen.setState((z) => zenTurn(z, Date.now()));
 
 /** The scene; the next one comes in over the last. */
 function View({ mood, going }: { mood: string; going: boolean }) {
@@ -58,7 +55,7 @@ function View({ mood, going }: { mood: string; going: boolean }) {
 }
 
 export function Zen() {
-  const { going, mood, mix, volume, until } = useZen();
+  const { going, mood, mix, volume, until, kept } = useZen();
   const [now, setNow] = useState(Date.now);
   const [quiet, setQuiet] = useState(false);
   const [mixing, setMixing] = useState(false);
@@ -133,7 +130,7 @@ export function Zen() {
           <button className="zen-play" aria-label={going ? "Pause" : "Play"} title={going ? "Pause (Space)" : "Play (Space)"} onClick={play}>{going ? <IPause size={24} /> : <IPlay size={24} />}</button>
           <label className="s-slide"><IVolume size={19} /><input type="range" min={0} max={100} value={Math.round(volume * 100)} aria-label="Volume" style={{ ["--pct" as string]: `${volume * 100}%` }} onChange={(e) => sound(Number(e.target.value) / 100)} /></label>
           <div className="zen-timer"><IClock size={19} />
-            {[0, 15, 30, 60].map((m) => <button key={m} aria-pressed={m === (until ? length : 0)} title={m ? `Fade out after ${m} minutes` : "No timer"} onClick={() => (setLength(m), useZen.setState({ until: m ? Date.now() + m * 60_000 : 0, fade: 1, going: true }))}>{m ? `${m} min` : "Off"}</button>)}
+            {[0, 15, 30, 60].map((m) => <button key={m} aria-pressed={m === (until || kept ? length : 0)} title={m ? `Fade out after ${m} minutes` : "No timer"} onClick={() => (setLength(m), useZen.setState({ until: m ? Date.now() + m * 60_000 : 0, kept: 0, fade: 1, going: true }))}>{m ? `${m} min` : "Off"}</button>)}
           </div>
           <button className="zen-more" aria-pressed={mixing} onClick={() => setMixing(!mixing)}><ISliders size={19} /> Mix</button>
           <button className="zen-more" onClick={() => useFull.setState((f) => ({ on: !f.on }))}>Full screen</button>

@@ -1,4 +1,4 @@
-import { cleanMood, makeSound, moodName, MOODS, ring, SOUND_IDS, SPACES, under } from "../src/player/sounds.ts";
+import { cleanMood, makeSound, moodName, MOODS, ring, SOUND_IDS, SPACES, under, zenTurn } from "../src/player/sounds.ts";
 import { around, calmStorage } from "../src/player/keep.ts";
 import { best, freeText, readings } from "../src/lib/lyricsMatch.ts";
 import { coreTitle, movement, NOT_A_VIDEO, otherVersion, ownVideo, rankVideos, viewCount, wellKnown, type VideoHit } from "../src/lib/videoMatch.ts";
@@ -351,4 +351,14 @@ test("sounds stay under a quiet song and are left alone beside a loud one", () =
   assert.equal(under(0.25), 1);
   assert.ok(under(0.003) < 0.4 && under(0.003) > under(0.0001));
   assert.ok(under(0) >= 0.19); // never gone
+});
+
+test("Zen's timer keeps the time it has left over a pause", () => {
+  const paused = zenTurn({ going: true, until: 900_000, kept: 0 }, 300_000);
+  assert.deepEqual(paused, { going: false, until: 0, kept: 600_000 });
+  assert.deepEqual(zenTurn(paused, 5_000_000), { going: true, until: 5_600_000, kept: 0 });
+  // Without a timer there is still none afterwards.
+  assert.deepEqual(zenTurn(zenTurn({ going: true, until: 0, kept: 0 }, 1000), 2000), { going: true, until: 0, kept: 0 });
+  // Paused just as it ran out: it ends on the next play, and doesn't turn into no timer.
+  assert.equal(zenTurn(zenTurn({ going: true, until: 1000, kept: 0 }, 1000), 2000).until, 2001);
 });

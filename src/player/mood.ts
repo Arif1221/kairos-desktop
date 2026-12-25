@@ -15,11 +15,12 @@ type ZenState = {
   mix: Mix; // its sounds, which you can change
   volume: number;
   until: number; // when the timer ends, or 0
+  kept: number; // the ms it had left when you paused, or 0
   fade: number; // 1 until the timer's last seconds
 };
 /** Zen mode (ui/zen.tsx): only the sounds, with a mix of their own. */
 export const useZen = create<ZenState>()(
-  persist((): ZenState => ({ on: false, going: true, mood: "Deep forest", mix: MOODS["Deep forest"].mix, volume: 0.7, until: 0, fade: 1 }), {
+  persist((): ZenState => ({ on: false, going: true, mood: "Deep forest", mix: MOODS["Deep forest"].mix, volume: 0.7, until: 0, kept: 0, fade: 1 }), {
     name: "kairos.zen", partialize: ({ mood, mix, volume }) => ({ mood, mix, volume }),
   }),
 );

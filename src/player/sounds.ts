@@ -487,3 +487,7 @@ export function makeSound(id: SoundId): Pair {
 
 /** How far down the sounds go to stay under a song, from the song's strength at full volume: a quiet piano would drown in rain that suits a loud song. */
 export const under = (strength: number) => 10 ** (Math.min(0, Math.max(-14, 0.8 * (10 * Math.log10(strength + 1e-9) + 9))) / 20);
+
+/** Zen's timer when you pause or play. `until`: when it ends, `kept`: the ms it had left when you paused. 0 is no timer. */
+export const zenTurn = (z: { going: boolean; until: number; kept: number }, now: number) =>
+  z.going ? { going: false, until: 0, kept: z.until && Math.max(1, z.until - now) } : { going: true, until: z.kept && now + z.kept, kept: 0 };

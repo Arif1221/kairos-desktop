@@ -10,6 +10,7 @@ import { create } from "zustand";
 import { checkForUpdate, downloadUpdate, installUpdate, MAKER, openMaker, openRepo, openUpdate, useUpdate } from "../lib/updates";
 import { forgetPages } from "../lib/useAsync";
 import { LANGUAGES, useLyricsPrefs } from "../lib/lyricsPrefs";
+import { setPitch, setSpeed, useSpeed } from "../player/engine";
 import { PRESETS, useSound } from "../player/sound";
 import { MOODS } from "../player/sounds";
 import { EffectPanel, EqPanel, MoodPanel } from "./sound";
@@ -605,7 +606,7 @@ function EffectSettings() {
 }
 
 function SoundSettings({ tab }: { tab: number }) {
-  if (tab === 1) return <Card title="Moods and sounds" note="Mixed with whatever is playing. They pause with the music and follow the volume."><MoodPanel /></Card>;
+  if (tab === 1) return <Card title="Moods and sounds" note="Mixed with whatever is playing. They follow the volume."><MoodPanel /></Card>;
   if (tab === 2) return <Card title="Effects"><EffectPanel /></Card>;
   return <Card title="Equaliser"><EqPanel /></Card>;
 }
@@ -766,16 +767,23 @@ const LYRICS0 = { extra: "off", to: "en", words: true, style: "list" } as const;
 function reset(page?: Section) {
   const old = values();
   const { set: _, ...sound } = useSound.getState();
+  const { rate, pitch } = useSpeed.getState();
   const { extra, to, words, style } = useLyricsPrefs.getState();
   const keys = page ? PAGE_KEYS[page] ?? [] : (Object.keys(DEFAULTS) as (keyof Values)[]);
   useSettings.getState().set(Object.fromEntries(keys.map((k) => [k, DEFAULTS[k]])));
-  if (!page || page === "sound") useSound.getState().set(SOUND0);
+  if (!page || page === "sound") {
+    useSound.getState().set(SOUND0);
+    setSpeed(1);
+    setPitch(false);
+  }
   if (!page || page === "lyrics") useLyricsPrefs.getState().set(LYRICS0);
   toast(page ? `${SECTIONS[page]}: back to how it came` : "All settings are back to how they came", {
     label: "Undo",
     run: () => {
       useSettings.getState().set(old);
       useSound.getState().set(sound);
+      setSpeed(rate);
+      setPitch(pitch);
       useLyricsPrefs.getState().set({ extra, to, words, style });
     },
   });
