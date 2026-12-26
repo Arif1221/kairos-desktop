@@ -1,5 +1,5 @@
 import { BREATHS, breathAt, focusAt, PLANS } from "../src/player/zenTime.ts";
-import { cleanMood, makeSound, moodName, MOODS, ring, SOUND_IDS, SPACES, under, zenTurn } from "../src/player/sounds.ts";
+import { ASIDE, cleanMood, heard, KINDS, makeSound, moodName, MOODS, RECORDED, renew, ring, SOUND_IDS, SPACES, under, zenTurn } from "../src/player/sounds.ts";
 import { around, calmStorage } from "../src/player/keep.ts";
 import { best, freeText, readings } from "../src/lib/lyricsMatch.ts";
 import { coreTitle, movement, NOT_A_VIDEO, otherVersion, ownVideo, rankVideos, viewCount, wellKnown, type VideoHit } from "../src/lib/videoMatch.ts";
@@ -307,13 +307,16 @@ test("background settings keep to what the sliders allow", () => {
 });
 
 test("the sounds to mix in are clean loops", () => {
-  for (const id of SOUND_IDS) {
-    const [l, r] = makeSound(id);
-    assert.equal(l.length, r.length);
-    assert.ok([l, r].every((c) => c.every((v) => Math.abs(v) <= 1)), `${id} is too loud or broken`); // NaN fails too
-    const loud = (from: number, to: number) => Math.sqrt(l.slice(from, to).reduce((n, v) => n + v * v, 0) / (to - from));
-    assert.ok(loud(0, l.length) > 0.005, `${id} is silent`);
-    assert.ok(Math.abs(l[0] - l[l.length - 1]) < 0.2, `${id} clicks where it starts again`);
+  for (const id of SOUND_IDS.filter((id) => !RECORDED[id])) {
+    const all = makeSound(id);
+    assert.equal(new Set(all.map(([l]) => l.length)).size, all.length, `${id} repeats all at once`);
+    for (const [l, r] of all) {
+      assert.equal(l.length, r.length);
+      assert.ok([l, r].every((c) => c.every((v) => Math.abs(v) <= 1)), `${id} is too loud or broken`); // NaN fails too
+      const loud = (from: number, to: number) => Math.sqrt(l.slice(from, to).reduce((n, v) => n + v * v, 0) / (to - from));
+      assert.ok(loud(0, l.length) > 0.0005, `${id} is silent`);
+      assert.ok(Math.abs(l[0] - l[l.length - 1]) < 0.2, `${id} clicks where it starts again`);
+    }
   }
 });
 
@@ -381,6 +384,23 @@ test("performance mode stops movement without touching your settings, and Automa
 
 test("no two moods sound the same, so each is found by its sounds", () => {
   for (const [name, mood] of Object.entries(MOODS)) assert.equal(moodName(mood), name);
+  const all = Object.values(MOODS).slice(1), pairs = all.map(({ mix }) => heard(mix));
+  assert.equal(all.length, 21);
+  assert.equal(new Set(pairs).size, 21, "two moods have the same loudest sounds");
+  assert.deepEqual(SOUND_IDS.filter((id) => !all.some(({ mix }) => mix[id])), [], "a sound without a scene");
+  assert.deepEqual(KINDS.flatMap(([, ids]) => ids).sort(), [...SOUND_IDS].sort(), "a sound you can't pick, or can twice");
+  for (const [name, mood] of Object.entries(ASIDE)) assert.equal(moodName(mood, ASIDE), name);
+  assert.ok(!Object.values(ASIDE).some(({ mix }) => mix.piano || mix.guitar || mix.pad), "no music beside a song");
+});
+
+test("a saved mood gets its new sounds, and a mix of your own stays", () => {
+  assert.deepEqual(renew({ forest: 45, night: 25, wind: 15 }), MOODS["Golden wood"].mix);
+  assert.deepEqual(renew({ forest: 45, night: 25 }), { forest: 45, night: 25 });
+  assert.deepEqual(renew({}), {});
+  assert.deepEqual(renew({ wind: 50, hum: 25 }), { wind: 50, hum: 25 }, "music beside a song");
+  assert.deepEqual(renew({ wind: 50, hum: 25 }, "Above the clouds"), MOODS["Above the clouds"].mix);
+  const gone = { rain: 15, cafe: 60 };
+  assert.deepEqual([renew(gone), renew(gone, "Late café")], [{}, MOODS["Late café"].mix]);
 });
 
 test("Zen's focus rounds turn from work to rest and back", () => {

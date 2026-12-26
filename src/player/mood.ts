@@ -5,7 +5,7 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { pauseNow, players, sleepFade } from "./engine";
 import { strength, useSound } from "./sound";
-import { MOODS, RATE, SOUND_IDS, under, type Mix, type SoundId } from "./sounds";
+import { LEAD, MOODS, RATE, RECORDED, renew, SOUND_IDS, TUNES, under, type Mix, type SoundId } from "./sounds";
 import { usePlayer } from "./store";
 import type { Breath, Plan } from "./zenTime";
 
@@ -30,7 +30,10 @@ type ZenState = {
 /** Zen mode (ui/zen.tsx): only the sounds, with a mix of their own. */
 export const useZen = create<ZenState>()(
   persist((): ZenState => ({ on: false, out: false, going: true, mood: "Golden wood", mix: MOODS["Golden wood"].mix, volume: 0.7, view: 0, mode: "rest", breath: "calm", plan: "usual", since: 0, gone: 0, task: "", until: 0, kept: 0, fade: 1 }), {
-    name: "kairos.zen", partialize: ({ mood, mix, volume, view, mode, breath, plan, task }) => ({ mood, mix, volume, view, mode, breath, plan, task }),
+    name: "kairos.zen", version: 5, migrate: (old, from) => { // 3 and 4 were never released
+      const z = old as ZenState;
+      return { ...z, mix: from > 2 ? MOODS[z.mood]?.mix ?? z.mix : renew(z.mix ?? {}, z.mood) };
+    }, partialize: ({ mood, mix, volume, view, mode, breath, plan, task }) => ({ mood, mix, volume, view, mode, breath, plan, task }),
   }),
 );
 
@@ -40,7 +43,7 @@ export function soundsOut(out: boolean) {
   useZen.setState(out ? { out, going: true, until: 0, kept: 0, fade: 1 } : { out });
 }
 
-type Voice = { gain: GainNode; src: AudioBufferSourceNode | null };
+type Voice = { gain: GainNode; src: AudioBufferSourceNode[] };
 let ctx: AudioContext | null = null;
 let sum: GainNode; // all the sounds together
 let master: GainNode; // how loud they are
@@ -52,24 +55,38 @@ let rest: ReturnType<typeof setTimeout> | undefined;
 let tidy: ReturnType<typeof setTimeout> | undefined;
 const KEEP = 60_000; // ms that a sound stays ready after it's turned off
 const voices = new Map<SoundId, Voice>();
-const loops = new Map<SoundId, AudioBuffer>(); // 4 to 14 MB each, so one that has been off for a while is made again when it's wanted
+const loops = new Map<SoundId, AudioBuffer[]>(); // 10 to 40 MB each, so one that has been off for a while is made again when it's wanted
 
 function start(id: SoundId) {
   const v = voices.get(id);
-  const buffer = loops.get(id);
-  if (!v || v.src || !buffer) return;
-  v.src = new AudioBufferSourceNode(ctx!, { buffer, loop: true });
-  v.src.connect(v.gain);
-  v.src.start(0, Math.random() * buffer.duration); // not the same thunder first every time
+  if (!v || v.src.length) return;
+  v.src = (loops.get(id) ?? []).map((buffer, i) => {
+    const real = RECORDED[id]?.[i];
+    const src = new AudioBufferSourceNode(ctx!, { buffer, loop: true, ...(real && { loopStart: LEAD, loopEnd: LEAD + real }) });
+    src.connect(v.gain);
+    src.start(0, real ? LEAD + (TUNES.includes(id) ? 0 : Math.random() * real) : Math.random() * buffer.duration); // not the same thunder first every time, but music from its beginning
+    return src;
+  });
 }
 
 function make(id: SoundId) {
+  const real = RECORDED[id];
+  if (real) {
+    const quick = new OfflineAudioContext(2, 1, RATE); // it only reads them, at a rate that takes a third less memory
+    Promise.all(real.map(async (_, i) => quick.decodeAudioData(await (await fetch(`/sounds/${id}${i || ""}.webm`)).arrayBuffer()))).then((all) => {
+      loops.set(id, all);
+      start(id);
+    }, console.error);
+    return;
+  }
   worker ??= new Worker(new URL("./sounds.worker.ts", import.meta.url), { type: "module" });
-  worker.onmessage = (e: MessageEvent<{ id: SoundId; pair: [Float32Array<ArrayBuffer>, Float32Array<ArrayBuffer>] }>) => {
-    const { id, pair } = e.data;
-    const buffer = ctx!.createBuffer(2, pair[0].length, RATE);
-    pair.forEach((c, i) => buffer.copyToChannel(c, i));
-    loops.set(id, buffer);
+  worker.onmessage = (e: MessageEvent<{ id: SoundId; all: Float32Array<ArrayBuffer>[][] }>) => {
+    const { id, all } = e.data;
+    loops.set(id, all.map((pair) => {
+      const buffer = ctx!.createBuffer(2, pair[0].length, RATE);
+      pair.forEach((c, i) => buffer.copyToChannel(c, i));
+      return buffer;
+    }));
     start(id);
   };
   worker.postMessage(id);
@@ -128,7 +145,7 @@ function apply() {
   for (const id of SOUND_IDS) {
     let v = voices.get(id);
     if (mix[id] && !v) {
-      v = { gain: new GainNode(ctx, { gain: 0 }), src: null };
+      v = { gain: new GainNode(ctx, { gain: 0 }), src: [] };
       v.gain.connect(sum);
       voices.set(id, v);
       if (loops.has(id)) start(id);
@@ -148,7 +165,7 @@ function apply() {
     const now = (z.on || z.out ? z : useSound.getState()).mix;
     for (const [id, v] of voices) {
       if (now[id]) continue;
-      v.src?.stop();
+      v.src.forEach((s) => s.stop());
       v.gain.disconnect();
       voices.delete(id);
     }

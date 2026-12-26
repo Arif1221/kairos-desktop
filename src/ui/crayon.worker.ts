@@ -7,8 +7,8 @@ import { isPixel, loop, type PixelId } from "./pixelArt";
 
 /** The background that's wanted. A pixel-art loop also says how many `dots` it has, across and down; your own GIF comes as a `file`. */
 export type Want = { id: DrawnId | PixelId | LiveId | StillId | "own"; file?: Blob; w: number; h: number; dots: [number, number]; accent: [number, number, number]; day: boolean; blur: number };
-/** The next frame: the drawing's own time, and the music. */
-export type Tick = { t: number; dt: number; level: number; kick: number };
+/** The music, and how fast it moves now: 0 is still. While it moves, one comes at least every second. */
+export type Tick = { speed: number; level: number; kick: number };
 
 const FADE = 0.9;
 let g: OffscreenCanvasRenderingContext2D;
@@ -18,12 +18,37 @@ let frame: Frame | null = null;
 let free: (() => void) | undefined; // of the one that's shown
 let old: ImageBitmap | null = null;
 let left = 0;
+let smooth = false; // a live wallpaper or a GIF; the hand-made ones have fewer frames
 let haze = 0; // the blur of each frame; a crayon drawing has it painted in
-let last: Tick = { t: 0, dt: 0, level: 0, kick: 0 };
+let now: Tick = { speed: 0, level: 0, kick: 0 };
+let t = 4, pace = 0; // the drawing's own time, and how fast that goes
+let asked = 0, turn = 0, shown = 0, heard = 0, rested = 0, gap = 1000 / 60; // ms between two turns of the screen
 
-function show() {
+/** Frames keep step with the screen, or some would stay longer than others: that looks like a stutter, however many there are. */
+function step(at: number) {
+  asked = 0;
+  if (turn && at - turn < 40) gap += (at - turn - gap) * 0.1;
+  turn = at;
+  const each = Math.max(1, Math.ceil(1000 / (smooth ? 61 : 25) / gap - 0.3)); // smooth: 48 to 75 a second, whatever the screen has
+  if (at - shown < (each - 0.5) * gap) return wake();
+  const dt = shown ? Math.min(0.1, (at - shown) / 1000) : 0;
+  shown = at;
+  const speed = at - heard > 1500 ? 0 : now.speed; // nobody is looking
+  pace += (speed - pace) * (1 - Math.exp(-dt / 0.3));
+  if (Math.abs(speed - pace) < 0.004) pace = speed;
+  t += dt * pace;
+  rested = pace ? 0 : rested + dt;
+  show(dt);
+  if (old || rested < 1) wake(); // some more of the same moment: a live one is made in parts (liveArt.ts)
+  else (shown = turn = 0);
+}
+function wake() {
+  asked ||= requestAnimationFrame(step);
+}
+
+function show(dt: number) {
   if (!frame) return;
-  if (frame(g, last.t, last) === false) return;
+  if (frame(g, t, now) === false) return;
   if (haze) {
     // A little bigger than the window, or its edges would blur into black.
     const { width: w, height: h } = g.canvas, over = haze * 2;
@@ -32,7 +57,7 @@ function show() {
     g.filter = "none";
   }
   if (!old) return;
-  left -= last.dt / FADE;
+  left -= dt / FADE;
   g.globalAlpha = Math.max(0, left);
   g.drawImage(old, 0, 0, g.canvas.width, g.canvas.height);
   g.globalAlpha = 1;
@@ -103,7 +128,9 @@ async function paint(mine: Want) {
       free?.();
       free = (own ?? drawn)?.free;
       haze = drawn ? 0 : mine.blur;
-      show();
+      smooth = mine.id === "own" || isLive(mine.id);
+      show(0);
+      (rested = 0), wake();
       return self.postMessage("done");
     }
     await new Promise((r) => setTimeout(r)); // the old picture goes on in between
@@ -114,5 +141,5 @@ async function paint(mine: Want) {
 self.onmessage = ({ data }: MessageEvent<{ canvas?: OffscreenCanvas; want?: Want; tick?: Tick }>) => {
   if (data.canvas) g = data.canvas.getContext("2d", { alpha: false })!;
   if (data.want) void paint((want = data.want));
-  if (data.tick) (last = data.tick), show();
+  if (data.tick) (now = data.tick), (heard = performance.now()), (rested = 0), wake();
 };

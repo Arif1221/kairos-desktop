@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { NEWS, useSeen } from "../lib/seen";
 import { pickOwnPics } from "../library/ownPics";
 import { LOOKS, useSettings, type Values } from "../theme/settings";
-import { Sheet, type BackId } from "./backdrop";
+import { type BackId } from "./backdrop";
 import { showBoard } from "./board";
 import { backPic, Part, Pick } from "./controls";
 import { IPlus, IClose, IForward, IRain, ISearch } from "./icons";
@@ -18,7 +18,7 @@ const CLAIMS: [BackId, string, string][] = [
   ["ocean", "Every song you can think of.", "Songs, albums and videos from YouTube Music, in an app made for your desktop."],
   ["aurora", "No ads. No\u00a0account.", "There's nothing to sign up for. What you play stays on this PC."],
   ["room", "Lyrics made for singing.", "Word by word, in seven styles, with a translation if you want one."],
-  ["glass", "Rain, whenever you like.", "Twelve sounds to mix with your music, and a Zen mode for when it should stop."],
+  ["glass", "Rain, whenever you like.", "Real recordings to mix with your music, and a Zen mode for when it should stop."],
   ["coast", "Whole worlds behind it.", "They move with the music in the colours of the cover. Your own GIFs can too."],
   ["silk", "Kairos.", "It's Greek for the right moment. This one is yours."],
 ];
@@ -122,12 +122,12 @@ export function News() {
     <dialog ref={box} tabIndex={-1} className="ask sheet news" aria-label="What's new in Kairos" onCancel={(e) => (e.preventDefault(), close())} onKeyDown={(e) => e.stopPropagation()} onPointerDown={(e) => e.target === box.current && close()}>
       <header><h2>Kairos has new tricks</h2><button className="icon-btn" aria-label="Close" onClick={close}><IClose size={20} /></button></header>
       <div className="news-grid">
-        <Tile className="big" art={<Sheet id="farm" view="watch" idle />} title="Every song has its own place" text="Eleven new backgrounds, from a lantern stag to whales above the clouds. By song gives each song one of its own." go="Turn on By song" run={() => set({ back: "song" })} />
-        <Tile className="wide" art={<><img src="/pics/grove.webp" alt="" /><span className="way way-breathe"><i /><i /><i /></span></>} title="A calmer Zen mode" text="Eight new scenes, a flower to breathe with and a dial to focus by." go="Enter Zen" run={() => setZen(true)} />
-        <Tile className="wide" art={<img src="/pics/cafe.webp" alt="" />} title="Is your PC an older one?" text="Performance mode keeps the look and stops the movement, so Kairos stays light." go="Turn it on" run={() => set({ perf: "on" })} />
+        <Tile className="big" art={<View id="study" going />} title="A Zen mode worth staying in" text="21 scenes that look and sound like the place they show, and a new layout that keeps out of their way." go="Enter Zen" run={() => setZen(true)} />
+        <Tile className="wide" art={<img src="/pics/thunder.webp" alt="" />} title="The sounds are real now" text="Rain, waves, thunder, a café and more, from real recordings. Mix them with your music." go="Pick a mood" run={() => showBoard("moods")} />
+        <Tile className="wide" art={<img src="/pics/camp.webp" alt="" />} title="Three new backgrounds" text="A desk by the window, a tent in the rain and distant thunder." go="Sit at the desk" run={() => set({ back: "study" })} />
       </div>
       <ul className="news-more">
-        <li><button onClick={then(() => showBoard("moods"))}><IRain size={22} /><span><b>Moods and sounds</b>Rain, fire or a train with your music</span></button></li>
+        <li><button onClick={then(() => set({ back: "song" }))}><IRain size={22} /><span><b>A background for every song</b>By song gives each one a place of its own</span></button></li>
         <li><button onClick={then(() => void pickOwnPics().then((p) => p && set({ back: "mine", mine: p.id })))}><IPlus size={22} /><span><b>Your own GIFs</b>Behind the app, the lyrics and Zen mode</span></button></li>
       </ul>
     </dialog>

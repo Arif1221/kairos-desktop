@@ -79,7 +79,7 @@ export async function downloadUpdate() {
 export const installUpdate = () => invoke("update_install").catch((e) => useUpdate.setState({ stage: "failed", error: String(e) }));
 
 /** The project's pages on GitHub. */
-export const openRepo = (page: "releases" | "tree/main") => void openUrl(`https://github.com/${REPO}/${page}`);
+export const openRepo = (page: "releases" | "tree/main" | "blob/main/CREDITS.md") => void openUrl(`https://github.com/${REPO}/${page}`);
 
 /** The person who makes Kairos. */
 export const MAKER = {

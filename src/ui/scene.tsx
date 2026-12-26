@@ -29,7 +29,7 @@ export const useViews = () => {
   return [["auto", "By song"], ...(own ? [["mine", "Your GIFs"]] : []), ...Object.entries(VIEW_NAMES)] as [Values["scene"], string][];
 };
 
-const MOST = 1.6e6; // dots in one frame; past that a scene is drawn a little smaller and stretched
+const MOST = 2.1e6; // dots in one frame; past that a scene is drawn a little smaller and stretched
 const FADE = 0.9;
 const LEAST = 12; // ms between two frames
 

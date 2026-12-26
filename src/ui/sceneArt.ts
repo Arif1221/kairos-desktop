@@ -92,21 +92,23 @@ function corners(g: G, w: number, h: number, a = 0.5) {
   g.fillStyle = f;
   g.fillRect(0, 0, w, h);
 }
+/** A fir: branches that hang down, with their needles. */
 const pine = (g: G, x: number, y: number, s: number) => {
+  const odd = (n: number) => Math.abs(Math.sin(n * 12.9898 + x * 0.37) * 43758.5453) % 1, tiers = Math.round(clamp(s / 16, 14, 30)); // a big one is close by
   g.beginPath();
-  g.moveTo(x, y - s);
-  for (let i = 1; i <= 4; i++) {
-    const w = s * 0.085 * i;
-    g.lineTo(x + w, y - s + (s * i) / 4.3);
-    g.lineTo(x + w * 0.5, y - s + (s * i) / 4.3 - s * 0.02);
-  }
-  g.lineTo(x + s * 0.03, y);
-  g.lineTo(x - s * 0.03, y);
-  for (let i = 4; i >= 1; i--) {
-    const w = s * 0.085 * i;
-    g.lineTo(x - w * 0.5, y - s + (s * i) / 4.3 - s * 0.02);
-    g.lineTo(x - w, y - s + (s * i) / 4.3);
-  }
+  g.rect(x - s * 0.008, y - s * 0.97, s * 0.016, s * 0.97);
+  for (const side of [-1, 1])
+    for (let i = 0; i < tiers; i++) {
+      const k = i * 2 + (side + 1) / 2, down = (i + 0.2 + odd(k) * 0.6) / tiers, from = y - s + down * s * 0.9, long = s * (0.02 + down * 0.27) * (0.65 + odd(k + 50) * 0.5), hang = s * (0.014 + down * 0.026), needles = Math.max(3, Math.min(40, Math.round(long / 3)));
+      g.moveTo(x, from - s * 0.012);
+      g.lineTo(x + side * long, from + long * 0.42);
+      for (let n = needles; n >= 0; n--) {
+        const at = (n / needles) * long;
+        g.lineTo(x + side * at, from + at * 0.42 + hang * (0.5 + odd(k + n * 7) * 0.9));
+        if (n) g.lineTo(x + side * (at - (long / needles) * 0.5), from + at * 0.4 + hang * 0.2);
+      }
+      g.closePath();
+    }
   g.fill();
 };
 
@@ -470,8 +472,14 @@ function fire(o: Paint): Frame {
     light(g, glow((a) => `rgb(255 140 60 / ${a})`), fx, ground - 8 * u, 40 * u, 0.2);
     g.globalCompositeOperation = "source-over";
     wash(g, 0, ground, w, h - ground, [[0, c(9, 36, -10)], [1, c(4, 36, -20)]]);
+    for (let i = 0; i < 2600; i++) { // earth, needles and small stones; the ones near the fire are lit
+      const y = ground + r() ** 1.5 * (h - ground), x = r() * w, near = Math.exp(-Math.hypot((x - fx) / (24 * s), (y - fy) / (9 * s))), big = (0.1 + r() ** 4 * 0.5) * u * (0.5 + (y - ground) / (h - ground));
+      g.fillStyle = r() < 0.5 ? "rgb(0 0 0 / 0.35)" : r() < 0.25 + near ? `rgb(255 156 82 / ${0.05 + near * 0.42 * r()})` : c(18, 30, -8, 0.5);
+      g.fillRect(x, y, big * (1 + r() * 2.5), big * 0.55);
+    }
     grass(g, o, w, ground + 0.6 * u, 420, 2.2 * u, c(8, 36, -12));
-    for (let i = 0; i < 150; i++) { // blades that catch the light, fewer the further from the fire
+    for (let k = 1; k < 6; k++) grass(g, o, w, ground + ((h - ground) * k) / 5, 260, (1.4 + k * 0.5) * u, c(9 - k, 36, -12));
+    for (let i = 0; i < 420; i++) { // blades that catch the light, fewer the further from the fire
       const off = (r() + r() - 1) * 40 * s, x = fx + off, y = ground + r() * (h - ground), near = 1 - Math.abs(off) / (40 * s);
       g.strokeStyle = `rgb(255 158 78 / ${0.34 * near * r()})`;
       g.lineWidth = 0.16 * u;
@@ -504,6 +512,16 @@ function fire(o: Paint): Frame {
     shape(inside, -1.6, 0, 1, -11.4, 5.6, 0);
     shape(c(44, 62, 4), 5.6, 0, 1, -11.4, 7.6, -1.4);
     shape("rgb(60 26 20)", 0.4, 0, 0.6, -2.4, 2.4, -3.2, 4.2, -1.6, 4.4, 0); // someone's bag
+    g.save(); // the cloth: a weave, and folds that run down from the poles
+    (g.beginPath(), g.moveTo(tx - 17 * s, ty), g.lineTo(tx - 9 * s, ty - 12.6 * s), g.lineTo(tx + s, ty - 14 * s), g.lineTo(tx + 12 * s, ty), g.clip());
+    for (let i = 0; i < 46; i++) {
+      const left = i % 3 === 0, x = tx + (left ? -17 + r() * 9 : -8 + r() * 20) * s;
+      g.strokeStyle = r() < 0.5 ? `rgb(255 226 180 / ${0.05 + r() * 0.08})` : `rgb(20 8 20 / ${0.08 + r() * 0.14})`;
+      g.lineWidth = (0.1 + r() * 0.5) * s;
+      (g.beginPath(), g.moveTo(tx + (left ? -9 + r() * 6 : 1) * s, ty - (left ? 13 : 14) * s), g.quadraticCurveTo((tx + x) / 2 + (r() - 0.5) * 2 * s, ty - 6 * s, x, ty), g.stroke());
+    }
+    for (let i = 0; i < 1500; i++) (g.fillStyle = i % 2 ? "rgb(255 240 210 / 0.05)" : "rgb(10 4 16 / 0.09)"), g.fillRect(tx + (r() * 29 - 17) * s, ty - r() * 14 * s, 0.12 * s, 0.5 * s);
+    g.restore();
     g.strokeStyle = "rgb(70 30 24 / 0.4)";
     (g.beginPath(), g.moveTo(tx + s, ty - 14 * s), g.lineTo(tx - 4.6 * s, ty), g.moveTo(tx + s, ty - 14 * s), g.lineTo(tx + 9 * s, ty), g.stroke());
     g.globalCompositeOperation = "lighter";
@@ -512,10 +530,13 @@ function fire(o: Paint): Frame {
     // Stones around the fire.
     for (let i = 0; i < 11; i++) {
       const k = (i / 11) * TAU, x = fx + Math.cos(k) * 9.6 * s, y = fy + 1.2 * s + Math.sin(k) * 2.4 * s, big = (1 + r() * 0.6) * s;
-      g.fillStyle = c(13 + r() * 5, 20, -8);
-      (g.beginPath(), g.ellipse(x, y, big * 1.2, big * 0.8, 0, 0, TAU), g.fill());
-      g.fillStyle = "rgb(255 160 84 / 0.4)";
-      (g.beginPath(), g.ellipse(x - Math.cos(k) * big * 0.5, y - big * 0.3, big * 0.6, big * 0.32, 0, 0, TAU), g.fill());
+      const face = g.createRadialGradient(x - Math.cos(k) * big * 0.9, y - big * 0.5, 0, x, y, big * 1.5); // lit from the fire's side
+      [[0, "rgb(236 146 84)"], [0.35, "rgb(124 74 54)"], [0.75, c(12, 20, -8)], [1, c(5, 20, -8)]].forEach(([at, ink]) => face.addColorStop(at as number, ink as string));
+      g.fillStyle = face;
+      g.beginPath();
+      for (let n = 0; n < 9; n++) g.lineTo(x + Math.cos((n / 9) * TAU) * big * (1.05 + r() * 0.3), y + Math.sin((n / 9) * TAU) * big * (0.7 + r() * 0.22));
+      g.fill();
+      for (let n = 0; n < 16; n++) (g.fillStyle = n % 2 ? "rgb(255 206 160 / 0.14)" : "rgb(0 0 0 / 0.25)"), g.fillRect(x + (r() - 0.5) * big * 1.6, y + (r() - 0.5) * big, 0.16 * s, 0.12 * s);
     }
     corners(g, w, h, 0.5);
   });
@@ -529,6 +550,22 @@ function fire(o: Paint): Frame {
     g.quadraticCurveTo(x, fy + wide * 0.4, x - wide, fy);
     g.fill();
   };
+  // Flames are soft: they're drawn small, and stretched. The logs have bark, and embers in their cracks.
+  const small = 1, bw = 26 * s, bh = 34 * s, blaze = sheet(bw / 2.6 / small + 1, bh / 2.6 / small + 1, () => {}), bg = blaze.getContext("2d")!;
+  const logs = sheet(20 * s, 9 * s, (g) => {
+    g.translate(10 * s, 4.5 * s);
+    for (const k of [-1, 1]) {
+      const at = (n: number, off: number) => [(-k * 7 + k * 12 * n) * s + off * 0.25 * k * s, (1.4 - 2.8 * n) * s + off * s] as const;
+      g.lineCap = "round";
+      for (const [wide, ink, off] of [[2.2, "#120a09", 0], [1.5, "#2a1710", -0.25], [0.6, "#5a2f1a", -0.6]] as const) (g.strokeStyle = ink), (g.lineWidth = wide * s), g.beginPath(), g.moveTo(...at(0, off)), g.lineTo(...at(1, off)), g.stroke();
+      for (let i = 0; i < 70; i++) {
+        const n = r() * 0.96, off = (r() - 0.5) * 1.8, hot = Math.abs(n - 0.55) < 0.3 && r() < 0.4;
+        g.strokeStyle = hot ? `rgb(255 ${90 + r() * 90} 30 / ${0.4 + r() * 0.5})` : r() < 0.6 ? "rgb(4 2 2 / 0.7)" : "rgb(150 86 50 / 0.35)";
+        g.lineWidth = (0.06 + r() * 0.14) * s;
+        (g.beginPath(), g.moveTo(...at(n, off)), g.lineTo(...at(n + 0.04 + r() * 0.08, off + (r() - 0.5) * 0.2)), g.stroke());
+      }
+    }
+  });
   const puff = glow((a) => c(60, 16, 0, a)), fly = glow((a) => `rgb(214 255 130 / ${a})`);
   const flies = Array.from({ length: 16 }, () => ({ x: r() * w, y: ground - (r() * 14 - 5) * u, at: r() * TAU, v: 0.2 + r() * 0.3 }));
   const sparks: { x: number; y: number; vx: number; vy: number; age: number; long: number }[] = [];
@@ -562,15 +599,21 @@ function fire(o: Paint): Frame {
       const k = (t * 0.07 + i / 9) % 1;
       light(g, puff, fx + (Math.sin(k * 5 + i) * 2 + k * 9) * s, fy - (12 + k * 46) * s, (3 + k * 13) * s, 0.13 * Math.sin(k * Math.PI));
     }
-    g.strokeStyle = "#1a0f0c";
-    g.lineWidth = 2.1 * s;
-    g.lineCap = "round";
-    for (const k of [-1, 1]) (g.beginPath(), g.moveTo(fx - k * 7 * s, fy + 1.4 * s), g.lineTo(fx + k * 5 * s, fy - 1.4 * s), g.stroke());
+    g.drawImage(logs, fx - 10 * s, fy - 4.5 * s);
     g.globalCompositeOperation = "lighter";
     const wave = (k: number, v: number) => Math.sin(t * v + k * 2.3) + 0.5 * Math.sin(t * v * 1.9 + k);
-    for (let k = 0; k < 5; k++) tongue(g, fx + (k - 2) * 2.1 * s, (3.1 - Math.abs(k - 2) * 0.5) * s, (15 - Math.abs(k - 2) * 3.6) * s * wild * (0.82 + 0.16 * wave(k, 5.2) + 0.24 * p.bands[k]), wave(k, 3.1) * 1.5 * s, "rgb(236 84 26 / 0.5)");
-    for (let k = 0; k < 3; k++) tongue(g, fx + (k - 1) * 2 * s, 2.3 * s, (10.5 - Math.abs(k - 1) * 2.8) * s * wild * (0.84 + 0.18 * wave(k + 7, 6.4)), wave(k + 3, 4) * 1.1 * s, "rgb(255 164 48 / 0.62)");
-    tongue(g, fx, 1.8 * s, 6 * s * wild * (0.9 + 0.1 * wave(2, 8)), wave(5, 5) * 0.5 * s, "rgb(255 236 170 / 0.8)");
+    bg.setTransform(1, 0, 0, 1, 0, 0);
+    bg.clearRect(0, 0, blaze.width, blaze.height);
+    bg.setTransform(blaze.width / bw, 0, 0, blaze.height / bh, ((bw / 2 - fx) * blaze.width) / bw, ((bh * 0.92 - fy) * blaze.height) / bh);
+    bg.globalCompositeOperation = "lighter";
+    for (let k = 0; k < 5; k++) tongue(bg, fx + (k - 2) * 2.1 * s, (3.1 - Math.abs(k - 2) * 0.5) * s, (15 - Math.abs(k - 2) * 3.6) * s * wild * (0.82 + 0.16 * wave(k, 5.2) + 0.24 * p.bands[k]), wave(k, 3.1) * 1.5 * s, "rgb(236 84 26 / 0.5)");
+    for (let k = 0; k < 7; k++) { // licks that come loose and go out
+      const up = (t * (0.7 + (k % 3) * 0.17) + k * 0.37) % 1, x = fx + (Math.sin(k * 2.7) * 3.4 * (1 - up) + wave(k, 2.6) * 0.9) * s, big = (1 - up) * (1.1 + (k % 2) * 0.5) * s;
+      light(bg, hot, x, fy - (5 + up * 15 * wild) * s, big * 1.5, Math.sin(up * Math.PI) * 0.7, 2.2);
+    }
+    for (let k = 0; k < 3; k++) tongue(bg, fx + (k - 1) * 2 * s, 2.3 * s, (10.5 - Math.abs(k - 1) * 2.8) * s * wild * (0.84 + 0.18 * wave(k + 7, 6.4)), wave(k + 3, 4) * 1.1 * s, "rgb(255 164 48 / 0.62)");
+    tongue(bg, fx, 1.8 * s, 6 * s * wild * (0.9 + 0.1 * wave(2, 8)), wave(5, 5) * 0.5 * s, "rgb(255 236 170 / 0.8)");
+    g.drawImage(blaze, fx - bw / 2, fy - bh * 0.92, bw, bh);
     owed += dt * (5 + 9 * p.level) + (p.kick > felt + 0.25 ? 9 : 0);
     felt = p.kick;
     for (; owed > 1; owed--) if (sparks.length < 90) sparks.push({ x: fx + (r() - 0.5) * 6 * s, y: fy - 5 * s, vx: (r() - 0.5) * 7 * s, vy: -(9 + r() * 17) * s, age: 0, long: 1.2 + r() * 2.2 });

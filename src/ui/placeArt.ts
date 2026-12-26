@@ -1,14 +1,12 @@
 // Places: skies, hills, a forest, a farm. They keep their own colours; only small things take the cover's.
 // What stands still in a moving one (grass, leaves, houses) is painted once, with great care, on up to two sheets (A and B). Wind and light then move over it cheaply.
+// Small things that fly (petals, leaves, a mill's vanes) are the `bits`: spot() says where each one is (its middle and half its size; v is passed on), bit() draws it there.
 
 type Colour = readonly [light: number, rich: number, turn: number];
-type Place = { colours: readonly Colour[]; code: string; sheets?: number };
+type Place = { colours: readonly Colour[]; code: string; sheets?: number; bits?: number };
 
 export const PLACE_HEAD = `
-uniform sampler2D A, B;
-#define HALF (R.x / R.y * .5)
 #define MAIN 6.2831853
-vec3 over(vec3 c, vec4 top) { return c * (1. - top.a) + top.rgb; }
 float ink(float d) { return smoothstep(.0009, -.0009, d); }
 float seg(vec2 p, vec2 a, vec2 b, float r, float s) { vec2 q = p - a, d = b - a; float h = clamp(dot(q, d) / dot(d, d), 0., 1.); return length(q - d * h) - mix(r, s, h); }
 float box(vec2 p, vec2 b) { vec2 d = abs(p) - b; return length(max(d, 0.)) + min(max(d.x, d.y), 0.); }
@@ -111,7 +109,7 @@ const PLAIN = [[8, 50, 0], [20, 50, 0], [36, 55, 0], [54, 60, 0], [70, 60, 0], [
 
 export const PLACES = {
   meadow: {
-    colours: PLAIN, sheets: 2,
+    colours: PLAIN, sheets: 2, bits: 35,
     code: `
 float crest(float x) { return .3 + .17 * exp(-pow((x - .04) * 2.3, 2.)) + .012 * sin(x * 9. + 1.) + .02 * noise(vec2(x * 7., 3.)); }
 float fore(float x) { return .13 + .22 * smoothstep(.1, .95, x) + .2 * smoothstep(-.15, -.95, x) + .02 * noise(vec2(x * 6., 8.)); }
@@ -139,31 +137,41 @@ vec4 sheet(int n, vec2 uv, vec2 p) {
   vec4 near = lawn(p.x, fore(p.x) - p.y, .05, 3., vec3(.02, .06, .03), vec3(.3, .44, .12), .62, 7.); return near.a > 0. ? near : c;
 }
 vec3 scene(vec2 uv, vec2 p) {
-  vec3 c = mix(vec3(.58, .76, .93), vec3(.1, .3, .64), smoothstep(.28, 1.05, p.y));
-  vec2 roll = vec2(clouds(p * 3. + T * .03, 2), clouds(p * 3. + 9. - T * .025, 2)) - .5;
-  vec4 sky = texture(B, vec2(uv.x + T * .0035, clamp(uv.y, .002, .998)) + roll * .012); c = over(c, sky);
   float low = min(crest(p.x), .5) - p.y, still_ = smoothstep(.07, .12, length((p - vec2(.05, crest(.04) + .08)) * vec2(1., .8))), w = wind(p);
-  vec4 land = texture(A, uv + vec2(w * .009 * still_ * smoothstep(-.03, .12, low), 0.));
-  land.rgb *= 1. + (smoothstep(.35, .7, clouds(vec2(p.x * 1.1 + T * .045, p.y * 2.), 2)) - .55) * .5 + w * .22; // shadows of clouds, and wind that turns the blades to the light
+  vec4 land = texture(A, uv + vec2(w * .009 * still_ * smoothstep(-.03, .12, low), 0.)); vec3 c = vec3(0);
+  if (land.a < .995) {
+    c = mix(vec3(.58, .76, .93), vec3(.1, .3, .64), smoothstep(.28, 1.05, p.y)); vec2 roll = vec2(clouds(p * 3. + T * .03, 2), clouds(p * 3. + 9. - T * .025, 2)) - .5;
+    c = over(c, texture(B, vec2(uv.x + T * .0035, clamp(uv.y, .002, .998)) + roll * .012));
+  }
+  if (land.a > 0.) land.rgb *= 1. + (smoothstep(.35, .7, clouds(vec2(p.x * 1.1 + T * .045, p.y * 2.), 2)) - .55) * .5 + w * .22; // shadows of clouds, and wind that turns the blades to the light
   c = over(c, land);
-  for (int i = 0; i < 13; i++) { // flowers right before your eyes
-    float f = float(i); vec2 h = hash2(vec2(f, 2.)), h2 = hash2(vec2(f, 5.)); float r = .022 + .05 * h.y * h.y;
-    vec2 at = vec2((fract(f * .381 + h.x * .2) * 2.3 - 1.15) * HALF, .02 + .32 * h2.x * smoothstep(.0, .8, abs(fract(f * .381 + h.x * .2) - .5) * 2.)); at.x += .016 * sin(T * .9 + f * 2.) + .02 * wind(at * 2.); at.y += .005 * sin(T * 1.3 + f);
-    vec2 q = p - at; float stem = smoothstep(.007, .0, abs(q.x + .02 * q.y)) * step(q.y, 0.); c = mix(c, vec3(.16, .3, .1), stem * .35);
-    q = spin(h.x * .8 - .4) * q; q.y *= 1.35; float a = cosmos(q / r, h2.y * 6., .34);
-    vec3 pink = mix(vec3(.86, .3, .56), vec3(1., .7, .84), h2.y); pink = mix(pink, C[4], .25);
-    c = mix(c, mix(pink * .8, pink, smoothstep(-r, r, q.y)), a * .86); c = mix(c, vec3(.98, .8, .32), smoothstep(r * .4, 0., length(q)) * .75);
-  }
-  for (int i = 0; i < 22; i++) { // what it plays: petals, more of them when it's loud
-    float f = float(i), life = T * (.05 + .02 * hash(vec2(f, 1.))) + f * .37, k = fract(life), high = hash(vec2(f, floor(life))); if (f > 13. + L * 14.) continue;
-    vec2 at = vec2(.175 - (HALF + .3) * k * (.75 + .4 * high), crest(.24) + .135 + (.02 + .42 * high) * sqrt(k) * (1. - .45 * k) + .035 * sin(k * 11. + f * 2.) * smoothstep(0., .3, k)), q = spin(T * .9 + f) * (p - at); q.x *= 1.9 + sin(T * 1.7 + f);
-    c = mix(c, mix(vec3(1., .74, .86), C[4], .5 * step(.6, high)), smoothstep(.0105, .006, length(q)) * smoothstep(0., .05, k) * smoothstep(1., .9, k) * .95);
-  }
   return c * (.96 + L * .06);
+}
+vec4 spot(float f, out vec4 v) {
+  if (f < 13.) { // flowers right before your eyes
+    vec2 h = hash2(vec2(f, 2.)), h2 = hash2(vec2(f, 5.)); float r = .022 + .05 * h.y * h.y;
+    vec2 at = vec2((fract(f * .381 + h.x * .2) * 2.3 - 1.15) * HALF, .02 + .32 * h2.x * smoothstep(.0, .8, abs(fract(f * .381 + h.x * .2) - .5) * 2.)); at.x += .016 * sin(T * .9 + f * 2.) + .02 * wind(at * 2.); at.y += .005 * sin(T * 1.3 + f);
+    v = vec4(at, r, 0.); float top = at.y + r * 1.4; return vec4(at.x, top * .5 - .01, r * 1.4, top * .5 + .01);
+  }
+  f -= 13.; float life = T * (.05 + .02 * hash(vec2(f, 1.))) + f * .37, k = fract(life), high = hash(vec2(f, floor(life))); // what it plays: petals, more of them when it's loud
+  v = vec4(vec2(.175 - (HALF + .3) * k * (.75 + .4 * high), crest(.24) + .135 + (.02 + .42 * high) * sqrt(k) * (1. - .45 * k) + .035 * sin(k * 11. + f * 2.) * smoothstep(0., .3, k)), k, high);
+  return vec4(v.xy, vec2(f > 13. + L * 14. ? 0. : .013));
+}
+vec4 bit(float f, vec4 v, vec2 p) {
+  vec4 b = vec4(0); vec2 q = p - v.xy;
+  if (f < 13.) {
+    vec2 h = hash2(vec2(f, 2.)), h2 = hash2(vec2(f, 5.)); float r = v.z; b = put(b, vec3(.16, .3, .1), smoothstep(.007, .0, abs(q.x + .02 * q.y)) * step(q.y, 0.) * .35);
+    q = spin(h.x * .8 - .4) * q; q.y *= 1.35; float a = cosmos(q / r, h2.y * 6., .34); vec3 pink = mix(mix(vec3(.86, .3, .56), vec3(1., .7, .84), h2.y), C[4], .25);
+    b = put(b, mix(pink * .8, pink, smoothstep(-r, r, q.y)), a * .86); b = put(b, vec3(.98, .8, .32), smoothstep(r * .4, 0., length(q)) * .75);
+  } else {
+    f -= 13.; q = spin(T * .9 + f) * q; q.x *= 1.9 + sin(T * 1.7 + f);
+    b = put(b, mix(vec3(1., .74, .86), C[4], .5 * step(.6, v.w)), smoothstep(.0105, .006, length(q)) * smoothstep(0., .05, v.z) * smoothstep(1., .9, v.z) * .95);
+  }
+  return b * vec4(vec3(.96 + L * .06), 1.);
 }`,
   },
   grove: {
-    colours: PLAIN, sheets: 1,
+    colours: PLAIN, sheets: 1, bits: 26,
     code: `
 float ground(float x) { return .2 + .035 * sin(x * 3. + 2.) + .05 * noise(vec2(x * 3., 1.)); }
 #define TRUNK (HALF * .34)
@@ -211,11 +219,6 @@ vec3 scene(vec2 uv, vec2 p) {
   c = over(c, land);
   c += vec3(.62, .55, .32) * beams * (.24 + L * .16 + K * .05) * (.6 + .6 * fog); c += vec3(.5, .36, .14) * exp(-far * 3.4) * .55;
   c = mix(c, vec3(.36, .42, .34), .3 * smoothstep(.34, .12, p.y) * smoothstep(.04, .2, p.y) * smoothstep(.3, .75, clouds(vec2(p.x * 2. - T * .04, p.y * 6.), 3)));
-  for (int i = 0; i < 26; i++) { // leaves coming down
-    float f = float(i); vec2 h = hash2(vec2(f, 77.)); float life = T * (.035 + .03 * h.x) + h.y, k = floor(life); vec2 at = vec2((hash(vec2(f, k)) * 2. - 1.) * HALF + .06 * sin(T * .7 + f * 4.) + fract(life) * .12, 1.05 - fract(life) * 1.0);
-    vec2 q = p - at; if (dot(q, q) > .0012) continue; float big = .006 + .011 * h.y * h.y; q = spin(T * (.5 + h.x) + f * 3.) * q; q.y *= 1.6 + 1.3 * sin(T * 1.6 + f * 2.);
-    c = mix(c, mix(vec3(.5, .06, .03), vec3(1., .42, .14), h.x * .5 + beams * .7), smoothstep(big, big * .55, length(q) + .25 * abs(q.x)) * .95);
-  }
   vec2 deer = (p - vec2(-.12, .27)) * vec2(1., .8); c += vec3(1., .86, .5) * (.2 + L * .22 + K * .08) * exp(-length(deer) * 9.);
   for (int i = 0; i < 7; i++) { // lanterns on strings; the music turns them up
     float f = float(i); vec2 h = hash2(vec2(f, 55.)); float x = (fract(f * .381 + .06) * 1.9 - .95) * HALF, y = .5 + .17 * h.x; if (abs(x - TRUNK) < .1) x -= .2; x += (.8 - y) * .09 * sin(T * (.5 + .2 * h.y) + f * 2.); vec2 q = p - vec2(x, y); float r = .015 + .008 * h.y;
@@ -223,10 +226,18 @@ vec3 scene(vec2 uv, vec2 p) {
     c += warm * on * .34 * exp(-length(q) * 17.); c = mix(c, mix(warm, vec3(1., .95, .75), smoothstep(r, 0., length(q))) * min(on + .25, 1.15), smoothstep(.0015, -.0015, box(q, vec2(r * .5, r * .75)) - r * .4)); c = mix(c, vec3(.1, .06, .03), smoothstep(.001, -.001, box(q - vec2(0., r * 1.15), vec2(r * .55, r * .12))));
   }
   float mote = stars(p * 26. + vec2(T * .05, T * .09), .07, .74); return c + vec3(1., .85, .5) * mote * beams * .8;
+}
+vec4 spot(float f, out vec4 v) { // leaves coming down
+  vec2 h = hash2(vec2(f, 77.)); float life = T * (.035 + .03 * h.x) + h.y, k = floor(life);
+  v = vec4((hash(vec2(f, k)) * 2. - 1.) * HALF + .06 * sin(T * .7 + f * 4.) + fract(life) * .12, 1.05 - fract(life) * 1.0, h); return vec4(v.xy, vec2(.035));
+}
+vec4 bit(float f, vec4 v, vec2 p) {
+  float big = .006 + .011 * v.w * v.w; vec2 q = spin(T * (.5 + v.z) + f * 3.) * (p - v.xy); q.y *= 1.6 + 1.3 * sin(T * 1.6 + f * 2.);
+  return put(vec4(0), mix(vec3(.5, .06, .03), vec3(1., .42, .14), v.z * .5 + .3 * exp(-length(p - vec2(-.12, .97)) * 1.2)), smoothstep(big, big * .55, length(q) + .25 * abs(q.x)) * .95);
 }`,
   },
   farm: {
-    colours: PLAIN, sheets: 1,
+    colours: PLAIN, sheets: 1, bits: 15,
     code: `
 const float SKYLINE = .3;
 #define HUT vec2(-.12, .262)
@@ -236,14 +247,14 @@ vec4 sheet(int n, vec2 uv, vec2 p) {
   float woods = SKYLINE + .012 + .03 * noise(vec2(p.x * 8., 7.)) * smoothstep(.1, .7, abs(p.x)) + .008 * noise(vec2(p.x * 90., 3.)); if (p.y < woods) c = vec4(.2, .055, .04, 1.);
   vec2 m = p - vec2(MILL.x, SKYLINE - .02); float up = m.y / (MILL.y - SKYLINE + .02); // the mill's tower
   if (up > 0. && up < 1.) { float wide = mix(.062, .012, up), t = abs(abs(m.x) - wide) - .0022; float rung = fract(up * 6.), z = abs(abs(m.x) - wide * abs(rung * 2. - 1.)) - .0012; t = min(t, min(z, abs(rung - .5) * .055 - .001 + step(wide, abs(m.x)))); t = min(t, abs(m.x) - .0012); float on = ink(t); if (on > 0.) c = vec4(mix(c.rgb, vec3(.09, .03, .025), c.a > 0. ? on : 1.), max(c.a, on)); }
-  vec3 g = grass(p.x, d, .013, 9.); if (g.z > 0.) c = vec4(mix(vec3(.045, .02, .018), vec3(.4, .16, .06), g.x * (.3 + .55 * exp(-d * 9.) + .35 * clouds(vec2(p.x * 4., d * 14.), 3)) + (g.y - .5) * .05), 1.);
+  vec3 g = grass(p.x, d, .013, 9.); if (g.z > 0.) c = vec4(mix(vec3(.045, .02, .018), vec3(.4, .16, .06), g.x * (.3 + .55 * exp(-d * 9.) + .35 * clouds(vec2(p.x * 4., d * 14.), 3)) + (g.y - .5) * .12) + vec3(.62, .25, .06) * smoothstep(.55, 1., g.x) * (.12 + .7 * exp(-d * 11.)) * g.y, 1.);
   vec2 q = (p - HUT) / .3; // the house: a gable towards us, its long side to the right
   float side = box(q - vec2(.44, .27), vec2(.3, .27)), front = max(max(abs(q.x + .17) - .31, -q.y), q.y - .54), gable = max(dot(vec2(abs(q.x + .17), q.y - 1.02), normalize(vec2(.5, .36))), .5 - q.y);
   float sag = .03 * sin((q.x - .1) * 3.4), roof = max(max(q.y - (1.02 - sag - .07 * smoothstep(-.17, .8, q.x)), .5 - q.y), max(-(q.x + .17 - (1.02 - q.y) * .72 * .98), q.x - (.8 + (1. - q.y) * .06)));
-  float plank = .82 + .18 * step(.12, fract(q.y * 17.)) + .22 * (noise(vec2(q.x * 7., floor(q.y * 17.) * 3.1)) - .5) + .1 * noise(q * vec2(60., 8.));
+  float plank = .82 + .18 * step(.12, fract(q.y * 17.)) + .22 * (noise(vec2(q.x * 7., floor(q.y * 17.) * 3.1)) - .5) + .1 * noise(q * vec2(60., 8.)) - .2 * smoothstep(.55, .8, clouds(q * vec2(5., 34.), 4)) - .3 * smoothstep(.035, .0, length(fract(q * vec2(3.1, 17.)) - .5) * .3) * step(.7, hash(floor(q * vec2(3.1, 17.))));
   if (side < 0.) c = vec4(vec3(.3, .115, .06) * plank * (.55 + .6 * q.x), 1.);
   if (min(front, gable) < 0.) c = vec4(vec3(.16, .062, .045) * plank, 1.);
-  if (roof < 0.) c = vec4(mix(vec3(.13, .05, .045), vec3(.62, .25, .1), smoothstep(.55, 1.02, q.y) * .8) * (.75 + .3 * step(.2, fract(q.y * 22. + .25 * sin(q.x * 30.))) + .3 * (noise(q * vec2(22., 26.)) - .5)), 1.);
+  if (roof < 0.) c = vec4(mix(vec3(.13, .05, .045), vec3(.62, .25, .1), smoothstep(.55, 1.02, q.y) * .8) * (.62 + .34 * smoothstep(.0, .5, fract(q.y * 26.)) * smoothstep(.0, .1, fract(q.x * 20. + .5 * mod(floor(q.y * 26.), 2.))) + .5 * (hash(floor(vec2(q.x * 20. + .5 * mod(floor(q.y * 26.), 2.), q.y * 26.))) - .4) + .2 * (noise(q * 60.) - .5)), 1.);
   float eave = abs(dot(vec2(abs(q.x + .17), q.y - 1.04), normalize(vec2(.5, .36)))) - .016; if (eave < 0. && q.y > .47 && q.y < 1.06 && abs(q.x + .17) < .42) c = vec4(.5, .2, .09, 1.);
   float porch = seg(q, vec2(-.56, .36), vec2(.12, .43), .022, .022); if (porch < 0.) c = vec4(.42, .17, .08, 1.); for (int i = 0; i < 4; i++) if (abs(q.x + .54 - float(i) * .19) < .011 && q.y < .38 && q.y > -.01) c = vec4(.1, .04, .03, 1.);
   float pipe = min(seg(q, vec2(.52, .9), vec2(.52, 1.16), .022, .022), min(seg(q, vec2(.52, 1.16), vec2(.6, 1.2), .022, .022), seg(q, vec2(.6, 1.2), vec2(.6, 1.28), .022, .03))); if (pipe < 0.) c = vec4(.1, .045, .04, 1.);
@@ -261,21 +272,28 @@ vec3 sky(vec2 p) {
   vec3 cloud = mix(vec3(.34, .07, .06), mix(vec3(1., .5, .1), vec3(1., .8, .3), exp(-y * 5.)), glow * smoothstep(.75, .05, y)); return mix(c, cloud, body * .88) + vec3(.5, .24, .04) * exp(-y * 13.);
 }
 vec3 scene(vec2 uv, vec2 p) {
-  vec3 c = sky(p); vec2 h = (p - HUT) / .3;
+  float w = wind(p); vec4 land = texture(A, uv + vec2(w * .005 * smoothstep(.24, .16, p.y), 0.)); vec3 c = vec3(0); if (land.a < .995) c = sky(p); vec2 h = (p - HUT) / .3;
   float rise = h.y - 1.28, thick = .035 + rise * .11, drift = .6 + rise * .34 + .16 * rise * (noise(vec2(rise * 1.6 - T * .35, 1.)) - .3); // smoke
   c = mix(c, vec3(.34, .15, .12), step(0., rise) * smoothstep(1.4, 0., rise) * smoothstep(thick, 0., abs(h.x - drift)) * (.3 + .5 * noise(vec2(h.x * 5., rise * 4. - T * .7))));
-  float w = wind(p); c = over(c, texture(A, uv + vec2(w * .005 * smoothstep(.24, .16, p.y), 0.)));
-  vec2 m = p - MILL; float turn = T * .55; // the mill's vanes
-  if (dot(m, m) < .042) { float r = length(m), a = atan(m.y, m.x) + turn, k = 8., s = (fract(a / MAIN * k) - .5) * MAIN / k * r; float vane = max(abs(s + .004) - (.004 + .1 * r), max(.094 - r, r - .185)), arm = max(abs(s) - .002, r - .18); c = mix(c, vec3(.11, .035, .03) + vec3(.2, .06, .01) * step(0., s), ink(min(vane, arm))); 
-    float shine = pow(abs(cos(atan(m.y, m.x) - .7)), 14.), groove = .5 + .5 * sin(r * 1500.); c = mix(c, vec3(.045, .02, .022) + vec3(.03, .014, .01) * groove + vec3(.75, .36, .14) * shine * (.35 + .4 * groove) * (1. + K * .4), ink(r - .084)); // a record in the middle
-    vec3 label = mix(C[3], C[4], step(.0, sin(a * 2.)) * .45) * 1.05; c = mix(c, label, ink(r - .03)); c = mix(c, vec3(.06, .02, .02), ink(abs(r - .02) - .0008) + ink(r - .004)); c += C[4] * .1 * exp(-r * 16.) * (L + K * .5); }
+  c = over(c, land);
   float lamp = .88 + .12 * noise(vec2(T * 1.6, 1.)) + L * .12, panes = 0.; // the windows
   for (int i = 0; i < 6; i++) { vec2 at = i == 0 ? vec2(-.17, .77) : i == 1 ? vec2(-.17, .545) : i == 2 ? vec2(-.38, .19) : i == 3 ? vec2(-.17, .2) : i == 4 ? vec2(.03, .19) : vec2(.44, .28), s = i < 2 ? vec2(.038, .062) : i == 5 ? vec2(.05, .065) : vec2(.047, .085), q = h - at; float on = smoothstep(.004, -.004, box(q, s)); on *= 1. - .85 * smoothstep(.007, .003, min(abs(q.x), abs(q.y))); panes = max(panes, on); c += vec3(1., .5, .12) * .16 * lamp * exp(-length(q) * 9.); }
   c = mix(c, mix(vec3(1., .62, .16), vec3(1., .9, .5), noise(h * 9.)) * lamp, panes);
   for (int i = 0; i < 2; i++) { vec2 q = p - vec2(.052 + float(i) * .022, .244); float r = length(q * vec2(1., 1.2)); c += vec3(1., .82, .5) * (.0016 / (r + .0016) * smoothstep(.1, 0., r) + .22 * exp(-r * 22.)) * (.85 + .15 * lamp); }
   c += vec3(.95, .42, .1) * .34 * lamp * exp(-pow((p.y - .222) * 38., 2.)) * exp(-pow((p.x - .1) * 5.4, 2.)) * (.6 + .5 * noise(p * vec2(90., 40.))); // light on the grass
-  for (int i = 0; i < 14; i++) { float f = float(i), life = T * (.03 + .03 * hash(vec2(f, 4.))) + f * .29; vec2 at = vec2((hash(vec2(f, floor(life))) * 2. - 1.) * HALF + .05 * sin(T * .5 + f), .02 + fract(life) * .55); float r = length(p - at); c += vec3(1., .6, .22) * smoothstep(.005, 0., r) * .8 * sin(fract(life) * 3.14); }
   return c;
+}
+vec4 spot(float f, out vec4 v) {
+  if (f < 1.) { v = vec4(MILL, 0., 0.); return vec4(MILL, vec2(.2)); }
+  f -= 1.; float life = T * (.03 + .03 * hash(vec2(f, 4.))) + f * .29; v = vec4((hash(vec2(f, floor(life))) * 2. - 1.) * HALF + .05 * sin(T * .5 + f), .02 + fract(life) * .55, fract(life), 0.); return vec4(v.xy, vec2(.006));
+}
+vec4 bit(float f, vec4 v, vec2 p) {
+  vec2 m = p - v.xy; float r = length(m); vec4 b = vec4(0);
+  if (f > .5) return vec4(vec3(1., .6, .22) * smoothstep(.005, 0., r) * .8 * sin(v.z * 3.14), 0.); // sparks
+  float a = atan(m.y, m.x) + T * .55, k = 8., s = (fract(a / MAIN * k) - .5) * MAIN / k * r; // the mill's vanes
+  float vane = max(abs(s + .004) - (.004 + .1 * r), max(.094 - r, r - .185)), arm = max(abs(s) - .002, r - .18); b = put(b, (vec3(.11, .035, .03) + vec3(.2, .06, .01) * step(0., s)) * (.7 + .6 * noise(vec2(s * 700., r * 34. + floor(a / MAIN * k) * 9.))), ink(min(vane, arm)));
+  float shine = pow(abs(cos(atan(m.y, m.x) - .7)), 14.), groove = .5 + .5 * sin(r * 1500.); b = put(b, vec3(.045, .02, .022) + vec3(.03, .014, .01) * groove + vec3(.75, .36, .14) * shine * (.35 + .4 * groove) * (1. + K * .4), ink(r - .084)); // a record in the middle
+  vec3 label = mix(C[3], C[4], step(.0, sin(a * 2.)) * .45) * 1.05; b = put(b, label, ink(r - .03)); b = put(b, vec3(.06, .02, .02), ink(abs(r - .02) - .0008) + ink(r - .004)); return b + vec4(C[4] * .1 * exp(-r * 16.) * (L + K * .5), 0.);
 }`,
   },
   above: {
@@ -322,10 +340,12 @@ vec3 scene(vec2 uv, vec2 p) {
       float body = smoothstep(.44, .7, f) * smoothstep(0., .06, up), near = exp(-length(p - sun) * 3.4); c = mix(c, mix(vec3(.2, .36, .66), vec3(1.), clamp((f - g) * -3.2 + .42 + near * .8, 0., 1.)), body * .92);
     } else { // the clouds from above
       c = mix(vec3(.05, .19, .3), vec3(.14, .4, .62), smoothstep(-.3, 0., up));
-      for (int i = 0; i < 9; i++) { // slices through them, the low ones first
+      vec3 heaps = vec3(0); float open_ = 1.;
+      for (int i = 8; i >= 0; i--) { // slices through them, the high ones first, until nothing shows through any more
         float f = float(i), deep = (.62 - f * .026) / (.014 - up); vec2 q = vec2(p.x * deep, deep + T * .07) * 1.15; float k = drift(q) - .74 - f * .045; if (k < 0.) continue;
-        c = mix(c, mix(vec3(.3, .46, .74), vec3(1., 1., 1.), clamp(f / 8. * .85 + k * .5 + .12, 0., 1.)), smoothstep(0., .05, k));
+        float on = smoothstep(0., .05, k); heaps += open_ * on * mix(vec3(.3, .46, .74), vec3(1., 1., 1.), clamp(f / 8. * .85 + k * .5 + .12, 0., 1.)); open_ *= 1. - on; if (open_ < .004) break;
       }
+      c = c * open_ + heaps;
       c = mix(vec3(.62, .88, 1.), c, smoothstep(0., .1, -up));
     }
     vec2 v = p - sun; float r = length(v), a = atan(v.y, v.x); c += vec3(.9, .96, 1.) * (smoothstep(.045, .03, r) + .55 * exp(-r * 9.) + .5 * exp(-r * (15. + 9. * sin(a * 16.) * sin(a * 7. + T * .1))) + exp(-abs(up) * 34.) * .3 * exp(-abs(v.x) * 2.));
@@ -342,38 +362,42 @@ vec3 scene(vec2 uv, vec2 p) {
 }`,
   },
   cliff: {
-    colours: PLAIN, sheets: 2,
+    colours: PLAIN, sheets: 2, bits: 5,
     code: `
 float ledge(float x) { return .56 + .02 * sin(x * 7.) - .05 * smoothstep(-.3, -.42, x) + .05 * smoothstep(.1, .7, x) + .008 * noise(vec2(x * 30., 2.)); }
 float brink(float y) { float d = .56 - y; return -.4 + .62 * d + .5 * d * d + .05 * (noise(vec2(y * 7., 4.)) - .5) + .03 * (noise(vec2(y * 26., 8.)) - .5); } // where the rock falls away
-vec3 rock(vec2 p, vec3 dark, vec3 light) { vec2 q = p * vec2(9., 3.4) + 2. * noise(p * 5.); float cut = clouds(q, 5), cut2 = clouds(q + vec2(-.22, .1), 5), slab = noise(vec2(floor(p.x * 26. + 3. * noise(p * 6.)), floor(p.y * 9. + 2. * noise(p * 5. + 7.)))); return mix(dark, light, clamp((cut - cut2) * 3.2 + .3 + slab * .35, 0., 1.)); }
 vec4 sheet(int n, vec2 uv, vec2 p) {
   if (n == 1) { vec2 q = vec2(uv.x * HALF * 2., p.y); return cumulus(q * vec2(1., 1.05) + vec2(0., 5.), normalize(vec2(-.35, .9)), mix(.72, 1.55, smoothstep(.0, .62, p.y)), vec3(.36, .5, .86), vec3(.95, .97, 1.)); }
   vec4 c = vec4(0); vec2 sun = normalize(vec2(-.6, .8));
   float wall = p.x - (HALF * .62 + .16 * smoothstep(1., .5, p.y) * (noise(vec2(p.y * 5., 3.)) - .3) - .16 * smoothstep(.75, .45, p.y) + .03 * noise(vec2(p.y * 22., 6.)) + .1 * smoothstep(.7, 1.05, p.y)); // the mountain behind
-  if (wall > 0.) { c = vec4(rock(p + 3., vec3(.07, .11, .24), vec3(.36, .42, .6)), 1.); }
-  float d = ledge(p.x) - p.y, in_ = p.x - brink(p.y);
+  float d = ledge(p.x) - p.y, in_ = p.x - brink(p.y); vec3 stone = vec3(0);
+  if (wall > 0. || in_ > 0. && d > 0.) { // layers that lean, cracks, and light on the edges
+    vec2 k = crags(vec2(p.x * 13. + p.y * 4., p.y * 9. - p.x * 5.)); float layers = noise(vec2(p.x * 3., p.y * 46. - p.x * 20. + 5. * noise(p * 7.)));
+    stone = mix(vec3(.05, .07, .14), vec3(.6, .6, .64), clamp(k.y * .85 + (layers - .5) * .35 + (k.x - .5) * .5, 0., 1.)) * (.86 + .28 * noise(p * 420.)); stone = mix(stone, vec3(.2, .27, .14), .55 * smoothstep(.52, .75, clouds(p * 17. + 3., 3)));
+  }
+  if (wall > 0.) c = vec4(stone * vec3(.62, .72, .95), 1.);
   vec2 t = p - vec2(-.31, .73); // the tree by the edge
-  float stem = min(seg(p, vec2(-.285, .54), vec2(-.3, .64), .01, .007), min(seg(p, vec2(-.3, .64), vec2(-.35, .72), .006, .003), seg(p, vec2(-.3, .63), vec2(-.265, .72), .005, .003))); if (stem < 0.) c = vec4(.18, .13, .12, 1.);
+  float stem = min(seg(p, vec2(-.285, .54), vec2(-.3, .64), .01, .007), min(seg(p, vec2(-.3, .64), vec2(-.35, .72), .006, .003), seg(p, vec2(-.3, .63), vec2(-.265, .72), .005, .003))); if (stem < 0.) c = vec4(mix(vec3(.1, .07, .06), vec3(.42, .32, .25), clamp(.5 - (p.x + .292) * 45. + .6 * (noise(p * vec2(420., 60.)) - .5), 0., 1.)), 1.);
   bool ground = in_ > 0. && d > 0.; float leafy = -1., many = 95.; vec3 dark = vec3(.02, .1, .09), light = vec3(.24, .56, .2);
   if (ground) leafy = clouds(p * vec2(14., 7.) + 2., 4) - .53 - d * .2, many = 90.; // moss on the rock
   else if (wall > 0.) leafy = clouds(p * vec2(6., 3.) + 4., 4) - .44 + .35 * smoothstep(.75, .5, p.y), many = 70., dark = vec3(.015, .07, .08), light = vec3(.12, .36, .2); // ivy
-  else if (p.x < -.1) leafy = .085 - length(t * vec2(.85, 1.15)) + .05 * (noise(p * 22.) - .5), dark = vec3(.02, .15, .07), light = vec3(.38, .78, .2); // the tree
-  else leafy = .05 - length((p - vec2(.2, .585)) * vec2(.8, 1.)) + .03 * (noise(p * 30.) - .5), dark = vec3(.015, .11, .08), light = vec3(.18, .5, .2); // a bush
+  else if (p.x < -.1) leafy = .083 - length(t * vec2(.85, 1.15)) + .06 * (noise(p * 24.) - .5) + .02 * noise(p * 60.), many = 165., dark = vec3(.02, .1, .05), light = vec3(.52, .8, .2); // the tree
+  else leafy = .05 - length((p - vec2(.2, .585)) * vec2(.8, 1.)) + .03 * (noise(p * 30.) - .5), many = 165., dark = vec3(.015, .09, .06), light = vec3(.18, .5, .2); // a bush
   vec4 leaves = foliage(p, leafy, many, dark, light, sun); if (leaves.a > 0.) c = leaves;
   vec2 h = p - vec2(-.05, .565); // the house
   float body = box(h - vec2(0., .035), vec2(.1, .042)), roof = max(abs(h.y - .098 + .16 * abs(h.x - .03)) - .0055, abs(h.x - .0) - .135), gable = max(h.y - (.095 - .16 * abs(h.x - .03)), max(.07 - h.y, abs(h.x) - .1));
-  if (min(body, gable) < 0.) c = vec4(mix(vec3(.66, .76, .98), vec3(.93, .96, 1.), smoothstep(.02, .035, h.x)) * (.9 + .1 * smoothstep(.0, .06, h.y)), 1.);
-  if (roof < 0.) c = vec4(mix(vec3(.72, .84, .98), vec3(1.), step(0., h.y - .098 + .16 * abs(h.x - .03))), 1.);
+  if (min(body, gable) < 0.) c = vec4(mix(vec3(.66, .76, .98), vec3(.93, .96, 1.), smoothstep(.02, .035, h.x)) * (.78 + .22 * smoothstep(-.005, .05, h.y)) * (.97 + .06 * clouds(h * 260., 3)) * (1. - .16 * smoothstep(.22, .0, fract(h.y * 150.)) * step(h.y, .078)) * (1. - .25 * smoothstep(.062, .078, h.y)), 1.);
+  if (roof < 0.) c = vec4(mix(vec3(.5, .58, .72), mix(vec3(.72, .42, .34), vec3(.93, .62, .48), smoothstep(.0, .2, fract(h.x * 150.))), step(0., h.y - .098 + .16 * abs(h.x - .03))), 1.);
+  for (int i = 0; i < 4; i++) { vec2 q = h - (i < 3 ? vec2(-.074 + float(i) * .024, .042) : vec2(.055, .033)), b = i < 3 ? vec2(.008, .016) : vec2(.017, .029); if (box(q, b + .0022) < 0.) c = vec4(.3, .33, .42, 1.); if (abs(q.x) < b.x + .004 && abs(q.y + b.y + .0028) < .0011) c = vec4(.97, .97, 1., 1.); } // frames and sills
   if (h.x < -.1 && h.x > -.135 && abs(h.y - .068) < .003) c = vec4(.8, .88, 1., 1.); if (abs(h.x + .131) < .0018 && h.y > 0. && h.y < .07) c = vec4(.8, .88, 1., 1.);
   if (abs(h.x + .06) < .001 && h.y > .1 && h.y < .19) c = vec4(.3, .38, .6, 1.); if (abs(h.y - .182 - .12 * (h.x + .06)) < .001 && abs(h.x + .06) < .032) c = vec4(.3, .38, .6, 1.);
   if (in_ > 0. && d > -.03) {
     vec3 g = grass(p.x, d, .011, 7.), f = heads(p.x, d, .0085, 7., .42 - .25 * clouds(vec2(p.x * 6., d * 9.), 2)); float shade = smoothstep(-.03, .05, p.x - .42 + d * .62 + .04 * noise(p * 14.)) , turf = smoothstep(.04, -.02, .02 + d * .34 - in_ * .55 + .16 * (clouds(p * vec2(11., 8.), 4) - .5));
-    if (d > 0.) c = vec4(rock(p, vec3(.07, .1, .22), vec3(.44, .5, .66)), 1.);
+    if (d > 0.) c = vec4(stone * (.6 + .5 * smoothstep(.2, .0, d)), 1.);
     if (ground && leaves.a > 0.) c = leaves;
     if (turf > .5 && g.z > 0.) {
       vec3 green = mix(vec3(.04, .2, .08), vec3(.55, .86, .22), clamp(g.x * .7 + .35 * clouds(vec2(p.x * 9., d * 18.), 3) + .3 * exp(-d * 14.), 0., 1.)); if (f.z > 0.) green = mix(vec3(.6, .7, .95), vec3(.97, .98, 1.), f.x + .4);
-      float path = abs(p.x - .05 - d * 1.05 - .05 * sin(d * 9.)) - .004 - d * .016; green = mix(green, vec3(.68, .74, .38) * (.8 + .3 * noise(p * 90.)), smoothstep(.004, -.004, path) * smoothstep(0., .03, d)); c = vec4(mix(green, green * vec3(.2, .34, .62), shade * .8), 1.);
+      float path = abs(p.x - .05 - d * 1.05 - .05 * sin(d * 9.)) - .003 - d * .018 + .012 * (noise(p * 60.) - .5) * (.3 + d); green = mix(green, mix(vec3(.42, .32, .2), vec3(.84, .72, .5), .55 * noise(p * vec2(150., 260.)) + .45 * noise(p * 34.)), smoothstep(.004, -.004, path) * smoothstep(0., .03, d)); c = vec4(mix(green, green * vec3(.2, .34, .62), shade * .8), 1.);
     }
   }
   return c;
@@ -381,27 +405,32 @@ vec4 sheet(int n, vec2 uv, vec2 p) {
 vec3 scene(vec2 uv, vec2 p) {
   vec3 c = mix(vec3(.42, .64, 1.), vec3(.1, .32, .9), smoothstep(.0, .9, p.y)); vec2 roll = vec2(clouds(p * 3.4 + T * .04, 2), clouds(p * 3.4 + 9. - T * .03, 2)) - .5;
   vec2 far = p - vec2(HALF * .2, .82); float r = length(far), disc = smoothstep(.1505, .1495, r); vec2 tilt = spin(-.42) * far; // another world, there by day too
-  float lit = smoothstep(-.11, .13, dot(far, vec2(-.6, .75))), bands = noise(vec2(tilt.y * 34. + .6 * noise(tilt * 22.), 2.)); vec3 world = mix(c, mix(vec3(.72, .82, 1.), mix(vec3(1.), C[4], .4), bands), .12 + .52 * lit); float ringR = length(tilt * vec2(1., 4.6)), ring = smoothstep(.2, .204, ringR) * smoothstep(.285, .28, ringR) * (.45 + .55 * noise(vec2(ringR * 120., 1.)));
+  float lit = smoothstep(-.11, .13, dot(far, vec2(-.6, .75))), bands = 0., storm = 0.; if (r < .152) { vec2 z = tilt / .15; z.x = asin(clamp(z.x / sqrt(max(1. - z.y * z.y, .02)), -1., 1.)) + T * .01; float curl = clouds(z * vec2(2.2, 9.), 4); bands = clouds(vec2(z.x * .9 + curl * 1.6, z.y * 7. + curl * 1.5 + 4.), 4); storm = smoothstep(.16, .05, length((z - vec2(.34 + T * .01, -.34)) * vec2(1., 2.1)) + .04 * curl); }
+  vec3 world = mix(c, mix(mix(mix(vec3(.56, .5, .66), vec3(.96, .8, .68), smoothstep(.34, .5, bands)), vec3(1., .96, .9), smoothstep(.5, .68, bands)), mix(C[4], vec3(1., .72, .56), .5), storm * .8) * (.62 + .45 * smoothstep(-.08, .13, dot(far, vec2(-.6, .75)))), .16 + .66 * lit); float ringR = length(tilt * vec2(1., 4.6)), ring = smoothstep(.2, .204, ringR) * smoothstep(.285, .28, ringR) * (.12 + .88 * noise(vec2(ringR * 120., 1.)) * (.6 + .4 * noise(vec2(ringR * 420., 4.)))) * smoothstep(.0015, .004, abs(ringR - .257));
   c = mix(c, vec3(.86, .92, 1.), ring * .5 * (1. - disc)); c = mix(c, world, disc); c = mix(c, vec3(.93, .96, 1.), ring * .62 * disc * step(tilt.y, 0.));
   c = over(c, texture(B, vec2(uv.x + T * .003, clamp(uv.y, .002, .998)) + roll * .014)); float w = wind(p * 1.4);
   for (int i = 0; i < 4; i++) { // balloons, in the colours of the cover
     float f = float(i), big = .062 - f * .013; vec2 at = vec2(mod(T * (.006 - f * .001) + f * .53 + .35, HALF * 2.4) - HALF * 1.2, .6 + .1 * sin(f * 2.3 + 1.) + .012 * sin(T * .35 + f * 2.) - f * .03), q = (p - at) / big; if (dot(q, q) > 6.) continue;
-    float bag = q.y > -.35 ? length(q) - 1. : max(abs(q.x) - .94 - (q.y + .35) * .62, -1.55 - q.y), e = .02 / (big * 14.), side = clamp(q.x / max(sqrt(max(1. - q.y * q.y * step(-.35, q.y), .08)), .1), -1., 1.), strip = step(0., sin(asin(side) * 6. + .8)); vec3 cloth = mix(C[3], mix(C[4], vec3(1.), .55), strip) * (.62 + .5 * smoothstep(1.1, -.9, q.x - q.y * .5));
-    c = mix(c, cloth, smoothstep(e, -e, bag)); c = mix(c, vec3(.3, .2, .16), smoothstep(e, -e, box(q + vec2(0., 2.05), vec2(.2, .15)))); c = mix(c, vec3(.25, .2, .2), .7 * smoothstep(.04, .0, abs(abs(q.x) - .27 - (q.y + 1.9) * .1)) * step(q.y, -1.5) * step(-1.9, q.y)); c += vec3(1., .6, .2) * exp(-length(q + vec2(0., 1.3)) * 3.) * smoothstep(.5, 1., sin(T * .5 + f * 2.)) * .35 * smoothstep(e, -e, bag);
+    float k = max(-.35 - q.y, 0.), wide = q.y > -.35 ? sqrt(max(1. - q.y * q.y, 0.)) : .937 - .374 * k - .207 * k * k, bag = max(abs(q.x) - wide, -1.55 - q.y), e = .02 / (big * 14.), side = clamp(q.x / max(wide, .05), -1., 1.); if (q.y > .3) bag = length(q) - 1.;
+    float gore = asin(side) * 6. + .8, strip = smoothstep(-.12, .12, sin(gore)), fold = abs(sin(gore)); // each strip of cloth bulges between its seams
+    vec3 cloth = mix(C[3], mix(C[4], vec3(1., .97, .92), .7), strip) * (.34 + .78 * smoothstep(-1., .9, dot(vec2(side, q.y), vec2(-.62, .6)))) * (.78 + .22 * smoothstep(0., .5, fold)) + vec3(1., .95, .85) * .16 * pow(max(1. - length(q - vec2(-.42, .42)), 0.), 2.); cloth *= 1. - .35 * smoothstep(.03, .0, abs(q.y + 1.28)); // the hem
+    c = mix(c, cloth, smoothstep(e, -e, bag)); vec2 o_ = q + vec2(0., 2.08); c = mix(c, mix(vec3(.2, .12, .07), vec3(.66, .45, .26), .5 * step(.5, fract(o_.x * 14. + .5 * floor(o_.y * 22.))) + .5 * smoothstep(.2, -.2, o_.x)) * (.7 + .5 * smoothstep(.1, .13, o_.y)), smoothstep(e, -e, box(o_, vec2(.19 + .1 * o_.y, .14)))); for (int j = 0; j < 4; j++) c = mix(c, vec3(.24, .2, .2), .75 * smoothstep(.028, .006, abs(q.x - (float(j) - 1.5) * mix(.115, .125, (q.y + 1.94) / .4))) * step(q.y, -1.54) * step(-1.95, q.y));
+    c += vec3(1., .6, .2) * exp(-length(q + vec2(0., 1.3)) * 3.) * smoothstep(.5, 1., sin(T * .5 + f * 2.)) * .35 * smoothstep(e, -e, bag);
   }
   float leafy = smoothstep(.1, .05, length((p - vec2(-.31, .73)) * vec2(.85, 1.15))), lawn = smoothstep(.52, .4, p.y); vec4 land = texture(A, uv + vec2(w * (.007 * leafy + .004 * lawn), w * .002 * leafy)); land.rgb *= 1. + w * .3 * lawn; c = over(c, land);
   vec2 h = p - vec2(-.05, .565); float glass_ = 0.; for (int i = 0; i < 4; i++) { vec2 q = h - (i < 3 ? vec2(-.074 + float(i) * .024, .042) : vec2(.055, .033)); glass_ = max(glass_, smoothstep(.0012, -.0012, box(q, i < 3 ? vec2(.008, .016) : vec2(.017, .029))) * (i < 3 ? 1. : 1. - .7 * smoothstep(.0022, .0008, min(abs(q.x), abs(q.y - .006))))); }
   c = mix(c, vec3(1., .9, .42) * (.94 + .06 * sin(T * .9)), glass_); c += vec3(.9, .7, .25) * (.1 + L * .1) * exp(-length(h - vec2(0., .03)) * 18.);
   for (int i = 0; i < 3; i++) { // mist that streams over the slope
-    float f = float(i); vec2 q = vec2(p.x * (1.5 + f * .4) - T * (.05 + f * .02) + f * 5., (p.y + .24 * p.x) * (3.6 + f) - T * .012); float m = clouds(q + clouds(q * 1.6 + T * .03, 2), 4), low = smoothstep(.36 - f * .07, -.02, p.y - .1 * p.x - .02);
+    float f = float(i); vec2 q = vec2(p.x * (1.5 + f * .4) - T * (.05 + f * .02) + f * 5., (p.y + .24 * p.x) * (3.6 + f) - T * .012); float low = smoothstep(.36 - f * .07, -.02, p.y - .1 * p.x - .02); if (low <= 0.) continue; float m = clouds(q + clouds(q * 1.6 + T * .03, 2), 4);
     c = mix(c, vec3(.88, .94, 1.), smoothstep(.55, 1.05, m + low * .42) * low * .92);
   }
-  for (int i = 0; i < 5; i++) { float f = float(i); vec2 at = vec2(mod(T * .022 + f * .045 + .3 * hash(vec2(f, 1.)), HALF * 2.4) - HALF * 1.2, .8 + .035 * sin(f * 2.4) + .012 * sin(T * .4 + f)), q = (p - at) / .013; float flap = .55 * sin(T * 4.6 + f * 1.7); c = mix(c, vec3(.95, .97, 1.), smoothstep(.16, .04, abs(q.y - abs(q.x) * flap + .12 * q.x * q.x)) * step(abs(q.x), 1.)); } // gulls
   return c * (.96 + L * .06);
-}`,
+}
+vec4 spot(float f, out vec4 v) { v = vec4(mod(T * .022 + f * .045 + .3 * hash(vec2(f, 1.)), HALF * 2.4) - HALF * 1.2, .8 + .035 * sin(f * 2.4) + .012 * sin(T * .4 + f), 0., 0.); return vec4(v.xy, vec2(.0135)); } // gulls
+vec4 bit(float f, vec4 v, vec2 p) { vec2 q = (p - v.xy) / .013; float flap = .55 * sin(T * 4.6 + f * 1.7); return put(vec4(0), vec3(.95, .97, 1.) * (.96 + L * .06), smoothstep(.16, .04, abs(q.y - abs(q.x) * flap + .12 * q.x * q.x)) * step(abs(q.x), 1.)); }`,
   },
   ribbon: {
-    colours: [[8, 50, 0], [20, 50, 0], [36, 55, 0], [58, 74, 0], [74, 72, 30], [90, 40, 0], [56, 66, -60]], sheets: 1,
+    colours: [[8, 50, 0], [20, 50, 0], [36, 55, 0], [58, 74, 0], [74, 72, 30], [90, 40, 0], [56, 66, -60]], sheets: 1, bits: 16,
     code: `
 float down(float x) { return .19 + .12 * smoothstep(-1., 1., x) + .012 * sin(x * 4.); }
 vec4 sheet(int n, vec2 uv, vec2 p) {
@@ -429,11 +458,12 @@ vec3 scene(vec2 uv, vec2 p) {
   c += vec3(1., .85, .5) * .3 * exp(-length(p - book) * 26.) * (1. + L * .6);
   if (out_ > 0.) {
     float t = smoothstep(0., .62, out_), y = mix(book.y + out_ * .25 + .05 * sin(out_ * 9. - T * .5) * smoothstep(0., .2, out_), mid - wide * .25, t * t), thin = .005 + .115 * pow(t, 1.35); float s2 = (p.y - y) / thin; if (abs(s2) < 1.25) { vec4 k = threads(x + .7, s2 * .9 + .3, .2); k.a *= smoothstep(1., .7, abs(s2)) * smoothstep(0., .015, out_) * smoothstep(1., .75, t); c = mix(c, k.rgb * 1.08, k.a); }
-    for (int i = 0; i < 16; i++) { float f = float(i), k = fract(T * (.06 + .04 * hash(vec2(f, 2.))) + f * .31); vec2 at = book + vec2(k * .55, .17 * k * (hash(vec2(f, 6.)) * 1.7 - .35) + .02 * sin(k * 12. + f)); vec2 q = spin(T * .8 + f) * (p - at); c = mix(c, mix(vec3(1., .97, .86), C[4], .4 * step(.6, hash(vec2(f, 8.)))), smoothstep(.0012, -.0012, box(q, vec2(.0052, .0035) * (.6 + k))) * smoothstep(0., .06, k) * smoothstep(1., .8, k)); } // and some of its pages
   }
   float still_ = smoothstep(.1, .18, abs(p.x + .02)), w = wind(p); vec4 land = texture(A, uv + vec2(w * .004 * still_ * smoothstep(.3, .1, p.y), 0.)); land.rgb *= 1. + w * .25 * smoothstep(.02, -.02, p.y - down(p.x));
   c = over(c, land); return c + vec3(1., .82, .5) * .05 * exp(-abs(p.y - down(p.x)) * 16.);
-}`,
+}
+vec4 spot(float f, out vec4 v) { float k = fract(T * (.06 + .04 * hash(vec2(f, 2.))) + f * .31); v = vec4(vec2(.028, down(-.06) + .172) + vec2(k * .55, .17 * k * (hash(vec2(f, 6.)) * 1.7 - .35) + .02 * sin(k * 12. + f)), k, 0.); return vec4(v.xy, vec2(.012)); } // and some of its pages
+vec4 bit(float f, vec4 v, vec2 p) { float k = v.z; vec2 q = spin(T * .8 + f) * (p - v.xy); return put(vec4(0), mix(vec3(1., .97, .86), C[4], .4 * step(.6, hash(vec2(f, 8.)))), smoothstep(.0012, -.0012, box(q, vec2(.0052, .0035) * (.6 + k))) * smoothstep(0., .06, k) * smoothstep(1., .8, k)); }`,
   },
   cafe: {
     colours: [[8, 50, 0], [20, 50, 0], [40, 80, 0], [58, 90, 0], [72, 90, 30], [92, 50, 0], [56, 86, -70]], sheets: 1,
@@ -498,13 +528,13 @@ vec3 scene(vec2 uv, vec2 p) {
 }`,
   },
   dandelion: {
-    colours: [[8, 50, 0], [20, 50, 0], [36, 55, 0], [58, 60, 0], [74, 60, 30], [92, 40, 0], [50, 60, -60]], sheets: 2,
+    colours: [[8, 50, 0], [20, 50, 0], [36, 55, 0], [58, 60, 0], [74, 60, 30], [92, 40, 0], [50, 60, -60]], sheets: 2, bits: 16,
     code: `
 #define HEAD_ vec2(HALF * .3, .56)
 vec3 soft(vec2 p) { // a night far out of focus, lit by the clock itself
   float r = length(p - HEAD_); vec3 c = mix(vec3(.03, .05, .13), vec3(.012, .016, .05), p.y); c = mix(c, vec3(.11, .1, .27), .75 * smoothstep(.4, .8, clouds(p * 2.1 + 3., 4)) * smoothstep(-.1, .5, p.y)); c += vec3(.2, .27, .42) * exp(-r * 3.4);
   for (int i = 0; i < 40; i++) { float f = float(i); vec2 h = hash2(vec2(f, 3.)), at = vec2((h.x * 2.2 - 1.1) * HALF, h.y * h.y * .42 - .03); float near = exp(-length(at - HEAD_) * 1.7), k = .012 + .042 * hash(vec2(f, 9.)), d = length(p - at); float disc = smoothstep(k, k * .84, d) * (.55 + .45 * smoothstep(k * .4, k, d)); c += mix(vec3(.12, .32, .34), vec3(.75, .8, 1.), near) * disc * (.06 + .3 * near); }
-  for (int k = 0; k < 3; k++) { float f = float(k), d = .12 + .04 * noise(vec2(p.x * 5. + f * 4., f)) - f * .045 - p.y; vec3 g = grass(p.x + f * 3., d, .06 + f * .035, 2.); if (g.z > 0.) c = mix(vec3(.008, .02, .035), vec3(.16, .26, .34) * (.4 + 1.3 * exp(-abs(p.x - HEAD_.x) * 2.6)), g.x * g.x * (.7 - f * .16)); }
+  for (int k = 0; k < 3; k++) { float f = float(k), d = .12 + .04 * noise(vec2(p.x * 5. + f * 4., f)) - f * .045 - p.y; vec3 g = grass(p.x + f * 3., d, .06 + f * .035, 2.); if (g.z > 0.) c = mix(vec3(.008, .02, .035), vec3(.2, .33, .38) * (.5 + 1.7 * exp(-abs(p.x - HEAD_.x) * 2.4)) * (.6 + .8 * g.y), g.x * (.35 + .65 * g.x) * (.85 - f * .2)); }
   return c;
 }
 vec4 sheet(int n, vec2 uv, vec2 p) {
@@ -523,19 +553,195 @@ vec3 scene(vec2 uv, vec2 p) {
   float ringy = length(p - HEAD_); c += vec3(.62, .72, 1.) * (.16 + L * .2 + K * .1) * exp(-ringy * 4.6); c += rainbow(clamp((ringy - .37 - L * .02) / .09, 0., 1.)) * (.11 + L * .1 + K * .05); // a halo, as around the moon
   float sway = .035 * sin(T * .55) + .018 * sin(T * 1.27 + 1.); vec2 foot = vec2(HALF * .3, -.5), q = spin(sway) * (p - foot) + foot; vec2 at = vec2(q.x / (HALF * 2.) + .5, q.y);
   if (at.x > 0. && at.x < 1. && at.y > 0. && at.y < 1.) c = over(c, texture(A, at));
-  for (int i = 0; i < 16; i++) { // seeds that let go, and turn into stars
-    float f = float(i); vec2 h = hash2(vec2(f, 21.)); float life = T * (.028 + .018 * h.x) + h.y, k = fract(life), big = .55 + 1.3 * h.x * h.x; vec2 from = HEAD_ + vec2(.12, .1) * (h - .2), to = from + vec2(-1.5 * HALF * k * (.7 + .6 * h.y), .42 * k * (h.x - .1) + .05 * sin(k * 9. + f * 3.)); vec2 s = spin(.45 * sin(T * .7 + f) - .5) * (p - to) / big; float r = length(s); if (r > .06) continue;
-    float blur_ = .0012 + .0035 * abs(big - 1.), a = atan(s.y, s.x), on = smoothstep(blur_, 0., abs(s.x) - .0004) * step(-.04, s.y) * step(s.y, 0.) * .6 + step(0., s.y) * smoothstep(.36, .05, abs(fract(a * 3.2) - .5)) * smoothstep(.03, .018, r) * .8 + smoothstep(.0045, .002, length((s + vec2(0., .04)) * vec2(1.5, .6))) * .7;
-    float star = smoothstep(.45, .85, k); c = mix(c, vec3(1., .98, .9), clamp(on, 0., 1.) * smoothstep(0., .08, k) * (1. - star) * .9);
-    vec2 w = (p - to) / big; c += mix(vec3(1., .95, .8), C[4], .35) * star * smoothstep(1., .92, k) * (.7 + .3 * sin(T * 2. + f * 3.)) * (.0016 / (length(w) + .0018) * smoothstep(.05, 0., length(w)) + .5 * (exp(-abs(w.x) * 900. - abs(w.y) * 90.) + exp(-abs(w.y) * 900. - abs(w.x) * 90.)));
-  }
   return c;
+}
+vec4 spot(float f, out vec4 v) { // seeds that let go, and turn into stars
+  vec2 h = hash2(vec2(f, 21.)); float life = T * (.028 + .018 * h.x) + h.y, k = fract(life), big = .55 + 1.3 * h.x * h.x; vec2 from = HEAD_ + vec2(.12, .1) * (h - .2);
+  v = vec4(from + vec2(-1.5 * HALF * k * (.7 + .6 * h.y), .42 * k * (h.x - .1) + .05 * sin(k * 9. + f * 3.)), k, big); return vec4(v.xy, vec2(.06 * big));
+}
+vec4 bit(float f, vec4 v, vec2 p) {
+  float k = v.z, big = v.w; vec2 w = (p - v.xy) / big, s = spin(.45 * sin(T * .7 + f) - .5) * w; float r = length(s); if (r > .06) return vec4(0);
+  float blur_ = .0012 + .0035 * abs(big - 1.), a = atan(s.y, s.x), on = smoothstep(blur_, 0., abs(s.x) - .0004) * step(-.04, s.y) * step(s.y, 0.) * .6 + step(0., s.y) * smoothstep(.36, .05, abs(fract(a * 3.2) - .5)) * smoothstep(.03, .018, r) * .8 + smoothstep(.0045, .002, length((s + vec2(0., .04)) * vec2(1.5, .6))) * .7;
+  float star = smoothstep(.45, .85, k); vec4 b = put(vec4(0), vec3(1., .98, .9), clamp(on, 0., 1.) * smoothstep(0., .08, k) * (1. - star) * .9);
+  return b + vec4(mix(vec3(1., .95, .8), C[4], .35) * star * smoothstep(1., .92, k) * (.7 + .3 * sin(T * 2. + f * 3.)) * (.0016 / (r + .0018) * smoothstep(.05, 0., r) + .5 * (exp(-abs(w.x) * 900. - abs(w.y) * 90.) + exp(-abs(w.y) * 900. - abs(w.x) * 90.))), 0.);
+}`,
+  },
+  study: {
+    colours: PLAIN, sheets: 2, bits: 90,
+    code: `
+#define PANE vec4(-.42, .38, .4, .97)
+#define LAMP vec2(.5, .6)
+float inside(vec2 p) { return min(min(p.x - PANE.x, PANE.z - p.x), min(p.y - PANE.y, PANE.w - p.y)); }
+vec3 wood(vec2 p, float run) { float g = clouds(vec2(p.x * run, p.y * 26.) + 1.4 * noise(p * vec2(3., 9.)), 5); return mix(vec3(.13, .062, .03), vec3(.5, .28, .14), g) * (.86 + .28 * noise(vec2(p.x * run * 5., p.y * 230.))); }
+vec4 sheet(int n, vec2 uv, vec2 p) { // B: the evening outside, out of focus. A: the room, with a hole where the glass is
+  if (n == 1) {
+    vec3 c = mix(vec3(.38, .4, .5), vec3(.13, .19, .32), smoothstep(.5, .95, p.y)) * (.8 + .4 * clouds(p * vec2(2., 5.), 4));
+    for (int i = 0; i < UPTO(3); i++) { float f = float(i), top = .72 - f * .075 + .09 * clouds(vec2(p.x * (3. + f * 2.) + f * 9., 2.), 3) - .04; c = mix(c, mix(vec3(.2, .27, .36), vec3(.05, .09, .11), f / 2.), smoothstep(.012, -.012, p.y - top)); }
+    for (int i = 0; i < UPTO(26); i++) { vec2 h = hash2(vec2(float(i), 12.)); float r = .009 + .017 * hash(vec2(float(i), 4.)), d = length(p - vec2(mix(-.42, .42, h.x), .44 + .19 * h.y)); c += mix(vec3(1., .62, .26), vec3(1., .86, .6), h.y) * (smoothstep(r, r * .8, d) * (.2 + .16 * smoothstep(.5, 1., d / r))); }
+    return vec4(c, 1.);
+  }
+  vec4 c = vec4(mix(vec3(.21, .17, .145), vec3(.27, .225, .19), clouds(p * vec2(9., 7.), 4)), 1.); float in_ = inside(p), glow = exp(-length((p - LAMP) * vec2(1., 1.1)) * 2.3); vec2 bar = abs(vec2(p.x + .01, p.y - .72));
+  if (in_ > 0.) { c = vec4(0); if (min(bar.x, bar.y) < .0085) c = vec4(vec3(.42, .3, .2) * (.7 + .5 * smoothstep(.008, .0, min(bar.x, bar.y))), 1.);
+    else { vec2 g = p * 34., id = floor(g), h = hash2(id), at = fract(g) - .5 - (h - .5) * .6; float r = .05 + .17 * h.y * h.y, d = length(at * vec2(1., .82)); if (h.x > .5 && d < r) c = put(vec4(0), mix(vec3(.2, .26, .34), vec3(.86, .9, .95), smoothstep(-.6, .7, dot(at, vec2(-.4, -.8)) / r)), .5 * smoothstep(r, r * .6, d)); } } // beads of rain
+  else if (in_ > -.03) c = vec4(wood(p.yx, 3.) * (.95 + .4 * smoothstep(-.03, 0., in_)), 1.);
+  if (p.y < .4 && p.y > .352 && abs(p.x + .01) < .47) c = vec4(wood(p, 3.) * mix(.6, 1.5, smoothstep(.368, .376, p.y)), 1.); // the sill
+  for (int k = 0; k < 2; k++) { // curtains
+    float s = k == 0 ? -1. : 1., edge = s * (p.x + .01) - .34 - .05 * smoothstep(1., .42, p.y) * (1. + .3 * sin(p.y * 5.)), out_ = s * (p.x + .01) - .52; if (edge > 0. && out_ < 0. && p.y > .3) { float fold = .5 + .5 * sin(edge * 170. + 1.5 * noise(vec2(p.y * 3., s))); c = vec4(mix(vec3(.1, .13, .13), vec3(.36, .42, .37), fold) * (.92 + .1 * noise(p * 500.)), 1.); } }
+  if (p.x < -.55 || (p.x > .66 && p.y > .5)) { // shelves of books
+    float side = p.x < 0. ? 0. : 1., high = .19, row = floor((p.y - .27) / high), y = fract((p.y - .27) / high) * high, x = p.x * 34.; c = vec4(vec3(.045, .03, .022), 1.);
+    float id = floor(x), h = hash(vec2(id, row + side * 9.)), tall = .1 + .06 * hash(vec2(id, row + 3.)), wide = fract(x); if (h < .07) tall = .05;
+    if (y < tall + .02 && y > .02) { vec3 dye = h < .2 ? vec3(.42, .12, .09) : h < .4 ? vec3(.1, .2, .24) : h < .55 ? vec3(.5, .36, .16) : h < .7 ? vec3(.13, .22, .13) : h < .85 ? vec3(.55, .48, .38) : vec3(.2, .11, .2);
+      float up = (y - .02) / tall; c.rgb = dye * (.35 + .9 * sin(clamp(wide, .02, .98) * 3.14)) * (.85 + .25 * noise(p * vec2(300., 90.))); if (abs(up - .84) < .02 || abs(up - .16) < .016) c.rgb = mix(c.rgb, vec3(.8, .62, .3), .55); if (abs(up - .55) < .15 && abs(wide - .5) < .14 && h > .3) c.rgb = mix(c.rgb, vec3(.85, .7, .45), .4 * step(.45, noise(vec2(id, up * 60.)))); }
+    if (y < .02) c = vec4(wood(p, 3.) * mix(.6, 1.25, smoothstep(.012, .018, y)), 1.); }
+  if (abs(p.x + .555) < .009 || (abs(p.x - .665) < .009 && p.y > .5) || (p.x > .66 && abs(p.y - .5) < .009)) c = vec4(wood(p.yx, 3.) * 1.1, 1.);
+  vec2 q = p - vec2(-.3, .376); // a plant on the sill
+  if (q.y < .13) for (int i = 0; i < UPTO(13); i++) { float f = float(i), a = (f / 12. - .5) * 2.6, l = .1 + .06 * hash(vec2(f, 2.)); vec2 r = q - vec2(0., .05), d = vec2(sin(a), cos(a)); float t = clamp(dot(r, d) / l, 0., 1.); r.y += .05 * t * t * abs(sin(a)); float across = abs(dot(r, vec2(d.y, -d.x))), w = .013 * sin(3.14 * pow(clamp(dot(r, d) / l, 0., 1.), .7)); if (across < w) c = vec4(mix(vec3(.04, .1, .05), vec3(.27, .42, .2), t * .8 + .2 * step(.0015, across)), 1.); }
+  if (q.y > 0. && q.y < .058 && abs(q.x) < .027 + q.y * .22) c = vec4(vec3(.62, .33, .2) * (1.05 - .6 * smoothstep(-.03, .04, -q.x)) * (q.y > .046 ? 1.15 : .9), 1.);
+  if (p.y < .27) { // the desk
+    float deep = p.y / .27; vec2 g = vec2(p.x / (1.25 - .45 * deep), deep * .4); c = vec4(wood(g, 2.2) * (.8 + .25 * deep), 1.); c.rgb *= 1. - .55 * smoothstep(.02, .0, .27 - p.y);
+    c.rgb *= 1. - .45 * exp(-length((p - vec2(.7, .1)) * vec2(4., 14.)) * 1.3) - .45 * exp(-length((p - vec2(-.37, .115)) * vec2(9., 24.)) * 1.2) - .4 * exp(-pow(length((p - vec2(-.0, .075)) * vec2(3.4, 13.)), 4.));
+  }
+  q = (p - vec2(0., .125)); float w = .285 - q.y * .55, x = q.x / w, bow = .013 * sin(min(abs(x), 1.) * 3.14) - .004; // an open book
+  if (abs(x) < 1.03 && q.y > -.068 && q.y < .072) c = vec4(.2, .07, .05, 1.);
+  if (abs(x) < 1. && q.y - bow > -.062 && q.y - bow < .066) {
+    float y = (q.y - bow + .062) / .128, line = pow(y, .86) * 15.; c = vec4(vec3(.93, .87, .74) * (.7 + .3 * smoothstep(0., .22, abs(x))) * (.95 + .07 * noise(p * 300.)), 1.); if (y < .05) c.rgb *= .8 + .2 * step(.5, fract(y * 60.));
+    float in2 = min(abs(x) - .12, .9 - abs(x)); if (in2 > 0. && y > .13 && y < .9 && fract(line) < .36 && noise(vec2(x * 46., floor(line) * 7.)) > .3 && !(x > 0. && y < .3)) c.rgb = mix(c.rgb, vec3(.2, .16, .15), .62); }
+  if (seg(p, vec2(.15, .105), vec2(.3, .152), .0042, .0042) < 0.) c = vec4(mix(vec3(.85, .55, .14), vec3(.55, .3, .07), step(0., (p.y - .105) - (p.x - .15) * .313)), 1.); if (seg(p, vec2(.138, .101), vec2(.15, .105), .0006, .004) < 0.) c = vec4(.75, .58, .4, 1.); // a pencil
+  for (int i = 0; i < 4; i++) { float f = float(i), y0 = .1 + f * .036, m = .7 + .02 * sin(f * 4.), hw = .125 - f * .008; vec2 r = p - vec2(m, y0 + .018); if (box(r, vec2(hw, .0175)) < 0.) { vec3 dye = i == 0 ? vec3(.12, .2, .26) : i == 1 ? vec3(.46, .15, .1) : i == 2 ? vec3(.2, .27, .16) : vec3(.55, .4, .2); c = vec4(dye * (.75 + .5 * smoothstep(-.018, .014, r.y)) * (.88 + .2 * noise(p * vec2(80., 400.))), 1.); if (abs(abs(r.x) - hw * .74) < .003) c.rgb = mix(c.rgb, vec3(.85, .68, .36), .7); } } // and more of them
+  q = p - vec2(-.37, .115); float rim = length(q * vec2(1., 3.4) - vec2(0., .1 * 3.4)); if (abs(length((q - vec2(-.06, .055)) * vec2(1., .9)) - .026) < .0065) c = vec4(vec3(.24, .33, .36), 1.); // a mug
+  if (abs(q.x) < .054 - .006 * smoothstep(.03, 0., q.y) && q.y > -.012 * sqrt(max(0., 1. - q.x * q.x / .003)) && q.y < .1) c = vec4(mix(vec3(.11, .17, .2), vec3(.46, .57, .58), smoothstep(-.05, .05, q.x) * (.8 + .2 * noise(p * 90.))), 1.);
+  if (rim < .054) c = vec4(rim < .047 ? vec3(.17, .08, .035) + .16 * smoothstep(.03, .0, length(q - vec2(.015, .1))) : vec3(.56, .65, .66), 1.);
+  q = p - LAMP; if (length((p - vec2(.52, .2)) * vec2(1., 3.2)) < .062) c = vec4(vec3(.36, .25, .1) * (.7 + smoothstep(.17, .22, p.y)), 1.); if (abs(p.x - .52) < .0065 && p.y > .2 && p.y < .63) c = vec4(vec3(.72, .52, .22) * (.55 + .7 * smoothstep(.007, 0., abs(p.x - .518))), 1.);
+  q.x -= .02; float shade = .1 - q.y * .55; if (abs(q.y) < .068 && abs(q.x) < shade) { float s = q.x / shade; c = vec4(mix(vec3(.95, .6, .26), vec3(1., .86, .56), exp(-length(vec2(s, (q.y + .02) * 11.)) * 1.2)) * (.9 + .1 * noise(vec2(asin(clamp(s, -1., 1.)) * 34., 2.))), 1.); if (abs(abs(q.y) - .064) < .004) c.rgb *= .72; return c; }
+  if (c.a > .9) { float pool = exp(-length((p - vec2(.4, .13)) * vec2(1.5, 2.6)) * 1.5) * smoothstep(.29, .24, p.y); c.rgb *= vec3(.42, .42, .5) + vec3(1.35, .95, .56) * (glow * .95 + pool * .85); }
+  return c;
+}
+vec4 spot(float f, out vec4 v) { // rain past the window, and drops that run down it
+  vec2 h = hash2(vec2(f, 31.)); if (f >= 70.) { float life = T * (.03 + .03 * h.x) + h.y, y = fract(life); y += .03 * sin(y * 40.); v = vec4(mix(PANE.x, PANE.z, hash(vec2(f, floor(life)))), mix(PANE.w, PANE.y, y), 1., 0.); return vec4(v.xy, .0045, .02); }
+  float life = T * (1.1 + .7 * h.x) + h.y * 7.; v = vec4(mix(PANE.x, PANE.z, hash(vec2(f, floor(life)))), mix(PANE.w, PANE.y, fract(life)), 0., h.x); return vec4(v.xy, .001, .016 + .02 * h.x);
+}
+vec4 bit(float f, vec4 v, vec2 p) {
+  float on = step(0., inside(p)) * step(.0085, min(abs(p.x + .01), abs(p.y - .72))) * step(abs(p.x + .01), .34); if (on == 0.) return vec4(0);
+  if (v.z > .5) { vec2 q = (p - v.xy) / vec2(.0045, .02); float head = length((p - v.xy + vec2(0., .013)) / vec2(.0042, .006)); return put(put(vec4(0), vec3(.75, .82, .9), .13 * smoothstep(1., .2, abs(q.x) * 1.7) * step(-.6, q.y) * smoothstep(1., -.5, q.y)), vec3(.85, .9, .95), .55 * smoothstep(1., .6, head)); }
+  vec2 q = (p - v.xy) / vec2(.001, .016 + .02 * v.w); return put(vec4(0), vec3(.74, .82, .92), smoothstep(1., .2, abs(q.x)) * smoothstep(1., .3, abs(q.y)) * .2);
+}
+vec3 scene(vec2 uv, vec2 p) {
+  vec4 room = texture(A, uv); vec3 c = texture(B, uv).rgb * (.94 + .08 * noise(vec2(T * .15, 3.))); c = over(c, room);
+  vec2 s = p - vec2(-.37, .225); float up = s.y / .2, sway = (noise(vec2(up * 2.6 - T * .35, 4.)) - .5) * .07 * up, puff = noise(vec2((s.x - sway) * 34., up * 3. - T * .55)); c += vec3(.75, .72, .7) * .17 * puff * smoothstep(.0, .12, up) * smoothstep(1., .25, up) * smoothstep(.034 + .02 * up, 0., abs(s.x - sway));
+  return c + vec3(1., .62, .27) * (.17 + .02 * noise(vec2(T * .8, 1.)) + L * .06) * exp(-length((p - LAMP) * vec2(1., 1.15)) * 4.2);
+}`,
+  },
+  camp: {
+    colours: PLAIN, sheets: 2, bits: 330,
+    code: `
+#define FALL 270.
+#define WET .22
+#define LIT vec3(.72, .84, .9)
+#define TENT vec2(-.03, .17)
+float floor_(float x) { return .235 + .012 * noise(vec2(x * 4., 1.)) + .004 * noise(vec2(x * 30., 2.)); }
+vec4 sheet(int n, vec2 uv, vec2 p) { // B: the wood, row behind row in the mist. A: what's close by, and the tent
+  vec4 c = vec4(0); float ground = floor_(p.x) - p.y; vec2 q = p - TENT; bool cloth = false;
+  if (n == 0 && ground > 0.) { // needles, moss and wet earth
+    vec2 g = vec2(p.x * 60. * (.5 + WET / (ground + .12) * .25), ground * 210.); float moss = smoothstep(.42, .66, clouds(vec2(p.x * 7., ground * 22.), 4)), bits_ = clouds(g, 4);
+    c = vec4(mix(mix(vec3(.018, .022, .02), vec3(.13, .115, .085), bits_), mix(vec3(.02, .05, .025), vec3(.16, .27, .12), bits_ * bits_ * 1.5), moss) * (.65 + .7 * exp(-ground * 9.)), 1.);
+    float pool = smoothstep(.6, .66, clouds(vec2(p.x * 4.5 + 9., ground * 15.), 3)) * smoothstep(.02, .05, ground); c.rgb = mix(c.rgb, mix(vec3(.16, .23, .24), vec3(.3, .4, .41), noise(vec2(p.x * 30., ground * 120.))), pool * .6);
+    c.rgb += vec3(1., .52, .18) * .5 * exp(-length((p - vec2(TENT.x - .02, TENT.y - .02)) * vec2(3.4, 11.))) * (.35 + bits_); // the tent's light
+  }
+  for (int i = 0; i < UPTO(n == 1 ? 12 : 15); i++) {
+    float f = float(i), at, high, foot, seed, row = 0.;
+    if (n == 1) { row = floor(f / 3.); float many = 15. - row * 2.6, id = floor(p.x * many + row * 3.3) + mod(f, 3.) - 1.; seed = id + row * 40.; at = (id + .5 + .8 * (hash(vec2(id, row)) - .5) - row * 3.3) / many; high = (.42 + row * .13) * (.7 + .55 * hash(vec2(id, row + 7.))); foot = .235 - row * .004; }
+    else { seed = f + 90.; float side = mod(f, 2.) * 2. - 1., k = floor(f / 2.), h = hash(vec2(f, 3.)); at = side * (HALF * 1.04 - k * .066 - h * .04); high = (1.02 - k * .085) * (.8 + .35 * hash(vec2(f, 8.))); foot = .24 - .05 * h - (7. - k) * .008; }
+    vec2 t = fir((p - vec2(at, foot)) / high, seed * 3.7); if (t.x == 0.) continue;
+    if (n == 1) c = vec4(mix(mix(vec3(.05, .085, .08), vec3(.14, .21, .17), t.y), vec3(.36, .45, .45), (.78 - row * .19) + .2 * smoothstep(.5, .22, p.y)), 1.);
+    else { c = vec4(mix(vec3(.006, .014, .012), vec3(.13, .21, .12), t.y * t.y * (.5 + .5 * noise(p * 240.))), 1.); c.rgb += vec3(1., .5, .16) * .26 * t.y * exp(-length((p - TENT - vec2(0., .08)) * vec2(2.6, 3.6)) * 1.6); }
+  }
+  if (n == 1) return c;
+  float up = q.y / .2, wide = .15 * (1. - up), sag = .006 * sin(up * 3.14); // the front: cloth over a pole, lit from inside
+  float back = clamp((q.x - wide) / (.17 - .035 * up), 0., 1.); if (q.y > -.004 && up < 1. - .16 * back && q.x > wide - sag && back < 1.) { // its long side
+    float fold = clouds(vec2(back * 9. + up * 2., up * 3.), 4), weave = .92 + .08 * noise(p * vec2(900., 900.)); c = vec4(mix(vec3(.2, .13, .06), vec3(.92, .5, .17), exp(-back * 2.1) * (.35 + .75 * fold)) * weave * (.55 + .5 * up), 1.); c.rgb += vec3(.2, .27, .28) * smoothstep(.55, .75, fold) * up * .6; }
+  if (q.y > -.004 && up < 1. && abs(q.x) < wide - sag) {
+    float x = q.x / max(wide, .001), fold = clouds(vec2(x * 5. + up * 2.5, up * 1.6 + 4.), 4), glow = exp(-length(vec2(q.x * 1.2, q.y - .05)) * 9.);
+    c = vec4(mix(vec3(.55, .25, .08), vec3(1., .74, .36), clamp(glow * 1.25 + .5 * (fold - .5), 0., 1.)) * (.94 + .06 * noise(p * 800.)), 1.); c.rgb *= 1. - .45 * smoothstep(.022, .0, abs(abs(x) - .97) * .3); // seams at the edge
+    float gap = abs(q.x - .004) - .036 * (1. - up * 1.12) * step(up, .88); if (gap < 0.) c = vec4(mix(vec3(1., .86, .56), vec3(.95, .6, .26), up * 1.1) * (.9 + .15 * noise(q * 60.)), 1.); // open, with a lamp in it
+    c.rgb = mix(c.rgb, vec3(.34, .15, .06), .8 * smoothstep(.0022, .0006, abs(gap)));
+  }
+  if (seg(q, vec2(-.0, .198), vec2(-.23, -.014), .0008, .0008) < 0. || seg(q, vec2(.17, .168), vec2(.4, -.004), .0008, .0008) < 0.) c = vec4(.42, .4, .32, 1.); // its ropes
+  return c;
+}
+vec3 scene(vec2 uv, vec2 p) {
+  vec4 near = texture(A, uv + vec2(wind(p) * .0022 * smoothstep(.32, .8, p.y), 0.)); if (near.a > .998) { float lamp = .5 + .5 * noise(vec2(T * .9, 2.)); return near.rgb * (1. + (.1 * lamp + L * .08) * smoothstep(.12, .5, near.r - near.b)); }
+  vec3 c = mix(vec3(.4, .49, .49), vec3(.2, .27, .29), smoothstep(.3, 1.05, p.y)) * (.8 + .4 * clouds(p * vec2(1.6, 3.) + vec2(T * .015, 0.), 4)); vec4 far = texture(B, clamp(uv + vec2(wind(p * .7) * .0012, 0.), .001, .999)); c = over(c, far);
+  float mist = clouds(vec2(p.x * 1.7 - T * .03, p.y * 5.) + .7 * clouds(p * 3. + T * .02, 2), 4); c = mix(c, vec3(.46, .55, .55), smoothstep(.34, .8, mist) * smoothstep(.85, .24, p.y) * .62);
+  c += vec3(1., .55, .2) * (.2 + .06 * noise(vec2(T * .9, 2.)) + L * .06) * exp(-length((p - TENT - vec2(0., .08)) * vec2(1., 1.25)) * 6.); return over(c, near);
+}
+// Rain, near and far, and the rings it makes on the ground: the last RINGS of them.
+vec4 spot(float f, out vec4 v) {
+  vec2 h = hash2(vec2(f, 31.)); float far = hash(vec2(f, 8.));
+  if (f >= FALL) { float life = T * (1.1 + h.x * .6) + h.y * 9., k = fract(life); vec2 at = hash2(vec2(f, floor(life))); float deep = at.y * at.y; v = vec4((at.x * 2. - 1.) * HALF, WET * (1. - deep) - .01, k, deep); return vec4(v.xy, vec2(.004 + .02 * deep) * vec2(1., .4)); }
+  float life = T * (.95 + .75 * far) + h.y * 7.; v = vec4((hash(vec2(f, floor(life))) * 2. - 1.) * HALF, 1.08 - fract(life) * 1.25, far, 0.); return vec4(v.xy, .0007 + .0011 * far, .012 + .034 * far);
+}
+vec4 bit(float f, vec4 v, vec2 p) {
+  if (f >= FALL) { vec2 q = (p - v.xy) / (vec2(.004 + .02 * v.w) * vec2(1., .4)); float d = abs(length(q) - v.z * .85); return put(vec4(0), LIT, smoothstep(.16, .02, d) * (1. - v.z) * .32); }
+  vec2 q = (p - v.xy) / vec2(.0007 + .0011 * v.z, .012 + .034 * v.z); return put(vec4(0), LIT, smoothstep(1., .2, abs(q.x)) * smoothstep(1., -.8, q.y) * smoothstep(-1., -.9, q.y) * (.07 + .17 * v.z));
+}`,
+  },
+  thunder: {
+    colours: PLAIN, sheets: 2, bits: 200,
+    code: `
+#define FALL 160.
+#define WET .16
+#define LIT vec3(.66, .76, .92)
+const float EDGE = .27;
+vec4 sheet(int n, vec2 uv, vec2 p) { // B: a tower of cloud. A: the country under it
+  if (n == 1) { // one heavy ceiling: its folds get flatter and closer together towards the horizon
+    float far = 1. / (p.y - EDGE + .16); vec2 q = vec2(p.x * far * .62, far * 1.15); q += .55 * (vec2(clouds(q * 1.1 + 3., 4), clouds(q * 1.1 + 17., 4)) - .5);
+    float a = clouds(q * 1.7, 6), b = clouds(q * 1.7 + vec2(.05, .16), 6), fold = clamp(.5 + (a - b) * 3.4, 0., 1.);
+    vec3 c = mix(vec3(.05, .065, .11), vec3(.42, .45, .56), clamp(fold * .75 + (a - .5) * 1.1, 0., 1.)); c = mix(c, vec3(.8, .58, .44), .5 * fold * smoothstep(EDGE + .3, EDGE + .06, p.y));
+    return vec4(c, smoothstep(EDGE + .05, EDGE + .24, p.y + .16 * (a - .5))); }
+  vec4 c = vec4(0);
+  for (int i = 0; i < UPTO(2); i++) { float f = float(i), top = EDGE + (.06 - f * .035) * noise(vec2(p.x * (2.2 + f * 2.) + f * 7. + 2., 3.)) + .012 * clouds(vec2(p.x * 26., f), 3) - .012; if (p.y < top) { vec2 k = crags(p * vec2(9., 22.) + f * 4.); c = vec4(mix(vec3(.07, .09, .13), vec3(.15, .18, .23), k.y * (1. - f * .4)) * (1. - f * .38), 1.); } }
+  float d = EDGE - .018 + .02 * sin(p.x * 2.1 + .6) - p.y; vec3 g = grass(p.x, d, .015, 8.);
+  if (d > -.02 && g.z > 0.) { c = vec4(mix(vec3(.02, .03, .03), vec3(.32, .35, .23), g.x * (.4 + .8 * exp(-d * 8.) + .4 * clouds(vec2(p.x * 5., d * 18.), 3))) + .05 * (g.y - .5) * g.x, 1.);
+    float lane = abs(p.x - .16 + d * .9 + .09 * sin(d * 11.)) - .004 - d * .13; if (lane < .012 * (noise(p * 50.) - .3)) { float rut = smoothstep(1., .0, abs(abs(lane / (.004 + d * .13) + 1.) - .5) * 3.4); c = vec4(mix(mix(vec3(.07, .06, .055), vec3(.24, .2, .17), clouds(p * vec2(60., 130.), 4)), mix(vec3(.3, .33, .4), vec3(.62, .5, .42), exp(-d * 14.)), rut * smoothstep(.3, .75, clouds(vec2(p.x * 8., d * 26.), 3)) * .6), 1.); } }
+  for (int i = 0; i < UPTO(7); i++) { float f = float(i), at = i < 4 ? -.62 + f * .052 : .5 + (f - 4.) * .085, high = (.15 + .1 * hash(vec2(f, 5.))) * (i < 4 ? .8 : 1.); vec2 t = fir((p - vec2(at, EDGE - .035)) / high, f * 5.3); if (t.x > 0.) c = vec4(mix(vec3(.01, .014, .018), vec3(.1, .13, .14), t.y * t.y), 1.); }
+  vec2 q = (p - vec2(-.33, EDGE - .035)) / .11; // a farmhouse, someone's up
+  float gable = max(abs(q.x + .42) - .4, max(-q.y, q.y - 1.05 + abs(q.x + .42) * 1.1)), side = box(q - vec2(.45, .3), vec2(.48, .3)), roof = max(max(.56 - q.y, q.y - 1.05), max(-.42 + (1.05 - q.y) * .9 - q.x, q.x - .98));
+  float board = .8 + .25 * step(.14, fract(q.y * 15.)) - .25 * noise(vec2(q.x * 4., floor(q.y * 15.))); if (side < 0.) c = vec4(vec3(.2, .19, .2) * board, 1.); if (gable < 0.) c = vec4(vec3(.36, .33, .32) * board, 1.);
+  if (roof < 0.) c = vec4(vec3(.15, .14, .17) * (.7 + .5 * hash(floor(vec2(q.x * 15. + .5 * mod(floor(q.y * 22.), 2.), q.y * 22.)))), 1.); if (box(q - vec2(.6, 1.12), vec2(.07, .17)) < 0.) c = vec4(.09, .08, .09, 1.);
+  if (q.y > .5 && q.y < 1.1 && abs(q.y - 1.08 + abs(q.x + .42) * 1.1) < .035) c = vec4(.5, .45, .42, 1.);
+  float post = abs(fract(p.x * 13.) - .5) / 13.; if (p.y < EDGE - .02 && p.y > EDGE - .075 && abs(p.x - .13) > .07 && abs(p.x + .33) > .13) if (post < .0018 || abs(p.y - EDGE + .036) < .0013 || abs(p.y - EDGE + .053) < .0013) c = vec4(vec3(.24, .22, .21) * (.6 + .7 * noise(p * vec2(200., 60.))), 1.); // a fence
+  return c;
+}
+vec3 scene(vec2 uv, vec2 p) {
+  vec4 land = texture(A, uv + vec2(wind(p) * .0035 * smoothstep(EDGE, .1, p.y), 0.)); vec2 roll = vec2(clouds(p * 3. + T * .03, 2), clouds(p * 3. + 9. - T * .02, 2)) - .5; vec3 c = vec3(0); float all = 0., veil = 0.;
+  c = mix(vec3(.74, .55, .42), vec3(.33, .36, .47), smoothstep(EDGE - .02, EDGE + .17, p.y)); c = mix(c, vec3(.1, .13, .22), smoothstep(.36, .9, p.y)); c *= .82 + .36 * clouds(vec2(p.x * 1.3 + T * .01, p.y * 9.), 4);
+  vec4 cloud = texture(B, vec2(uv.x * .92 + .04 + .03 * sin(T * .025), clamp(uv.y, .01, .99)) + roll * .01); float thick = cloud.a * (.35 + 1.7 * cloud.b); c = over(c, cloud);
+  for (int i = 0; i < 3; i++) { // far away, soft, and never often: light from inside the clouds
+    float f = float(i), pause = 11. + f * 5., life = T / pause + f * .37, id = floor(life), u = fract(life) * pause; vec2 h = hash2(vec2(id, f + 3.)), at = vec2((h.x * .95 - .1) * HALF, .5 + .22 * h.y); // over the hills, not the house
+    float on = smoothstep(0., .12, u) * exp(-u * 1.7) * (.8 + .2 * sin(u * 23.)); all += on; if (on < .004) continue;
+    c += vec3(.62, .68, 1.) * on * thick * 1.5 * exp(-length((p - at) * vec2(1., 1.5)) * 4.2);
+    if (h.y > .45 && p.y > EDGE - .01 && p.y < at.y) { float x = p.x - at.x - .12 * (clouds(vec2(p.y * 7., id * 3. + f), 4) - .45) - .03 * (noise(vec2(p.y * 60., id)) - .5); c += vec3(.8, .84, 1.) * on * exp(-u * 3.) * (smoothstep(.0022, .0, abs(x)) + .12 * exp(-abs(x) * 60.)); }
+  }
+  veil = noise(vec2(p.x * 2.1 - T * .02 + .25 * p.y, 5.)); c = mix(c, vec3(.25, .28, .36) * (1. + all * .5), smoothstep(.45, .8, veil) * smoothstep(.62, .3, p.y) * (.55 + .3 * noise(vec2(p.x * 60. + p.y * 12., T * .3)))); // rain over the hills
+  c = over(c, vec4(land.rgb * (1. + all * 1.1), land.a));
+  vec2 q = (p - vec2(-.33, EDGE - .035)) / .11; float pane = 0.; for (int i = 0; i < 3; i++) { vec2 z = q - (i == 0 ? vec2(-.42, .3) : i == 1 ? vec2(.2, .3) : vec2(.66, .3)); pane = max(pane, step(max(abs(z.x) - .1, abs(z.y) - .13), 0.) * (1. - .7 * step(min(abs(z.x), abs(z.y)), .012))); }
+  c = mix(c, vec3(1., .72, .34), pane); return c + vec3(1., .6, .24) * (.16 + L * .05) * exp(-length((q - vec2(.1, .25)) * vec2(.8, 1.2)) * 1.7);
+}
+// Rain, near and far, and the rings it makes on the ground: the last RINGS of them.
+vec4 spot(float f, out vec4 v) {
+  vec2 h = hash2(vec2(f, 31.)); float far = hash(vec2(f, 8.));
+  if (f >= FALL) { float life = T * (1.1 + h.x * .6) + h.y * 9., k = fract(life); vec2 at = hash2(vec2(f, floor(life))); float deep = at.y * at.y; v = vec4((at.x * 2. - 1.) * HALF, WET * (1. - deep) - .01, k, deep); return vec4(v.xy, vec2(.004 + .02 * deep) * vec2(1., .4)); }
+  float life = T * (.95 + .75 * far) + h.y * 7.; v = vec4((hash(vec2(f, floor(life))) * 2. - 1.) * HALF, 1.08 - fract(life) * 1.25, far, 0.); return vec4(v.xy, .0007 + .0011 * far, .012 + .034 * far);
+}
+vec4 bit(float f, vec4 v, vec2 p) {
+  if (f >= FALL) { vec2 q = (p - v.xy) / (vec2(.004 + .02 * v.w) * vec2(1., .4)); float d = abs(length(q) - v.z * .85); return put(vec4(0), LIT, smoothstep(.16, .02, d) * (1. - v.z) * .32); }
+  vec2 q = (p - v.xy) / vec2(.0007 + .0011 * v.z, .012 + .034 * v.z); return put(vec4(0), LIT, smoothstep(1., .2, abs(q.x)) * smoothstep(1., -.8, q.y) * smoothstep(-1., -.9, q.y) * (.07 + .17 * v.z));
 }`,
   },
 } as const satisfies Record<string, Place>;
 
 export type PlaceId = keyof typeof PLACES;
-export const PLACE_NAMES: Record<PlaceId, string> = { meadow: "Petal gramophone", grove: "Lantern stag", farm: "Record mill", above: "Cloud whales", cliff: "Balloon cliff", ribbon: "Endless story", cafe: "Carp café", dandelion: "Dandelion moon" };
+export const PLACE_NAMES: Record<PlaceId, string> = { meadow: "Petal gramophone", grove: "Lantern stag", farm: "Record mill", above: "Cloud whales", cliff: "Balloon cliff", ribbon: "Endless story", cafe: "Carp café", dandelion: "Dandelion moon", study: "Desk by the window", camp: "Tent in the rain", thunder: "Distant thunder" };
 
 /** The ones that stay still. */
 export const PLACE_STILLS = {

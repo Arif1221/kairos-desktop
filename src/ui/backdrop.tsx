@@ -16,11 +16,8 @@ import { pickFor } from "./sceneArt";
 export const useSpeed = () => useSettings((s) => (SPEED[motionOf(s)] * s.backSpeed) / 100);
 
 const SPEED = { off: 0, slow: 0.6, normal: 1, fast: 1.5 };
-const EVERY = 1000 / 12; // ms between two frames: hand-made animation has few, and it leaves the PC alone
-const SMOOTH = 1000 / 24; // a live wallpaper glides
-const MOST = 1.8e6; // dots in one frame
-const MOST_LIVE = 4e5; // each of its dots is a lot of work for the graphics chip
-const MELT = 1.2; // seconds that frames go on after a new painting, so it can melt in while nothing plays
+const EVERY = 1000 / 24; // ms between two looks at the music; the frames keep their own time (crayon.worker.ts)
+const MOST = 2.1e6; // dots in one frame: a full HD screen
 
 /** The GIF of yours that's picked, or this song's; null when you have none. */
 export function useMine(song = ""): OwnId | null {
@@ -67,7 +64,7 @@ export function Sheet({ id, view, idle = false }: { id: BackId; view?: "behind" 
     const over = canvas.transferControlToOffscreen();
     const worker = new Worker(new URL("./crayon.worker.ts", import.meta.url), { type: "module" });
     worker.postMessage({ canvas: over }, [over]);
-    let made = "", look = "", asked = 0, t = 4, last = 0, melt = 0;
+    let made = "", look = "", asked = 0, last = 0, held = Infinity;
     const step = () => {
       asked = 0;
       const { clientWidth: cw, clientHeight: ch } = el;
@@ -85,7 +82,7 @@ export function Sheet({ id, view, idle = false }: { id: BackId; view?: "behind" 
         const pixel = isPixel(now.id);
         look = pixel ? `width:${dots[0] * dot}px;height:${dots[1] * dot}px;${now.blur ? "" : "image-rendering:pixelated"}` : "";
         // A blurred picture needs fewer dots: the blur covers at least two of them, or stretching it would show squares.
-        const scale = pixel ? (now.blur ? Math.min(1, 2 / now.blur) : 1 / dot) : isLive(now.id) ? Math.min(Math.sqrt(MOST_LIVE / (cw * ch)), now.blur ? 2 / now.blur : 9, screen) : Math.min(devicePixelRatio || 1, Math.sqrt(MOST / (cw * ch)), now.blur ? 3 / now.blur : 9, own ? Math.max(own.w / cw, own.h / ch) : 9);
+        const scale = pixel ? (now.blur ? Math.min(1, 2 / now.blur) : 1 / dot) : isLive(now.id) ? Math.min(Math.sqrt(MOST / (cw * ch)), now.blur ? 2 / now.blur : 9, screen) : Math.min(devicePixelRatio || 1, Math.sqrt(MOST / (cw * ch)), now.blur ? 3 / now.blur : 9, own ? Math.max(own.w / cw, own.h / ch) : 9);
         made = key;
         const want: Want = { id: own ? "own" : (now.id as Exclude<BackId, OwnId>), file: own?.file, w: Math.round((pixel ? dots[0] * dot : cw) * scale), h: Math.round((pixel ? dots[1] * dot : ch) * scale), dots, accent: accent.split(/\s+/).map(Number) as Want["accent"], day, blur: now.blur * scale };
         worker.postMessage({ want });
@@ -94,18 +91,16 @@ export function Sheet({ id, view, idle = false }: { id: BackId; view?: "behind" 
       const dt = last ? Math.min(0.2, (at - last) / 1000) : 0;
       last = at;
       const moving = now.going && now.speed > 0 && !isStill(now.id);
-      if (!moving && melt <= 0) return void (last = 0);
-      melt -= dt;
-      if (moving) t += dt * now.speed;
       const { level, kick } = follow(moving && beat !== "off" ? pulse : STILL, dt);
-      const tick: Tick = { t, dt, level, kick };
+      const tick: Tick = { speed: moving && at > held ? now.speed : 0, level, kick }; // its first frame is what Zen shows before it (public/pics/zen), so it moves once it has taken over
       worker.postMessage({ tick });
-      asked = window.setTimeout(step, own || isLive(now.id) || isStill(now.id) ? SMOOTH : EVERY);
+      if (moving) asked = window.setTimeout(step, EVERY);
+      else last = 0;
     };
     const wake = () => {
       if (!asked) asked = window.setTimeout(step);
     };
-    worker.onmessage = () => ((canvas.style.cssText = look), (melt = MELT), wake());
+    worker.onmessage = () => ((canvas.style.cssText = look), (held = Math.min(held, performance.now() + 600)), wake());
     now.wake = wake;
     wake();
     const room = new ResizeObserver(wake);

@@ -9,7 +9,7 @@ export type Choice<T> = readonly (readonly [T, string, string?])[]; // value, na
 /** Pick one. A strip when it's short, a grid when it's long, and pictures with their name when there are some. */
 /** Headings between the choices, each before the choice it is named after. */
 export type Heads = Record<string, string>;
-export function Segs<T extends string | number | boolean>({ label, list, heads, value, set, pic, disabled }: { label: string; list: Choice<T>; heads?: Heads; value: T | null; set: (v: T) => void; pic?: (v: T) => ReactNode; disabled?: boolean }) {
+export function Segs<T extends string | number | boolean>({ label, list, heads, value, set, pic, disabled }: { label: string; list: readonly (readonly [T, ReactNode, string?])[]; heads?: Heads; value: T | null; set: (v: T) => void; pic?: (v: T) => ReactNode; disabled?: boolean }) {
   // One stop for Tab, and the arrows go through the choices.
   const keys = (e: KeyboardEvent<HTMLDivElement>) => {
     const by = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];

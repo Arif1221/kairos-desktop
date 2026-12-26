@@ -10,7 +10,7 @@ export const LOOKS = ["marquee", "studio", "sleeve"] as const;
 export const CHOICES = {
   theme: ["dark", "light", "black", "system"], // system: light or dark, whichever Windows uses
   template: LOOKS, // overall look: layout, corners, type
-  back: ["song", "cover", "live", "meadow", "grove", "farm", "above", "cliff", "ribbon", "cafe", "dandelion", "silk", "aurora", "ocean", "nebula", "glass", "snow", "still", "field", "prism", "sunup", "satin", "waves", "bloom", "marble", "smoke", "reeded", "dunes", "aura", "pixels", "room", "train", "coast", "falls", "shop", "auto", "town", "sea", "hills", "mine"], // what is behind the app: each song its own out of all drawn ones ("song"), the blurred cover, a live wallpaper, a still one, a pixel-art loop, a crayon drawing (live, still, pixels, auto: each song has its own) or your own GIF
+  back: ["song", "cover", "live", "meadow", "grove", "farm", "above", "cliff", "ribbon", "cafe", "dandelion", "study", "camp", "thunder", "silk", "aurora", "ocean", "nebula", "glass", "snow", "still", "field", "prism", "sunup", "satin", "waves", "bloom", "marble", "smoke", "reeded", "dunes", "aura", "pixels", "room", "train", "coast", "falls", "shop", "auto", "town", "sea", "hills", "mine"], // what is behind the app: each song its own out of all drawn ones ("song"), the blurred cover, a live wallpaper, a still one, a pixel-art loop, a crayon drawing (live, still, pixels, auto: each song has its own) or your own GIF
   blur: ["soft", "strong", "off"], // how much of the blurred cover shows behind the app
   blurDepth: ["clear", "soft", "dreamy"], // how blurred it is
   font: ["look", "urbanist", "segoe", "serif", "mono"],
@@ -34,7 +34,7 @@ export const CHOICES = {
   motion: ["off", "slow", "normal", "fast"], // how fast scene animations run
   beat: ["off", "gentle", "normal", "strong"], // effects that follow the sound
   perf: ["auto", "on", "off"], // performance mode: nothing moves by itself and nothing is frosted; auto: on for a weak PC
-  scene: ["auto", "rain", "drive", "fire", "lights", "deep", "lanterns", "meadow", "grove", "farm", "above", "cliff", "ribbon", "cafe", "dandelion", "silk", "aurora", "ocean", "nebula", "glass", "snow", "field", "prism", "sunup", "satin", "waves", "bloom", "marble", "smoke", "reeded", "dunes", "aura", "room", "train", "coast", "falls", "shop", "town", "sea", "hills", "mine"], // the picture to watch: a scene, or one of the backgrounds; auto: each song has its own
+  scene: ["auto", "rain", "drive", "fire", "lights", "deep", "lanterns", "meadow", "grove", "farm", "above", "cliff", "ribbon", "cafe", "dandelion", "study", "camp", "thunder", "silk", "aurora", "ocean", "nebula", "glass", "snow", "field", "prism", "sunup", "satin", "waves", "bloom", "marble", "smoke", "reeded", "dunes", "aura", "room", "train", "coast", "falls", "shop", "town", "sea", "hills", "mine"], // the picture to watch: a scene, or one of the backgrounds; auto: each song has its own
   watch: ["off", "behind", "only"], // that scene behind the lyrics, or in their place
   visual: ["off", "bars", "wave", "dots"], // moving picture of the sound behind the full player
   widgetLook: ["card", "slim", "cover", "record", "poster", "tape", "lyrics", "line", "scene", "breathe", "focus"], // the design of the desktop widget

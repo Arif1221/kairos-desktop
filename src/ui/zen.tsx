@@ -5,17 +5,18 @@ import { useSeen } from "../lib/seen";
 import { pickOwnPics, useOwnPics } from "../library/ownPics";
 import { pauseNow, toggle } from "../player/engine";
 import { bell, useZen } from "../player/mood";
-import { MOODS, zenTurn } from "../player/sounds";
+import { heard, MOODS, zenTurn } from "../player/sounds";
 import { usePlayer } from "../player/store";
 import { BREATHS, breathAt, focusAt, PLANS, type Breath, type Plan } from "../player/zenTime";
 import { useBoard } from "./board";
 import { useMenu } from "./common";
 import { photo, Segs } from "./controls";
-import { IClock, IPause, IPlay, IPlus, ISliders, IVolume, IZen } from "./icons";
+import { IClock, INext, IPause, IPlay, IPlus, IPrev, ISliders, IVolume, IZen } from "./icons";
 import { Scene, type ViewId } from "./scene";
 import { Mixer, VIEWS } from "./sound";
 
 export const NAMES = Object.keys(VIEWS);
+const HEADS = { "Rainy day": "Rain", "Golden wood": "Forest and fields", Seaside: "Water and night" }; // each over the first of its row
 const LAST = 20_000; // ms over which the sounds fade out at the end of the timer
 const REST = 3500; // ms without a move until only the scene and the clock are left
 
@@ -49,6 +50,8 @@ export function ZenSwitch() {
 type Turning = Parameters<typeof zenTurn>[0] & { gone: number; since: number };
 const turn = (z: Turning, now = Date.now()) => ({ ...zenTurn(z, now), ...(z.going ? { gone: z.gone + now - z.since } : { since: now }) });
 export const pick = (mood: string) => useZen.setState((z) => ({ mood, view: 0, mix: MOODS[mood].mix, ...(!z.going && turn(z)) }));
+/** The next scene, or the one before. */
+const step = (by: number) => pick(NAMES[(NAMES.indexOf(useZen.getState().mood) + by + NAMES.length) % NAMES.length]);
 const sound = (volume: number) => useZen.setState({ volume: Math.max(0, Math.min(1, volume)) });
 export const play = () => useZen.setState((z) => turn(z));
 
@@ -60,7 +63,7 @@ export function View({ id, going }: { id: ViewId; going: boolean }) {
     const t = setTimeout(setIds, 1600, [id]);
     return () => clearTimeout(t);
   }, [id]);
-  return <>{ids.map((x) => <div key={x} className="zen-view" style={x.startsWith("own:") ? undefined : { backgroundImage: `url(/pics/${x}.webp)` }}><Scene id={x} idle={going} /></div>)}</>;
+  return <>{ids.map((x) => <div key={x} className="zen-view" style={x.startsWith("own:") ? undefined : { backgroundImage: `url(/pics/zen/${x}.webp)` }}><Scene id={x} idle={going} /></div>)}</>;
 }
 
 /** The ms that breathing or focus has been going, looked at every `every` ms. */
@@ -198,7 +201,7 @@ export function Zen() {
       if (e.key === " " && !at.closest("button")) play();
       else if (at.tagName === "INPUT") return;
       else if (e.key === "ArrowUp" || e.key === "ArrowDown") sound(z.volume + (e.key === "ArrowUp" ? 0.05 : -0.05));
-      else if (e.key === "ArrowLeft" || e.key === "ArrowRight") pick(NAMES[(NAMES.indexOf(z.mood) + (e.key === "ArrowRight" ? 1 : -1) + NAMES.length) % NAMES.length]);
+      else if (e.key === "ArrowLeft" || e.key === "ArrowRight") step(e.key === "ArrowRight" ? 1 : -1);
       else return;
       if (!at.closest("button") || e.key !== " ") e.preventDefault();
     };
@@ -235,28 +238,38 @@ export function Zen() {
             <div className="zen-mid zen-clock">
               <small>{new Date(now).toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" })}</small>
               <time>{time.replace(/\s?[ap]m$/i, "")}</time>
-              <p>{title}{!going ? " · Paused" : left ? ` · ${left} min left` : ""}</p>
+              <p>{!going ? "Paused" : left ? `${left} min left` : quiet ? title : "\u00a0"}</p>
             </div>
           )}
+          <div className="zen-top">
+            <div className="zen-bar">
+              <Segs label="What you're here for" list={WAYS} value={mode} set={(m) => (setTray(""), useZen.setState(begin(m)))} />
+              <div className="zen-timer">
+                {mode === "rest" ? <><IClock size={18} />{[0, 15, 30, 60].map((m) => <button key={m} aria-pressed={m === (until || kept ? length : 0)} aria-label={m ? `${m} minutes` : "No timer"} title={m ? `Fade out after ${m} minutes` : "No timer"} onClick={() => (setLength(m), useZen.setState({ until: m ? Date.now() + m * 60_000 : 0, kept: 0, fade: 1, going: true }))}>{m || "No timer"}</button>)}<span>min</span></>
+                : mode === "breathe" ? (Object.keys(BREATHS) as Breath[]).map((b) => <button key={b} aria-pressed={b === breath} title={`Seconds: ${say(BREATHS[b])}`} onClick={() => useZen.setState({ breath: b, ...begin(mode) })}>{BREATH_NAMES[b]}</button>)
+                : (Object.keys(PLANS) as Plan[]).map((p) => <button key={p} aria-pressed={p === plan} title={`${PLANS[p][0]} minutes of work, ${PLANS[p][1]} of rest`} onClick={() => useZen.setState({ plan: p, ...begin(mode) })}>{PLANS[p].join(" / ")}</button>)}
+              </div>
+            </div>
+          </div>
           <div className="zen-dock">
-            {tray === "mix" && <div className="zen-tray"><Mixer mix={mix} set={(mix) => useZen.setState({ mix })} /></div>}
+            {tray === "mix" && <div className="zen-tray right"><Mixer tunes mix={mix} set={(mix) => useZen.setState({ mix })} /></div>}
             {tray === "scenes" && (
               <div className="zen-tray">
-                <Segs label="Scenes" list={[...own.map((p) => [`own:${p.id}`, p.name] as const), ...NAMES.map((k) => [k, k] as const)]} value={mine ? `own:${view}` : mood} set={go} pic={(k) => (names[k] ? <img src={names[k].still} alt="" draggable={false} /> : photo(VIEWS[k]))} />
+                <Segs label="Scenes" heads={own.length ? { [`own:${own[0].id}`]: "Yours", ...HEADS } : HEADS} list={[...own.map((p) => [`own:${p.id}`, p.name] as const), ...NAMES.map((k) => [k, <>{k}<small>{heard(MOODS[k].mix)}</small></>] as const)]} value={mine ? `own:${view}` : mood} set={go} pic={(k) => (names[k] ? <img src={names[k].still} alt="" draggable={false} /> : photo(VIEWS[k]))} />
                 <button className="zen-more" title="The sounds stay" onClick={() => void pickOwnPics().then((p) => p && useZen.setState({ view: p.id }))}><IPlus size={19} /> Your own GIF or picture</button>
               </div>
             )}
             <div className="zen-bar">
+              <button className="zen-scene" aria-expanded={tray === "scenes"} title="Change the scene" onClick={() => setTray(tray === "scenes" ? "" : "scenes")}><img src={mine ? mine.still : `/pics/${VIEWS[mood] ?? "glass"}.webp`} alt="" /><span><b>{mine?.name ?? mood}</b><small>{heard(mix) || "Silent"}</small></span></button>
+            </div>
+            <div className="zen-bar">
+              <button className="zen-step" aria-label="Scene before" title="Scene before (left arrow)" onClick={() => step(-1)}><IPrev size={20} /></button>
               <button className="zen-play" aria-label={going ? "Pause" : "Play"} title={going ? "Pause (Space)" : "Play (Space)"} onClick={play}>{going ? <IPause size={24} /> : <IPlay size={24} />}</button>
-              <button className="zen-scene" aria-expanded={tray === "scenes"} title="Change the scene (left and right arrows)" onClick={() => setTray(tray === "scenes" ? "" : "scenes")}>{mine ? <img src={mine.still} alt="" /> : <img src={`/pics/${VIEWS[mood] ?? "glass"}.webp`} alt="" />}<b>{mine?.name ?? mood}</b></button>
-              <Segs label="What you're here for" list={WAYS} value={mode} set={(m) => (setTray(""), useZen.setState(begin(m)))} />
-              <div className="zen-timer">
-                {mode === "rest" ? <><IClock size={19} />{[0, 15, 30, 60].map((m) => <button key={m} aria-pressed={m === (until || kept ? length : 0)} aria-label={m ? `${m} minutes` : "No timer"} title={m ? `Fade out after ${m} minutes` : "No timer"} onClick={() => (setLength(m), useZen.setState({ until: m ? Date.now() + m * 60_000 : 0, kept: 0, fade: 1, going: true }))}>{m || "Off"}</button>)}<span>min</span></>
-                : mode === "breathe" ? (Object.keys(BREATHS) as Breath[]).map((b) => <button key={b} aria-pressed={b === breath} title={`Seconds: ${say(BREATHS[b])}`} onClick={() => useZen.setState({ breath: b, ...begin(mode) })}>{BREATH_NAMES[b]}</button>)
-                : (Object.keys(PLANS) as Plan[]).map((p) => <button key={p} aria-pressed={p === plan} title={`${PLANS[p][0]} minutes of work, ${PLANS[p][1]} of rest`} onClick={() => useZen.setState({ plan: p, ...begin(mode) })}>{PLANS[p].join(" / ")}</button>)}
-              </div>
+              <button className="zen-step" aria-label="Next scene" title="Next scene (right arrow)" onClick={() => step(1)}><INext size={20} /></button>
+            </div>
+            <div className="zen-bar">
               <label className="s-slide"><IVolume size={19} /><input type="range" min={0} max={100} value={Math.round(volume * 100)} aria-label="Volume" style={{ ["--pct" as string]: `${volume * 100}%` }} onChange={(e) => sound(Number(e.target.value) / 100)} /></label>
-              <button className="zen-more" aria-label="Mix the sounds" title="Mix the sounds" aria-expanded={tray === "mix"} onClick={() => setTray(tray === "mix" ? "" : "mix")}><ISliders size={19} /> <span>Mix</span></button>
+              <button className="zen-more" title="Mix the sounds" aria-expanded={tray === "mix"} onClick={() => setTray(tray === "mix" ? "" : "mix")}><ISliders size={19} /> Mix</button>
             </div>
           </div>
         </>

@@ -3,6 +3,22 @@
 Each version's notes are also on its [release page](https://github.com/Arif1221/kairos-desktop/releases).
 The release workflow takes them from this file.
 
+## 0.12.0
+
+**New**
+- **Real sounds.** Rain, waves, thunder, wind, birds, a fire, a train and more are now real recordings instead of made by the app. There are new ones too: wind in pines, woodland, a café, boat ropes, a plane cabin, and white, green and brown noise.
+- **Music in Zen mode.** Soft piano, guitar, warm pads and lofi beats.
+- **21 Zen scenes**, sorted into rain, forest and fields, and water and night. Each one sounds like the place it shows, and its sounds are named under it. The weakest scenes made way for better ones.
+- **Three new backgrounds:** a desk by the window, a tent in the rain and distant thunder.
+
+**Better**
+- **A new Zen layout.** Rest, Breathe and Focus are at the top; the scene, play and the sound each have their own place at the bottom, with buttons for the scene before and the next one.
+- **A simpler mixer.** Only the sounds you hear have a slider. All of them are below in groups, to turn on and off with a click.
+- The painted scenes are sharper and have more texture, and they start with a clear picture instead of a rough one.
+
+**Credits**
+- The sounds were recorded by 22 people and projects, among them alex36917, digifishmusic, Luftrum, SDLx, Luc de Bruijn and RHumphries. Thank you! [Every recording, its author and its licence](https://github.com/Arif1221/kairos-desktop/blob/main/CREDITS.md) is listed, and they're in Settings, About.
+
 ## 0.11.0
 
 **New**

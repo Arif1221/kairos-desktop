@@ -154,7 +154,7 @@ const INDEX: [string, Section, number, string][] = [
   ["Listening history", "library", 0, "clear stats plays privacy"],
   ["Updates", "about", 0, "version new release what's new tour welcome"],
   ["Keyboard shortcuts", "about", 0, "keys hotkeys"],
-  ["Made by", "about", 0, "developer credit author sk arif hossain contact instagram github linkedin"],
+  ["Made by", "about", 0, "sounds recordings developer credit author sk arif hossain contact instagram github linkedin"],
 ];
 
 export function findSettings(q: string) {
@@ -762,6 +762,11 @@ function AboutSettings() {
         <div className="tabs">
           {(Object.keys(MAKER) as (keyof typeof MAKER)[]).map((name) => <button key={name} className="btn" onClick={() => openMaker(name)}>{name}</button>)}
         </div>
+      </Card>
+      <Card title="Credits">
+        <p className="setting-note">Sounds recorded by alex36917, digifishmusic and Luftrum (CC BY 4.0); SDLx, Luc de Bruijn and RHumphries (CC BY 3.0); gluckose, kvgarlic, felix.blume, sinewave1kHz, Falcet, ikbenraar, Cody Bromley, yunclas, ChristmasKrumble666, Holizna and Blankie (CC0); Lisa Redfern, stephan, ezwa, cori, nille and the NPS & MSU Acoustic Atlas (public domain). Shortened, evened out and made to loop for Kairos. Many were found through Blanket and Blankie.</p>
+        <p className="setting-note">Lyrics from LRCLIB, KuGou, NetEase and YouTube Music. Font: Urbanist.</p>
+        <div className="tabs"><button className="btn" onClick={() => openRepo("blob/main/CREDITS.md")}>Every recording and licence</button></div>
       </Card>
       <Card title="Kairos Music" note="Reads YouTube Music anonymously from your own PC. No account, no ads, no tracking: your likes, playlists and history stay on this PC. Not affiliated with YouTube or Google.">
         <div className="tabs"><button className="btn" onClick={() => openRepo("tree/main")}>Source code</button></div>

@@ -7,7 +7,7 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { players } from "./engine";
-import { ring, SPACES, type Mix, type Space, type Tone } from "./sounds";
+import { renew, ring, SPACES, type Mix, type Space, type Tone } from "./sounds";
 
 export const BANDS = [31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
 
@@ -46,7 +46,7 @@ type Sound = {
 export const useSound = create<Sound>()(
   persist(
     (set) => ({ on: false, preset: "Flat", gains: PRESETS.Flat, bass: 0, level: false, tone: "normal", space: "off", wet: 40, mix: {}, mine: {}, set: (p) => set(p) }),
-    { name: "kairos.sound.v1" },
+    { name: "kairos.sound.v1", version: 3, migrate: (old) => ({ ...(old as Sound), mix: renew((old as Sound).mix ?? {}) }) },
   ),
 );
 

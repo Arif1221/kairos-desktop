@@ -5,13 +5,15 @@ import { paint } from "./sceneArt";
 import { isStill, STILLS, type StillId } from "./stillArt";
 
 type G = OffscreenCanvasRenderingContext2D;
-type Frame = (g: G, t: number, p: { level: number; kick: number }) => void;
+type Frame = (g: G, t: number, p: { level: number; kick: number }) => unknown; // false: not drawn
 type Colour = readonly [light: number, rich: number, turn: number];
 
 // R: the size, T: seconds, L and K: how loud, and the beat, D: 1 in the light theme, C: the scene's colours, dark to light.
 const HEAD = `#version 300 es
 precision highp float;
 uniform vec2 R; uniform float T, L, K, D; uniform vec3 C[7]; out vec4 o;
+uniform sampler2D A, B;
+#define HALF (R.x / R.y * .5)
 // A loop whose length the driver can't know ahead isn't written out in full by it: that alone took seconds.
 #define UPTO(n) (R.x > 0. ? n : 0)
 float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
@@ -24,18 +26,47 @@ const mat2 TURN = mat2(.8, .6, -.6, .8);
 float clouds(vec2 p, int n) { float v = 0., a = .5; for (int i = 0; i < UPTO(n); i++) { v += a * noise(p); p = TURN * p * 2.03 + 17.; a *= .5; } return v; }
 // Light on dark adds up; on the pale paper of the light theme it has to tint instead.
 vec3 lay(vec3 under, vec3 c, float a) { return mix(under + c * a, mix(under, c, clamp(a, 0., 1.)), D); }
+vec3 over(vec3 c, vec4 top) { return c * (1. - top.a) + top.rgb; }
+vec4 put(vec4 b, vec3 c, float a) { return b * (1. - a) + vec4(c, 1.) * a; }
 float stars(vec2 p, float size, float few) {
   vec2 i = floor(p), f = fract(p) - .5, h = hash2(i);
   if (h.x < few) return 0.;
   float d = length(f - (h - .5) * vec2(0., .6) - vec2(hash(i + 9.) - .5, 0.) * .6);
   return smoothstep(size, 0., d) * (.45 + .55 * sin(T * (.6 + h.y * 2.) + h.y * 60.)) * (.4 + .6 * h.y);
 }
+// The moon's face, q from its middle to its edge at 1: dark seas, craters, and a rim that falls away.
+float moonface(vec2 q) {
+  float v = .98 - .36 * smoothstep(.4, .66, clouds(q * 1.5 + 5.3, 4)) + .1 * (noise(q * 26.) - .5);
+  for (int i = 0; i < UPTO(3); i++) {
+    vec2 k = q * (2.6 + 2.9 * float(i)) + float(i) * 7., id = floor(k), h = hash2(id); float r = .1 + .24 * h.x * h.y, d = length(fract(k) - .5 - (h - .5) * .4) / r;
+    if (h.y > .35) v += .07 * smoothstep(.35, 0., abs(d - 1.)) - .09 * smoothstep(1., .3, d);
+  }
+  return mix(v * (.68 + .34 * sqrt(max(1. - dot(q, q), 0.))), 1., .72 * D);
+}
+// These are for sheets: too dear for every frame. Mountain sides and rocks, x: how high, y: how much light they get from the right.
+vec2 crags(vec2 q) {
+  q += .22 * vec2(noise(q * 2.3), noise(q * 2.3 + 9.)); vec2 v = vec2(0);
+  for (int k = 0; k < UPTO(2); k++) { vec2 z = q + float(k) * vec2(.07, .06); float a = .5; for (int i = 0; i < UPTO(6); i++) { v[k] += a * (1. - abs(noise(z) * 2. - 1.)); z = TURN * z * 2.1 + 3.7; a *= .5; } }
+  return vec2(v.x, clamp((v.x - v.y) * 4.5 + .45, 0., 1.));
+}
+// A fir with its branches and needles, q from its foot and 1 high. x: is it there, y: how high on its branch, which is where light and snow lie.
+vec2 fir(vec2 q, float seed) {
+  float x = abs(q.x); if (q.y < 0. || q.y > 1. || x > .3) return vec2(0);
+  vec2 v = vec2(step(x, .003 + .011 * (1. - q.y)), .1); float side = step(0., q.x), first = floor((1. - q.y) * 19.);
+  for (int j = -5; j < UPTO(2); j++) {
+    float k = first + float(j), h = hash(vec2(k * 2. + side, seed)), from = 1. - (k + .2 + .6 * h) / 19., len = (.012 + (1. - from) * .27) * (.6 + .55 * h), u = x / len; if (k < 0. || from < .05 || u > 1.) continue;
+    float d = q.y - from + x * (.5 + .3 * h) - .16 * x * u, up = .009 * (.3 + noise(vec2(x * 230., k + seed))), low = (.012 + .036 * (1. - u)) * (.35 + noise(vec2(x * 150. + d * 60., k * 5. + seed)));
+    if (d < up && d > -low) v = vec2(1., smoothstep(-low, up, d) * (.55 + .45 * u));
+  }
+  return v;
+}
 `;
 const TAIL = `
+uniform vec3 Q; // one dot of every Q.z by Q.z, and which
 void main() {
-  vec2 uv = gl_FragCoord.xy / R, p = vec2((uv.x - .5) * R.x / R.y, uv.y);
+  vec2 at = floor(gl_FragCoord.xy) * Q.z + Q.xy + .5, uv = at / R, p = vec2((uv.x - .5) * R.x / R.y, uv.y);
   vec2 v = uv - .5; // the corners a little darker
-  o = vec4(look(uv, p) * (1. - (1. - D) * .55 * smoothstep(.12, .56, dot(v, v))) + (hash(gl_FragCoord.xy) - .5) / 160., 1); // the grain hides the steps in soft colours
+  o = vec4(look(uv, p) * (1. - (1. - D) * .55 * smoothstep(.12, .56, dot(v, v))) + (hash(at) - .5) / 100., 1); // the grain hides the steps in soft colours, and gives them some tooth
 }`;
 // A still one is painted once, so every dot can be worked out four times, for smooth edges.
 const ONCE = `
@@ -45,6 +76,47 @@ void main() {
   o = vec4(c * (1. - (1. - D) * .4 * smoothstep(.12, .56, dot(v, v))) + (hash(gl_FragCoord.xy) - .5) / 110., 1);
 }`;
 
+// A moving one is worked out a slice at a time, a few slices for every frame that's shown, so nothing on the screen ever waits long for it.
+// Once a picture is whole, the frames glide to it from the one before; what's small and quick (the bits, placeArt.ts) is drawn on each frame.
+const SHOW = `#version 300 es
+precision highp float;
+uniform sampler2D F, G; uniform float a; out vec4 o;
+void main() { ivec2 q = ivec2(gl_FragCoord.xy); o = mix(texelFetch(F, q, 0), texelFetch(G, q, 0), a); }`;
+const SPOT = `
+flat out vec4 V; flat out float N;
+void main() {
+  N = float(gl_InstanceID); vec4 s = spot(N, V); vec2 p = s.xy + (vec2(gl_VertexID % 2, gl_VertexID / 2) * 2. - 1.) * s.zw;
+  gl_Position = vec4(p.x * R.y / R.x * 2., p.y * 2. - 1., 0, 1);
+}`;
+const BIT = `
+flat in vec4 V; flat in float N;
+void main() {
+  vec2 v = gl_FragCoord.xy / R - .5; vec4 b = bit(N, V, vec2(v.x * R.x / R.y, v.y + .5));
+  if (D > 0.) { if (b.a > .001) { vec3 c = clamp(b.rgb / b.a, 0., 1.); b.rgb = mix(sqrt(c), vec3(1), .5) * b.a; } else b.rgb = .5 * (sqrt(.06 + b.rgb) - .245); } // as in LOOK, over something dark
+  o = vec4(b.rgb * (1. - (1. - D) * .55 * smoothstep(.12, .56, dot(v, v))), b.a);
+}`;
+// A big one is also only a quarter of the dots each time: one of each four, in turn. What rests is as sharp as the screen,
+// and where a dot has changed since its last turn, the newest quarter is stretched instead.
+const TURNS = [[0, 0], [1, 1], [1, 0], [0, 1]];
+// Where something changed since that quarter's last turn, looking a little around: something thin may have come past between the dots.
+const MOVED = `#version 300 es
+precision highp float;
+uniform highp sampler2DArray S; uniform int now, old; out vec4 o;
+void main() {
+  ivec2 q = ivec2(gl_FragCoord.xy), last = textureSize(S, 0).xy - 1; float moved = 0.;
+  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+    ivec2 n = clamp(q + ivec2(x, y), ivec2(0), last); vec3 d = abs(texelFetch(S, ivec3(n, now), 0).rgb - texelFetch(S, ivec3(n, old), 0).rgb);
+    moved = max(moved, max(d.r, max(d.g, d.b)));
+  }
+  o = vec4(smoothstep(.006, .045, moved));
+}`;
+const JOIN = `#version 300 es
+precision highp float;
+uniform highp sampler2DArray S; uniform sampler2D M; uniform vec2 J; uniform int now, turn[4]; out vec4 o; // turn: the layer of each quarter, by x + 2y
+void main() {
+  ivec2 P = ivec2(gl_FragCoord.xy), q = P / 2, k = P - q * 2; vec2 at = ((gl_FragCoord.xy - J - .5) * .5 + .5) / vec2(textureSize(S, 0).xy);
+  o = k == ivec2(J) ? texelFetch(S, ivec3(q, now), 0) : mix(texelFetch(S, ivec3(q, turn[k.x + 2 * k.y]), 0), texture(S, vec3(at, now)), texture(M, at).r);
+}`;
 // A sheet: what doesn't move in a scene, painted once and see-through where the rest shows.
 const SHEET = `
 void main() {
@@ -88,64 +160,76 @@ vec3 scene(vec2 uv, vec2 p) {
 }`,
   },
   aurora: {
-    colours: [[4, 60, -20], [11, 60, -10], [24, 56, 6], [58, 78, 46], [50, 76, -60], [92, 40, 10], [8, 46, -10]],
+    colours: [[4, 60, -20], [11, 60, -10], [24, 56, 6], [58, 78, 46], [50, 76, -60], [92, 40, 10], [8, 46, -10]], sheets: 2,
     code: `
 const float SHORE = .25;
-float fir(vec2 p, float at, float high, float seed) {
-  float y = p.y / high; if (y < 0. || y > 1.) return 0.;
-  float tier = fract(y * 7.), wide = (1. - y) * .25 * (.42 + .75 * (1. - tier)) + .006 + (noise(vec2(p.x * 90. + seed, p.y * 160.)) - .5) * .05 * (1. - y);
-  return smoothstep(.012, -.008, abs(p.x - at + .004 * y * sin(T * .6 + seed)) / high - wide);
-}
-float woods(vec2 p) { // close by, at both sides
-  float side = R.x / R.y * .5, a = 0.;
-  for (int i = 0; i < 5; i++) { float f = float(i), h = hash(vec2(f, 3.)); a = max(a, max(fir(p, -side + f * .085 + h * .03, .62 - f * .115 + h * .06, f), fir(p, side - f * .075 - h * .04, .5 - f * .085 + h * .08, f + 9.))); }
-  return a;
-}
 float peaks(float x, float seed) { float v = 0., a = .5; for (int i = 0; i < 5; i++) { v += a * (1. - abs(noise(vec2(x, seed)) * 2. - 1.)); x = x * 2.1 + 3.7; a *= .46; } return v; }
 vec3 sky(vec2 p) {
   vec3 c = mix(C[2], C[1], smoothstep(SHORE, .6, p.y)); c = mix(c, C[0], smoothstep(.5, 1., p.y));
   c = lay(c, C[5], stars(p * 46., .11, .72) + stars(p * 24. + 7., .07, .8));
   for (int i = 0; i < 3; i++) {
     float f = float(i), x = p.x * (1.1 + f * .25) + f * 2.7;
-    float low = .47 + f * .085 + .075 * sin(x * 2.1 + T * .13 + f * 2.) + .22 * (clouds(vec2(x * 1.3, T * .05 + f * 7.), 3) - .45), d = p.y - low;
+    float low = .47 + f * .085 + .075 * sin(x * 2.1 + T * .13 + f * 2.) + .22 * (clouds(vec2(x * 1.3, T * .05 + f * 7.), 3) - .45), d = p.y - low; if (d < -.03) continue;
     float ray = noise(vec2(x * 22. + 4. * noise(vec2(x * 3., T * .16)), T * .3 + f * 9.)) * .6 + noise(vec2(x * 60., T * .5 + f)) * .4;
     float high = .13 + .3 * noise(vec2(x * 2.6, T * .1 + f * 3.)) + L * .08;
     float a = smoothstep(-.03, .02, d) * exp(-max(d, 0.) / high * 1.9) * (.3 + .9 * ray) * (.25 + 1.1 * smoothstep(.2, .8, noise(vec2(x * 1.4, T * .07 + f * 5.))));
     c = lay(c, mix(C[4], C[3], smoothstep(.25, 1.1, d / high)), a * (.72 - f * .1 + K * .12));
   }
-  // Rows of mountains, each darker than the one behind it, with mist at their feet.
-  for (int i = 0; i < 3; i++) {
-    float f = float(i), top = SHORE + (.2 - f * .065) * peaks(p.x * (1.1 + f * .6) + 4. + f * 9., 2. + f * 3.) * (.45 + .75 * noise(vec2(p.x * 1.3 + f * 5., 9.))) + (i == 2 ? .006 * noise(vec2(p.x * 170., 1.)) : 0.);
-    vec3 rock = mix(mix(C[2], C[3], .12), C[6], f * .5);
-    c = mix(c, mix(rock, mix(C[2], C[3], .22), smoothstep(.09, 0., p.y - SHORE) * (.55 - f * .22)), smoothstep(top + .0015, top - .0015, p.y));
+  return c;
+}
+float bank(float x) { return .02 + .1 * smoothstep(.45, 1.05, abs(x) / HALF) + .02 * noise(vec2(x * 7., 3.)) + .006 * noise(vec2(x * 40., 5.)); }
+vec4 sheet(int n, vec2 uv, vec2 p) { // B: the mountains, which the water shows too. A: the trees close by
+  vec4 c = vec4(0); vec3 green = mix(C[2], C[3], .4);
+  if (n == 1) for (int i = 0; i < UPTO(3); i++) { // each row darker than the one behind it, with mist at its feet
+    float f = float(i), top = SHORE + (.58 - f * .21) * pow(peaks(p.x * (1.5 + f * .7) + 4. + f * 9., 2. + f * 3.), 1.6) * (.35 + .8 * noise(vec2(p.x * 1.3 + f * 5., 9.))) - .02; if (p.y > top) continue;
+    float h = top - p.y; vec2 k = crags(vec2(p.x * (6. + f * 3.) + h * 2. + f * 5., p.y * (7. + f * 3.) - p.x * 1.5)); float snow = smoothstep(.5, .62, k.x + .55 * (p.y - SHORE) + .1 * noise(p * 90.) - f * .07) * smoothstep(.1, .5, k.y);
+    vec3 rock = mix(C[6], mix(C[1], C[2], .8), k.y * (.9 - f * .25)); rock = mix(rock, mix(green, C[5], .3 + .3 * k.y), snow * (.62 - f * .16));
+    c = vec4(mix(rock, mix(C[2], C[3], .2), smoothstep(.11, 0., p.y - SHORE) * (.6 - f * .22)), 1.);
+  } else { // stones and snow at the water
+    float d = bank(p.x) - p.y; if (d > 0.) { vec2 k = crags(p * vec2(17., 30.)); float snow = smoothstep(.55, .7, k.x + .22 * exp(-d * 30.) + .12 * noise(p * 60.)); c = vec4(mix(mix(C[0] * mix(.6, 1., D), C[2], k.y * .55), mix(green, C[5], .22 + .2 * k.y), snow * (.25 + .5 * k.y) * exp(-d * 5.)), 1.); }
+  }
+  for (int i = 0; i < UPTO(n == 1 ? 3 : 18); i++) {
+    float f = float(i), at, high, foot, seed;
+    if (n == 1) { float id = floor(p.x * 95.) + f - 1.; seed = id; at = (id + .5 + .7 * (hash(vec2(id, 4.)) - .5)) / 95.; high = (.018 + .036 * hash(vec2(id, 6.))) * (.6 + .8 * noise(vec2(at * 3., 2.))); foot = SHORE - .001; }
+    else { seed = f; float side = mod(f, 2.) * 2. - 1., k = floor(f / 2.), h = hash(vec2(f, 3.)); at = side * (HALF * 1.02 - k * .062 - h * .035); high = (.66 - k * .058) * (.72 + .45 * hash(vec2(f, 8.))); foot = bank(at) - .012; }
+    vec2 k = fir((p - vec2(at, foot)) / high, seed * 3.7); if (k.x > 0.) c = vec4(mix(C[0] * mix(.45, .9, D), mix(green, C[5], .12 * k.y), k.y * k.y * (n == 1 ? .3 : .42)), 1.);
   }
   return c;
 }
 vec3 scene(vec2 uv, vec2 p) {
   float d = SHORE - p.y, ripple = noise(vec2(p.x * 9. / (d + .12), (1. / (d + .06)) * 3. + T * .5)) - .5;
-  vec3 c = p.y > SHORE ? sky(p) : sky(vec2(p.x + ripple * .05 * d, SHORE + d * 1.5 + ripple * .11 * (d + .04)));
+  vec2 up = p; if (p.y <= SHORE) up = vec2(p.x + ripple * .05 * d, SHORE + d * 1.5 + ripple * .11 * (d + .04)); vec4 far = texture(B, vec2(up.x / (HALF * 2.) + .5, up.y)); vec3 c = vec3(0); if (far.a < .996) c = sky(up); c = over(c, far);
   if (p.y <= SHORE) c = mix(c, C[1], .12 + d * .7) + (1. - D) * C[4] * .16 * smoothstep(.016, 0., d) + (1. - D) * C[4] * .1 * smoothstep(.62, .9, noise(vec2(p.x * 26., d * 190. + T * .8))) * (1. - d * 3.);
-  return mix(c, C[0] * mix(.55, .9, D), woods(p) * (1. - D * .4));
+  return over(c, texture(A, uv + vec2(.0011 * sin(T * .6 + p.x * 4.) * smoothstep(.1, .6, p.y), 0.)));
 }`,
   },
   ocean: {
-    colours: [[4, 62, -16], [12, 60, -8], [26, 56, 4], [46, 58, 20], [68, 60, 30], [94, 50, 24], [7, 66, -20]],
+    colours: [[4, 62, -16], [12, 60, -8], [26, 56, 4], [46, 58, 20], [68, 60, 30], [94, 50, 24], [7, 66, -20]], sheets: 1,
     code: `
-const float HOR = .5; const vec2 MOON = vec2(.36, .74);
+bool box_(vec2 p, vec2 b) { return abs(p.x) < b.x && abs(p.y) < b.y; }
+const float HOR = .5; const vec2 MOON = vec2(.36, .74), LAMP = vec2(-.463, HOR + .0745);
+vec4 sheet(int n, vec2 uv, vec2 p) { // an island far out, with a lighthouse
+  vec4 c = vec4(0); float x = p.x + .52, top = HOR + .05 * exp(-pow(x * 6., 2.)) * (.62 + .6 * noise(vec2(p.x * 22., 2.)) + .12 * noise(vec2(p.x * 90., 4.))) + .024 * exp(-pow((x + .15) * 9., 2.)) * (.6 + .6 * noise(vec2(p.x * 40., 7.))) - .002, d = top - p.y;
+  vec2 q = p - vec2(LAMP.x, HOR + .036); float wide = mix(.0062, .0042, q.y / .034);
+  if (abs(q.x) < wide && q.y > -.01 && q.y < .034) c = vec4(mix(mix(C[1], C[2], .5), C[5], smoothstep(-.7, .9, q.x / wide) * .8) * (.8 + .2 * step(.5, fract(q.y * 58.))), 1.);
+  if (abs(q.x) < .0068 && abs(q.y - .0345) < .0011 || abs(q.x) < .0042 * smoothstep(.052, .044, q.y) && q.y > .0425) c = vec4(mix(C[1], C[3], .3), 1.);
+  q.x += .019; if (box_(q - vec2(0., .001), vec2(.0085, .006)) || q.y > .006 && q.y < .013 && abs(q.x) < .011 * (.013 - q.y) / .007) c = vec4(mix(C[1], C[4], q.y > .006 ? .25 : .45 + 24. * q.x), 1.);
+  if (box_(q - vec2(.002, .001), vec2(.0016, .0022))) c = vec4(1., .8, .46, 1.);
+  if (d > 0.) { vec2 k = crags(vec2(p.x * 26., p.y * 44.)); float grass = smoothstep(.016, .002, d + .012 * noise(p * 70.)); c = vec4(mix(mix(C[0], C[3], k.y * .62), mix(C[1], C[4], .16 + .24 * k.y), grass) + (1. - D) * C[4] * .16 * smoothstep(.0035, .0, d) * noise(p * 160.), 1.); c.rgb = mix(c.rgb, mix(C[2], C[3], .6), .16 + .3 * smoothstep(.012, .0, p.y - HOR)); }
+  return c * step(HOR - .001, p.y);
+}
 vec3 sky(vec2 p, float soft) {
   float y = clamp((p.y - HOR) / (1. - HOR), 0., 1.), d = length(p - MOON);
   vec3 c = mix(C[3], C[2], smoothstep(0., .3, y)); c = mix(c, C[1], smoothstep(.2, .65, y)); c = mix(c, C[0], smoothstep(.6, 1.1, y));
   c = lay(c, C[4], .5 * exp(-d * 5.) + .25 * exp(-d * 16.));
   c = lay(c, C[5], stars(p * 40., .09, .8) * smoothstep(.1, .4, d) * (1. - soft));
   float m = smoothstep(.066 + soft * .05, .062 - soft * .05, d);
-  c = mix(c, C[5] * (.82 + .22 * clouds(p * 26., 3)), m);
+  if (m > 0.) c = mix(c, C[5] * mix(moonface((p - MOON) / .064), 1., soft), m);
   vec2 q = vec2(p.x * 1.3 + T * .012, p.y * 5. - T * .003);
   float v = smoothstep(.42, .8, clouds(q + clouds(q * 1.7, 3) * .6, 5)) * smoothstep(1.02, .6, p.y);
   c = mix(c, mix(C[2], C[4], .25 + .75 * exp(-d * 3.4)), v * .72);
-  // An island far out, with a lighthouse that turns.
-  float x = p.x + .52, top = HOR + .034 * exp(-pow(x * 6., 2.)) * (.7 + .6 * noise(vec2(p.x * 26., 2.))) + .016 * exp(-pow((x + .13) * 9., 2.));
-  c = mix(c, mix(C[1], C[2], .45), smoothstep(top + .0015, top - .0015, p.y));
-  vec2 l = p - vec2(-.463, HOR + .052); c = mix(c, C[0], step(abs(l.x), .0022) * step(l.y, 0.) * step(HOR, p.y));
+  c = over(c, texture(A, vec2(p.x / (HALF * 2.) + .5, p.y)));
+  vec2 l = p - LAMP;
   float turn = pow(max(sin(T * .8), 0.), 24.);
   c = lay(c, vec3(1., .82, .5), (.0009 / (length(l) + .0012)) * (.35 + turn) + turn * .1 * exp(-abs(l.y) * 130.) * exp(-abs(l.x) * 3.));
   return c;
@@ -168,8 +252,8 @@ vec3 scene(vec2 uv, vec2 p) {
   c = lay(c, C[5], path * glint * (.5 + L * .4 + K * .15));
   c = lay(c, C[4], path * .12);
   c = lay(c, C[3], .16 * smoothstep(.72, 1., h) * (1. - skim)); // the crests
-  c = mix(c, C[3], exp(-d * 60.) * .55);
-  return lay(c, vec3(1., .74, .42), .5 * exp(-d * 26.) * smoothstep(.012, 0., abs(p.x + .463 + (noise(vec2(T, d * 90.)) - .5) * .02)));
+  c += (1. - D) * C[4] * .07 * (noise(q * vec2(9., 14.) + T * vec2(.6, 1.1)) - .5) * smoothstep(.03, .3, d); c = mix(c, C[3], exp(-d * 60.) * .55);
+  return lay(c, vec3(1., .74, .42), .5 * exp(-d * 26.) * smoothstep(.012, 0., abs(p.x - LAMP.x + (noise(vec2(T, d * 90.)) - .5) * .02)));
 }`,
   },
   nebula: {
@@ -200,7 +284,7 @@ vec3 scene(vec2 uv, vec2 p) {
 }`,
   },
   glass: {
-    colours: [[5, 56, -20], [12, 56, -10], [22, 56, 4], [40, 64, 20], [60, 74, 34], [92, 40, 20], [54, 74, -60]],
+    colours: [[5, 56, -20], [12, 56, -10], [22, 56, 4], [40, 64, 20], [60, 74, 34], [92, 40, 20], [54, 74, -60]], sheets: 1,
     code: `
 // The street far behind the glass, out of focus.
 vec3 street(vec2 p, float sharp) {
@@ -243,80 +327,90 @@ vec3 runner(vec2 p, float many, float seed) {
   }
   return w;
 }
+mat2 spin_(float a) { return mat2(cos(a), sin(a), -sin(a), cos(a)); }
+vec4 sheet(int n, vec2 uv, vec2 p) { // breath on the glass: thousands of tiny drops, that stay; long smears where water ran before
+  float run = noise(vec2(p.x * 16., p.y * .7)) * .6 + noise(vec2(p.x * 47., p.y * 1.3 + 4.)) * .4, damp = clouds(p * 2.3 + 6., 4), dry = smoothstep(.3, .42, run) * smoothstep(.72, .6, run);
+  vec4 c = put(vec4(0), C[3], .1 * smoothstep(.35, .75, damp) + .05 * clouds(p * vec2(60., 9.), 3));
+  for (int i = 0; i < UPTO(4); i++) {
+    float f = float(i), many = 150. / exp2(f * .7); vec2 k = spin_(f * 1.3 + .5) * p * many + f * 7.3 + .9 * vec2(noise(p * 13.), noise(p * 13. + 5.)), id = floor(k), h = hash2(id + f * 13.); if (hash(id + 3.) > (.62 - f * .13) * (.2 + 1.2 * damp) * (.25 + .75 * dry)) continue;
+    float r = .16 + .3 * h.x * h.y; vec2 at = (fract(k) - .5 - (h - .5) * (.9 - 2. * r)) / r * vec2(1., .9); float d = length(at); if (d > 1.) continue;
+    c = put(c, mix(mix(C[0], C[2], .4), C[4], smoothstep(.2, -1., at.y) * .7 + .1 * h.y), smoothstep(1., .75, d) * .5); c = put(c, C[5], smoothstep(.34, .1, length(at - vec2(-.36, .42))) * .75);
+  }
+  return vec4(c.rgb / max(c.a, .001), c.a);
+}
 vec3 scene(vec2 uv, vec2 p) {
   vec3 w = runner(p, 7., 1.); if (w.z < .5) w += runner(p + 3.3, 11., 4.) * (1. - w.z); if (w.z < .5) w += beads(p, 15., 2.) * (1. - w.z); if (w.z < .5) w += beads(p + 1.7, 30., 8.) * (1. - w.z);
   float wet = clamp(w.z, 0., 1.); vec2 n = clamp(w.xy, -1., 1.);
   vec3 fog = mix(street(p, 0.), C[2], .22 + .1 * clouds(p * 3., 3));
-  vec3 c = mix(fog, street(p - n * .16, 1.) * (1.15 - .3 * dot(n, n)) + C[3] * .12 * (1. - D), wet);
+  fog = over(fog, texture(A, uv)); vec3 c = mix(fog, street(p - n * .16, 1.) * (1.15 - .3 * dot(n, n)) + C[3] * .12 * (1. - D), wet);
   float glint = smoothstep(.45, .1, length(n - vec2(-.42, .5))) * step(.6, wet);
   return lay(c, C[5], glint * .5);
 }`,
   },
   snow: {
-    colours: [[5, 52, -14], [13, 50, -6], [34, 44, 4], [7, 40, -10], [52, 34, 0], [95, 30, 6], [22, 44, -4]],
+    colours: [[5, 52, -14], [13, 50, -6], [34, 44, 4], [7, 40, -10], [52, 34, 0], [95, 30, 6], [22, 44, -4]], sheets: 1, bits: 3808,
     code: `
 float hill(float x, float f) { return noise(vec2(x * 1.4 + f * 7., f * 3.)) * .7 + noise(vec2(x * 3.7 + f * 11., 5.)) * .3; }
-// Firs along a hill: how much tree there is (x), and how much of that is snow (y).
-vec2 firs(vec2 p, float f, float many, float tall, float base, float rise) {
-  vec2 all = vec2(0);
-  for (int j = -1; j <= 1; j++) {
-    float id = floor(p.x * many) + float(j), h = hash(vec2(id, f)), h2 = hash(vec2(id, f + 4.));
-    float at = (id + .5 + (h2 - .5) * .7) / many;
-    if (h < .45 || abs(at + .05) < f * .31) continue; // the near ones stand at the sides, and leave the middle open
-    float high = tall * (.5 + .65 * h2), y = (p.y - base - rise * hill(at, f) + .012) / high;
-    if (y < 0. || y > 1.) continue;
-    float x = (p.x - at) / high - .012 * y * sin(T * .7 + h * 30.), tier = fract(y * (5. + 3. * h));
-    float wide = (1. - y) * .27 * (.5 + .7 * (1. - tier)) + .004 + (noise(p * many * 12.) - .5) * .07 * (1. - y), d = abs(x) - wide;
-    float a = smoothstep(.014, -.008, d);
-    all = mix(all, vec2(1, smoothstep(-.085, -.015, d + .03 * noise(p * many * 9.)) * smoothstep(.95, .25, tier) + smoothstep(.9, 1., y)), a);
+vec3 cold(vec3 c) { return mix(c, dot(c, vec3(.3, .6, .1)) * vec3(.7, .96, 1.36), .72); } // whatever the cover's colour is
+vec2 hut(vec2 p) { return (p - vec2(-.42, .172 + .15 * hill(-.42, 1.))) / .088; }
+vec4 sheet(int n, vec2 uv, vec2 p) {
+  vec4 c = vec4(0);
+  for (int i = 0; i < UPTO(2); i++) { // mountains a long way off
+    float f = float(i), v = 0., a = .5, x = p.x * (1.5 + f) + 3. + f * 7.; for (int k = 0; k < UPTO(6); k++) { v += a * (1. - abs(noise(vec2(x, f * 5. + 2.)) * 2. - 1.)); x = x * 2.1 + 3.7; a *= .46; }
+    float top = .4 + (.4 - f * .13) * pow(v, 1.7) * (.45 + .7 * noise(vec2(p.x * 1.6 + f * 3., 4.))), h = top - p.y; if (h < 0.) continue;
+    vec2 k = crags(vec2(p.x * (8. + f * 4.) + h * 3. + f * 3., p.y * (10. + f * 4.) - p.x * 2.)); vec3 side = mix(mix(C[1], C[2], .5), mix(C[2], C[4], .75), smoothstep(.45, .6, k.x + .05 * k.y) * (.15 + .85 * k.y));
+    c = put(c, mix(side, C[2], smoothstep(0., .2, h) * .75), .7 + f * .2);
   }
-  return all;
-}
-vec3 scene(vec2 uv, vec2 p) {
-  vec2 moon = vec2(.4, .8); float m = length(p - moon);
-  vec3 c = mix(C[2], C[1], smoothstep(.3, .66, p.y)); c = mix(c, C[0], smoothstep(.55, 1.05, p.y));
-  c = lay(c, C[4], .55 * exp(-m * 5.5)); c = mix(c, C[5], smoothstep(.05, .046, m) * (m < .05 ? .8 + .22 * clouds(p * 34., 3) : 1.));
-  if (p.y > .32) c = mix(c, C[4], .3 * smoothstep(.45, .85, clouds(vec2(p.x * 1.1 + T * .008, p.y * 3.2), 4)) * smoothstep(1., .5, p.y));
-  if (p.y > .32 && p.y < .62) for (int i = 0; i < 2; i++) { // mountains a long way off
-    float f = float(i), v = 0., a = .5, x = p.x * (1.5 + f) + 3. + f * 7.; for (int k = 0; k < 5; k++) { v += a * (1. - abs(noise(vec2(x, f * 5. + 2.)) * 2. - 1.)); x = x * 2.1 + 3.7; a *= .46; }
-    float top = .4 + (.2 - f * .06) * v * (.5 + .6 * noise(vec2(p.x * 1.6 + f * 3., 4.))), h = top - p.y;
-    c = mix(c, mix(mix(C[2], C[4], .2 + .35 * smoothstep(.05, 0., h - .03 * noise(vec2(p.x * 60., p.y * 24.)))), C[2], smoothstep(0., .2, h) * .6), smoothstep(top + .002, top - .002, p.y) * (.55 + f * .25));
-  }
-  float hut = 0.; vec2 q = vec2(9);
-  if (p.y < .78) for (int i = 0; i < 3; i++) { // nothing but sky above
-    float f = float(i), base = .33 - f * .15, rise = .13 + f * .02, top = base + rise * hill(p.x, f), near = f * .5;
-    vec2 t = firs(p, f, 15. - f * 5.2, .13 + f * .1, base, rise);
-    c = mix(c, mix(mix(C[2], C[3], .45 + near * .55), mix(C[4], C[5], .25 + near * .5), clamp(t.y, 0., 1.) * .85), t.x);
-    float on = smoothstep(top + .002, top - .002, p.y), deep = top - p.y;
-    vec3 snow = mix(C[5], C[4], clamp(.2 + deep * 3.4 + (noise(vec2(p.x * 5. + f * 9., p.y * 16.)) - .5) * .5 - near * .1, 0., 1.));
-    snow = mix(snow, C[6], clamp(deep * 2.2 - .12, 0., .62)); // blue shadows in the hollows
-    float path = -.42 + .3 * deep + .5 * deep * deep + (i == 2 ? .33 : 0.) + .02 * sin(deep * 40.);
-    if (i > 0) snow = mix(snow, C[6], .5 * smoothstep(.012 + deep * .05, 0., abs(p.x - path)) * (.6 + .4 * sin(deep * 260. / (1. + deep * 6.)))); // someone walked home
-    c = mix(c, mix(snow, C[2], .4 - near * .4), on);
-    if (on > 0.) c = lay(c, vec3(1), on * step(.985, hash(floor(p * 260.))) * pow(max(sin(T * 1.3 + hash(floor(p * 260.) + 3.) * 60.), 0.), 6.) * .7 * smoothstep(.0, .05, deep));
-    c = mix(c, C[4], .3 * exp(-abs(deep) * 26.) * (1. - near));
+  for (int i = 0; i < UPTO(3); i++) {
+    float f = float(i), base = .33 - f * .15, rise = .13 + f * .02, top = base + rise * hill(p.x, f), near = f * .5, many = 17. - f * 5.4;
+    for (int j = -2; j <= UPTO(2); j++) { // firs, and the snow on their branches
+      float id = floor(p.x * many) + float(j), h = hash(vec2(id, f)), h2 = hash(vec2(id, f + 4.)), at = (id + .5 + (h2 - .5) * .7) / many; if (h < .4 || abs(at + .05) < f * .31) continue; // the near ones stand at the sides, and leave the middle open
+      vec2 q = (p - vec2(at, base + rise * hill(at, f) - .012)) / ((.14 + f * .13) * (.5 + .65 * h2)), t = fir(q, id * 3.1 + f); if (t.x == 0.) continue;
+      float snow = smoothstep(.42, .72, t.y + .3 * (noise(q * 34. + id) - .5)); c = put(c, mix(mix(C[2], C[3], .4 + near * .6) * (.6 + .5 * t.y), mix(C[4], C[5], .15 + near * .3 + .5 * smoothstep(-.12, .16, q.x)), snow * .9), 1.);
+    }
+    float deep = top - p.y; if (deep > 0.) {
+      float far = 1. / (1. + deep * (5. + f * 3.)); vec2 g = vec2(p.x * (7. - f) * (.5 + far), deep * 26. * far) + f * 9.; // drifts, lit from where the moon is
+      float drift = clouds(g, 4) - clouds(g - vec2(.16, -.1), 4), rib = noise(vec2(p.x * 21. + 5. * noise(g * .7), deep * 210. * far)) - .5;
+      vec3 snow = mix(C[5], C[4], clamp(.3 + deep * 2.6 - drift * 2.6 - rib * .28 - near * .1, 0., 1.)); snow = mix(snow, C[6], clamp(deep * 2. - .1 - drift * 3.4 + .1 * rib, 0., .7)); // blue shadows in the hollows
+      float path = -.42 + .3 * deep + .5 * deep * deep + (i == 2 ? .33 : 0.) + .02 * sin(deep * 40.), w = .010 + deep * .045, foot = length(vec2((abs(p.x - path) - w * .45) / w * 2.2, (fract(deep * 62. * far + step(path, p.x) * .5) - .5) * 1.9));
+      if (i > 0) snow = mix(snow, C[6], .62 * smoothstep(1., .45, foot)); // someone walked home
+      snow *= 1. + (hash(floor(p * R.y * .7)) - .5) * .09;
+      c = put(c, mix(snow, C[2], .4 - near * .4), 1.); c = put(c, C[5], .55 * smoothstep(.004, 0., deep) * (.4 + near * .6));
+    }
     if (i == 1) {
-      q = (p - vec2(-.42, base + rise * hill(-.42, f) - .008)) / .088;
-      float wall = step(abs(q.x), .62) * step(-.1, q.y) * step(q.y, .56), roof = step(abs(q.x), .86 * (1.12 - q.y) / .6) * step(.5, q.y), chimney = step(abs(q.x - .36), .09) * step(.6, q.y) * step(q.y, 1.2);
-      c = mix(c, C[3], max(wall, chimney)); c = mix(c, C[5], max(roof, step(abs(q.x - .36), .12) * step(1.16, q.y) * step(q.y, 1.25)));
-      hut = step(abs(abs(q.x) - .3), .13) * step(abs(q.y - .26), .13) * (1. - .75 * step(abs(abs(q.x) - .3), .015)) * (1. - .75 * step(abs(q.y - .26), .015));
-      float up = q.y - 1.25, drift = .36 + up * .22 + .22 * up * (noise(vec2(up * 1.1 - T * .35, 3.)) - .4), thick = .1 + up * .13;
-      c = mix(c, C[4], step(0., up) * smoothstep(3.4, 0., up) * smoothstep(thick, 0., abs(q.x - drift)) * (.3 + .4 * noise(vec2(q.x * 3., up * 2. - T * .6))));
+      vec2 q = hut(p); float grain = .75 + .3 * noise(vec2(q.x * 5., floor(q.y * 14.) * 3.)) + .25 * noise(q * vec2(9., 70.)) - .35 * smoothstep(.2, .0, fract(q.y * 14.)); grain = mix(grain, 1., .8 * D);
+      if (abs(q.x) < .62 && q.y > -.1 && q.y < .56) c = vec4(mix(C[3], C[2], .3 + .3 * smoothstep(-.6, .6, q.x)) * grain, 1.);
+      if (abs(q.x - .36) < .09 && q.y > .6 && q.y < 1.2) c = vec4(mix(C[3], C[2], .5) * (.7 + .5 * step(.15, fract(q.y * 13.)) * hash(floor(vec2(q.x * 16. + .5 * floor(q.y * 13.), q.y * 13.)))), 1.);
+      float eave = .06 * noise(vec2(q.x * 9., 1.)) + .05 * pow(noise(vec2(q.x * 34., 6.)), 3.); // snow on the roof, and icicles
+      if (abs(q.x) < .86 * (1.12 - q.y) / .6 && q.y > .5 - eave || abs(q.x - .36) < .12 && q.y > 1.16 && q.y < 1.26) c = vec4(mix(C[4], C[5], clamp(.35 + .5 * q.x + .8 * (q.y - .5) + .3 * noise(q * 12.), 0., 1.)), 1.);
     }
   }
-  c = mix(c, dot(c, vec3(.3, .6, .1)) * vec3(.7, .96, 1.36), .72); // cold, whatever the cover's colour is
-  c = mix(c, vec3(1., .76, .38), hut * step(.0, q.y));
-  c = lay(c, vec3(1., .62, .28), (.5 + L * .25) * exp(-length((q - vec2(0, .1)) * vec2(.8, 1.1)) * 1.5) * (1. - hut));
-  for (int i = 0; i < 4; i++) { // the snow, from far and small to near and soft. Few flakes: words lie over it
-    float f = float(i), many = 15. - f * 2.9; vec2 s = p * many + vec2(T * .1 + sin(T * .21 + f) * .3 + f * 9., T * (.42 + f * .05)), id = floor(s), h = hash2(id + f * 17.);
-    if (h.x < .7) continue;
-    float r = (.03 + .04 * h.y) * (1. + f * .2), d = length(fract(s) - .5 - (h - .5) * .5 - .1 * vec2(sin(T * (.7 + h.x) + h.y * 40.), 0));
-    c = lay(c, vec3(1), smoothstep(r, r * (.4 - f * .1), d) * (.25 + .35 * h.y) * (1. + K * .25));
+  return vec4(cold(c.rgb / max(c.a, .001)), c.a);
+}
+vec3 scene(vec2 uv, vec2 p) {
+  vec2 moon = vec2(.4, .8), q = hut(p); vec4 land = texture(A, uv); vec3 c = vec3(0);
+  if (land.a < .996) {
+    float m = length(p - moon); c = mix(C[2], C[1], smoothstep(.3, .66, p.y)); c = mix(c, C[0], smoothstep(.55, 1.05, p.y));
+    c = lay(c, C[4], .55 * exp(-m * 5.5)); if (m < .05) c = mix(c, C[5] * moonface((p - moon) / .049), smoothstep(.05, .047, m));
+    c = mix(c, C[4], .3 * smoothstep(.45, .85, clouds(vec2(p.x * 1.1 + T * .008, p.y * 3.2), 4)) * smoothstep(1., .5, p.y)); c = cold(c);
   }
+  c = over(c, land); vec2 spark = floor(p * 260.);
+  if (p.y < .4 && hash(spark) > .985) c = lay(c, vec3(1), pow(max(sin(T * 1.3 + hash(spark + 3.) * 60.), 0.), 6.) * .7 * smoothstep(.35, .7, mix(land.g, 1. - land.g, D)));
+  float up = q.y - 1.25; if (up > 0. && up < 3.4 && abs(q.x) < 3.) { float drift = .36 + up * .22 + .22 * up * (noise(vec2(up * 1.1 - T * .35, 3.)) - .4), thick = .1 + up * .13; c = mix(c, cold(C[4]), smoothstep(3.4, 0., up) * smoothstep(thick, 0., abs(q.x - drift)) * (.3 + .4 * noise(vec2(q.x * 3., up * 2. - T * .6)))); }
+  float hut = step(abs(abs(q.x) - .3), .13) * step(abs(q.y - .26), .13) * (1. - .75 * step(abs(abs(q.x) - .3), .015)) * (1. - .75 * step(abs(q.y - .26), .015));
+  c = mix(c, vec3(1., .76, .38) * (.8 + .3 * noise(q * 7.)), hut);
+  c = lay(c, vec3(1., .62, .28), (.5 + L * .25) * exp(-length((q - vec2(0, .1)) * vec2(.8, 1.1)) * 1.5) * (1. - hut));
   return c;
-}`,
+}
+vec4 spot(float n, out vec4 v) { // the snow, from far and small to near and soft: four layers of 56 x 17 places for a flake. Few have one: words lie over it
+  float f = floor(n / 952.), many = 15. - f * 2.9; n = mod(n, 952.);
+  vec2 go = vec2(T * .1 + sin(T * .21 + f) * .3 + f * 9., T * (.42 + f * .05)), id = floor(vec2(-.5 * R.x / R.y * many, 0.) + go) + vec2(mod(n, 56.), floor(n / 56.)), h = hash2(id + f * 17.);
+  float r = (.03 + .04 * h.y) * (1. + f * .2);
+  v = vec4((id + .5 + (h - .5) * .5 + .1 * vec2(sin(T * (.7 + h.x) + h.y * 40.), 0) - go) / many, r / many, (.25 + .35 * h.y) * (1. + K * .25)); return vec4(v.xy, vec2(h.x < .7 ? 0. : v.z));
+}
+vec4 bit(float n, vec4 v, vec2 p) { return vec4(smoothstep(1., .4 - floor(n / 952.) * .1, length(p - v.xy) / v.z) * v.w * vec4(1., 1., 1., D)); }`,
   },
-} as const satisfies Record<string, { colours: readonly Colour[]; code: string; sheets?: number }>;
+} as const satisfies Record<string, { colours: readonly Colour[]; code: string; sheets?: number; bits?: number }>;
 
 export type LiveId = keyof typeof LIVE;
 export const LIVE_NAMES: Record<LiveId, string> = { ...PLACE_NAMES, silk: "Silk", aurora: "Northern sky", ocean: "Moonlit sea", nebula: "Nebula", glass: "Rain on glass", snow: "Winter night" };
@@ -332,22 +426,30 @@ export function rgbOf(hsl: string): number[] {
   });
 }
 
+const BITS = -2; // in the place of a sheet's number
+const SLICE = 6; // ms of the chip's time for each frame, about
+const BIG = 6e5; // dots; a scene of more is drawn a quarter at a time
 let gl: WebGL2RenderingContext | null = null;
-const shader = (id: LiveId | StillId): { colours: readonly Colour[]; code: string; sheets?: number } => (isStill(id) ? STILLS[id] : LIVE[id]);
+const shader = (id: LiveId | StillId): { colours: readonly Colour[]; code: string; sheets?: number; bits?: number } => (isStill(id) ? STILLS[id] : LIVE[id]);
 const made = new Map<string, WebGLProgram>();
 let sheets: WebGLTexture[] = [], owner: object | null = null; // the sheets of the scene that's shown
+let busy: WebGLSync[] = []; // the frames that the chip still works on
+let parts: WebGLTexture | null = null, moved: WebGLTexture | null = null, into: WebGLFramebuffer | null = null; // its quarters, with room to draw the next, and where it moved
+let whole: WebGLTexture[] = []; // three pictures: the frames go from the first to the second, and the third is being made
 /** The graphics chip, asked for again when it was lost (a driver that restarted). */
 function chip() {
   if (gl && !gl.isContextLost()) return gl;
   made.clear();
-  (sheets = []), (owner = null);
+  (sheets = []), (busy = []), (whole = []), (owner = parts = moved = into = null);
   return (gl = new OffscreenCanvas(1, 1).getContext("webgl2", { alpha: false, antialias: false, depth: false }));
 }
-function program(gl: WebGL2RenderingContext, id: LiveId | StillId, sheet = -1) {
+function program(gl: WebGL2RenderingContext, id: LiveId | StillId | "join" | "moved" | "show", sheet = -1) {
   const old = made.get(id + sheet);
   if (old) return old;
   const all = gl.createProgram();
-  for (const [kind, code] of [[gl.VERTEX_SHADER, "#version 300 es\nvoid main() { gl_Position = vec4(gl_VertexID == 1 ? 3 : -1, gl_VertexID == 2 ? 3 : -1, 0, 1); }"], [gl.FRAGMENT_SHADER, HEAD + (id in PLACES || id in PLACE_STILLS ? "#define PLACE\n" + PLACE_HEAD : "") + shader(id).code + (sheet >= 0 ? `const int N = ${sheet};` + SHEET : LOOK + (isStill(id) ? ONCE : TAIL))]] as const) {
+  const head = () => HEAD + (id in PLACES || id in PLACE_STILLS ? "#define PLACE\n" + PLACE_HEAD : "") + shader(id as LiveId).code, plain = { join: JOIN, moved: MOVED, show: SHOW }[id as string];
+  const over = "#version 300 es\nvoid main() { gl_Position = vec4(gl_VertexID == 1 ? 3 : -1, gl_VertexID == 2 ? 3 : -1, 0, 1); }";
+  for (const [kind, code] of [[gl.VERTEX_SHADER, sheet === BITS ? head().replace("out vec4 o;", "") + SPOT : over], [gl.FRAGMENT_SHADER, plain ?? head() + (sheet === BITS ? BIT : sheet >= 0 ? `const int N = ${sheet};` + SHEET : LOOK + (isStill(id as LiveId) ? ONCE : TAIL))]] as const) {
     const part = gl.createShader(kind)!;
     gl.shaderSource(part, code);
     gl.compileShader(part);
@@ -362,14 +464,15 @@ function program(gl: WebGL2RenderingContext, id: LiveId | StillId, sheet = -1) {
 export async function ready(id: LiveId | StillId) {
   const gl = chip(), later = gl?.getExtension("KHR_parallel_shader_compile");
   if (!gl) return;
-  for (const all of Array.from({ length: 1 + (shader(id).sheets ?? 0) }, (_, n) => program(gl, id, n - 1))) {
+  const { sheets = 0, bits } = shader(id);
+  for (const all of [...Array.from({ length: 1 + sheets }, (_, n) => n - 1), ...(bits ? [BITS] : [])].map((n) => program(gl, id, n))) {
     while (later && !gl.isContextLost() && !gl.getProgramParameter(all, later.COMPLETION_STATUS_KHR)) await new Promise((r) => setTimeout(r, 15));
     if (!gl.getProgramParameter(all, gl.LINK_STATUS) && !gl.isContextLost()) console.error(id, ...gl.getAttachedShaders(all)!.map((part) => gl.getShaderInfoLog(part)));
   }
 }
 
 /** Draws in strips: one long drawing would hold up everything else on the screen. */
-function strips(gl: WebGL2RenderingContext, w: number, h: number, many = 24) {
+function strips(gl: WebGL2RenderingContext, w: number, h: number, many = Math.max(24, Math.ceil((w * h) / 17000))) {
   gl.enable(gl.SCISSOR_TEST);
   for (let i = 0; i < many; i++) {
     const from = Math.floor((h * i) / many);
@@ -381,7 +484,7 @@ function strips(gl: WebGL2RenderingContext, w: number, h: number, many = 24) {
 }
 
 /** Paints the sheets of a scene, in place of the ones of the scene before it. */
-function lay(gl: WebGL2RenderingContext, id: LiveId | StillId, w: number, h: number) {
+function lay(gl: WebGL2RenderingContext, id: LiveId | StillId, w: number, h: number, colours: Float32Array, day: boolean) {
   sheets.forEach((s) => gl.deleteTexture(s));
   const to = gl.createFramebuffer(), count = shader(id).sheets ?? 0;
   sheets = Array.from({ length: count }, (_, n) => {
@@ -399,6 +502,8 @@ function lay(gl: WebGL2RenderingContext, id: LiveId | StillId, w: number, h: num
     const all = program(gl, id, n);
     gl.useProgram(all);
     gl.uniform2f(gl.getUniformLocation(all, "R"), w, h);
+    gl.uniform1f(gl.getUniformLocation(all, "D"), Number(day));
+    gl.uniform3fv(gl.getUniformLocation(all, "C"), colours);
     strips(gl, w, h);
   });
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -410,7 +515,78 @@ export function live(id: LiveId | StillId, w: number, h: number, accent: [number
   const { c } = paint(w, h, accent);
   const inks = shader(id).colours.map(([l, s, turn]) => (day ? c(82 + l * 0.17, s * 1.1, turn) : c(l, s, turn)));
   const colours = new Float32Array(inks.flatMap(rgbOf));
-  const me = {};
+  const me = {}, rest = isStill(id), big = !rest && w * h > BIG, [pw, ph] = big ? [Math.ceil(w / 2), Math.ceil(h / 2)] : [w, h], { bits = 0 } = shader(id);
+  const layers = [0, 1, 2, 3]; // where each quarter is
+  let spare = 4, n = 0, old = 0;
+  let step = 0, steps = 2, from = 0, to = 0, next: [number, number, number] = [0, 0, 0]; // which slice is next, of how many; the times of the pictures; the time and the music of the one being made
+  /** Sets up a program of this scene. */
+  const use = (gl: WebGL2RenderingContext, sheet: number, t: number, level: number, kick: number) => {
+    const all = program(gl, id, sheet), at = (name: string) => gl.getUniformLocation(all, name);
+    gl.useProgram(all);
+    gl.uniform2f(at("R"), w, h);
+    gl.uniform1f(at("T"), t);
+    gl.uniform1f(at("L"), level);
+    gl.uniform1f(at("K"), kick);
+    gl.uniform1f(at("D"), Number(day));
+    gl.uniform3fv(at("C"), colours);
+    sheets.forEach((_, n) => gl.uniform1i(at("AB"[n]), n));
+    return at;
+  };
+  const onto = (gl: WebGL2RenderingContext, pic: WebGLTexture) => (gl.bindFramebuffer(gl.FRAMEBUFFER, into), gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, pic, 0));
+  /** Works out slice `i` of `of` of the next picture: bands from all over it, for some places take longer than others. */
+  const slice = (gl: WebGL2RenderingContext, i: number, of: number, bands = of * 4) => {
+    const at = use(gl, -1, ...next);
+    if (big) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, into);
+      gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, parts, 0, spare);
+      gl.uniform3f(at("Q"), TURNS[n][0], TURNS[n][1], 2);
+    } else onto(gl, whole[2]), gl.uniform3f(at("Q"), 0, 0, 1);
+    gl.viewport(0, 0, pw, ph);
+    gl.enable(gl.SCISSOR_TEST);
+    for (let b = i; b < bands; b += of) {
+      const y = Math.floor((ph * b) / bands);
+      gl.scissor(0, y, pw, Math.floor((ph * (b + 1)) / bands) - y);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.flush();
+    }
+    gl.disable(gl.SCISSOR_TEST);
+  };
+  const turned = () => ((old = layers[n]), (layers[n] = spare), (spare = old));
+  /** Makes the next picture whole, and the one to glide to. */
+  const join = (gl: WebGL2RenderingContext, fresh: boolean) => {
+    if (big) {
+      if (!fresh) turned();
+      onto(gl, moved!);
+      gl.viewport(0, 0, pw, ph);
+      const look = program(gl, "moved"), join = program(gl, "join"), at = (name: string) => gl.getUniformLocation(join, name);
+      gl.useProgram(look);
+      gl.uniform1i(gl.getUniformLocation(look, "S"), 2);
+      gl.uniform1i(gl.getUniformLocation(look, "now"), layers[n]);
+      gl.uniform1i(gl.getUniformLocation(look, "old"), fresh ? layers[n] : old);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      onto(gl, whole[2]);
+      gl.viewport(0, 0, w, h);
+      gl.useProgram(join);
+      gl.uniform1i(at("S"), 2);
+      gl.uniform1i(at("M"), 3);
+      gl.uniform2f(at("J"), TURNS[n][0], TURNS[n][1]);
+      gl.uniform1i(at("now"), layers[n]);
+      gl.uniform1iv(at("turn"), [0, 2, 3, 1].map((i) => layers[i]));
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      n = (n + 1) % 4;
+    }
+    whole.push(whole.shift()!);
+    (from = to), (to = next[0]);
+  };
+  const room = (gl: WebGL2RenderingContext, unit: number, make: string) => {
+    const pic = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE0 + unit);
+    gl.bindTexture(gl.TEXTURE_2D, pic);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, make === "moved" ? gl.R8 : gl.RGBA8, make === "moved" ? pw : w, make === "moved" ? ph : h);
+    for (const what of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, what, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    return pic;
+  };
   return (g, t, p) => {
     const gl = chip();
     if (!gl) { // no graphics chip to ask: just its colours
@@ -421,18 +597,62 @@ export function live(id: LiveId | StillId, w: number, h: number, accent: [number
     }
     if (gl.canvas.width !== w || gl.canvas.height !== h) (gl.canvas.width = w), (gl.canvas.height = h);
     gl.viewport(0, 0, w, h);
-    if (owner !== me) lay(gl, id, w, h), (owner = me);
-    const all = program(gl, id), at = (name: string) => gl.getUniformLocation(all, name);
-    gl.useProgram(all);
-    gl.uniform2f(at("R"), w, h);
-    gl.uniform1f(at("T"), t);
-    gl.uniform1f(at("L"), p.level);
-    gl.uniform1f(at("K"), p.kick);
-    gl.uniform1f(at("D"), Number(day));
-    gl.uniform3fv(at("C"), colours);
-    sheets.forEach((_, n) => gl.uniform1i(at("AB"[n]), n));
-    if (isStill(id)) strips(gl, w, h);
-    else gl.drawArrays(gl.TRIANGLES, 0, 3);
+    const fresh = owner !== me;
+    if (!fresh) {
+      while (busy.length && gl.clientWaitSync(busy[0], 0, 0) !== gl.TIMEOUT_EXPIRED) gl.deleteSync(busy.shift()!);
+      // The chip is two frames behind, with a game for example: this one is left out, and the slices get thinner.
+      if (busy.length > 1) return void (step || (steps = Math.min(7, steps + 1))), false;
+    } else {
+      lay(gl, id, w, h, colours, day), (owner = me);
+      gl.deleteTexture(parts), gl.deleteTexture(moved), whole.forEach((pic) => gl.deleteTexture(pic));
+      busy.splice(0).forEach((b) => gl.deleteSync(b));
+      (parts = moved = null), (whole = []);
+      if (!rest) {
+        into ??= gl.createFramebuffer();
+        whole = [4, 5, 6].map((unit) => room(gl, unit, "whole"));
+        next = [t, p.level, p.kick];
+        if (big) {
+          moved = room(gl, 3, "moved");
+          gl.activeTexture(gl.TEXTURE2);
+          gl.bindTexture(gl.TEXTURE_2D_ARRAY, (parts = gl.createTexture()));
+          gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.RGBA8, pw, ph, 5);
+          for (const what of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D_ARRAY, what, gl.CLAMP_TO_EDGE);
+          for (n = 0; n < 4; n++) slice(gl, 0, 1, 24), turned(); // all four, so that it starts out sharp
+          n = 0;
+        } else slice(gl, 0, 1, 24);
+        // How long a picture takes here says how many slices it needs. Reading a dot waits for it.
+        const dot = new Uint8Array(4), wait = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, dot);
+        join(gl, true), wait();
+        const began = performance.now();
+        slice(gl, 0, 1, 24), wait();
+        steps = 1 + Math.max(1, Math.min(4, Math.round((performance.now() - began) / SLICE)));
+        join(gl, false), (step = 0);
+      }
+    }
+    if (rest) use(gl, -1, t, p.level, p.kick), strips(gl, w, h);
+    else {
+      if (!step) next = [t, p.level, p.kick];
+      const last = step === steps - 1;
+      if (!last) slice(gl, step, steps - 1);
+      const a = fresh ? 1 : (step + 1) / steps, show = program(gl, "show"), at = (name: string) => gl.getUniformLocation(show, name);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.viewport(0, 0, w, h);
+      gl.useProgram(show);
+      whole.slice(0, 2).forEach((pic, i) => (gl.activeTexture(gl.TEXTURE4 + i), gl.bindTexture(gl.TEXTURE_2D, pic), gl.uniform1i(at("FG"[i]), 4 + i)));
+      gl.uniform1f(at("a"), a);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      if (bits) {
+        use(gl, BITS, from + (to - from) * a, p.level, p.kick);
+        gl.enable(gl.BLEND);
+        gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, bits);
+        gl.disable(gl.BLEND);
+      }
+      if (last) join(gl, false);
+      step = last ? 0 : step + 1;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    }
+    busy.push(gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)!);
     g.drawImage(gl.canvas as OffscreenCanvas, 0, 0, g.canvas.width, g.canvas.height);
   };
 }

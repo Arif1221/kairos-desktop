@@ -3,6 +3,6 @@
 import { makeSound, type SoundId } from "./sounds";
 
 self.onmessage = (e: MessageEvent<SoundId>) => {
-  const pair = makeSound(e.data);
-  postMessage({ id: e.data, pair }, { transfer: pair.map((c) => c.buffer) });
+  const all = makeSound(e.data);
+  postMessage({ id: e.data, all }, { transfer: all.flat().map((c) => c.buffer) });
 };

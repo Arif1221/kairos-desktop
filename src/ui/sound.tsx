@@ -3,7 +3,7 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { setPitch, setSpeed, useSpeed } from "../player/engine";
 import { BANDS, listen, PRESETS, useSound } from "../player/sound";
-import { moodName, MOODS, SOUND_IDS, SOUNDS, SPACES, TONES, type Mix, type SoundId, type Space } from "../player/sounds";
+import { moodName, ASIDE, KINDS, SOUNDS, SPACES, TONES, TUNES, type Mix, type SoundId, type Space } from "../player/sounds";
 import { usePlayer } from "../player/store";
 import type { BackId } from "./backdrop";
 import { askText } from "./common";
@@ -28,25 +28,32 @@ function Slide({ name, value, min, max, step = 1, rest, say, set }: { name: stri
 // ---- moods ----
 
 /** The picture of each mood, here and in Zen mode. */
-export const VIEWS: Record<string, SceneId | BackId> = { "Golden wood": "grove", Hilltop: "meadow", "Farm at dusk": "farm", "Above the clouds": "above", "Cliff house": "cliff", "Story hill": "ribbon", "Late café": "cafe", "Dandelion night": "dandelion", "Rainy day": "glass", Lofi: "room", Study: "town", Fireside: "fire", Seaside: "ocean", "Night camp": "aurora", "Night train": "train", "Deep forest": "falls", Storm: "rain", Riverside: "hills", "Winter cabin": "snow" };
+export const VIEWS: Record<string, SceneId | BackId> = { "Rainy day": "glass", Study: "study", "Late café": "cafe", Lofi: "room", "Night train": "train", "Deep forest": "camp", Storm: "thunder", "Golden wood": "grove", Riverside: "falls", Hilltop: "meadow", "Story hill": "ribbon", "Farm at dusk": "farm", "Cliff house": "cliff", "Above the clouds": "above", Seaside: "ocean", "Deep sea": "deep", "River of lanterns": "lanterns", "Night camp": "aurora", "Dandelion night": "dandelion", Fireside: "fire", "Winter cabin": "snow" };
 
-/** A slider for every sound. */
-export function Mixer({ mix, set }: { mix: Mix; set: (mix: Mix) => void }) {
+/** A slider for each sound you hear, and all of them to turn on and off; `tunes`: the ones that are music too. */
+export function Mixer({ mix, set, tunes }: { mix: Mix; set: (mix: Mix) => void; tunes?: boolean }) {
   const put = (id: SoundId, v: number) => {
     const { [id]: _, ...others } = mix;
     set(v ? { ...others, [id]: v } : others);
   };
+  const kinds = KINDS.filter(([, ids]) => tunes || ids !== TUNES), on = kinds.flatMap(([, ids]) => ids.filter((id) => mix[id]));
   return (
-    <div className="mix">
-      {SOUND_IDS.map((id) => {
-        const v = mix[id] ?? 0;
-        return (
-          <div key={id} className={`mix-one ${v ? "on" : ""}`}>
-            <button aria-pressed={!!v} title={v ? `Turn ${SOUNDS[id].toLowerCase()} off` : `Turn ${SOUNDS[id].toLowerCase()} on`} onClick={() => put(id, v ? 0 : 50)}><b>{SOUNDS[id]}</b><span>{v ? `${v}%` : "Off"}</span></button>
-            <input type="range" min={0} max={100} step={5} value={v} style={pct(v)} aria-label={SOUNDS[id]} onChange={(e) => put(id, Number(e.target.value))} />
+    <div className="mixer">
+      {on.length ? (
+        <div className="mix">
+          {on.map((id) => (
+            <label key={id} className="mix-one"><b>{SOUNDS[id]}</b><input type="range" min={5} max={100} step={5} value={mix[id]} style={pct(mix[id]!)} onChange={(e) => put(id, Number(e.target.value))} /><span>{mix[id]}%</span></label>
+          ))}
+        </div>
+      ) : <p className="mix-none">Silent. Pick a sound to begin.</p>}
+      <div className="mix-kinds">
+        {kinds.map(([name, ids]) => (
+          <div key={name} role="group" aria-label={name}>
+            <small>{name}</small>
+            <div>{ids.map((id) => <button key={id} aria-pressed={!!mix[id]} onClick={() => put(id, mix[id] ? 0 : 50)}>{SOUNDS[id]}</button>)}</div>
           </div>
-        );
-      })}
+        ))}
+      </div>
     </div>
   );
 }
@@ -57,7 +64,7 @@ export function MoodPanel() {
   return (
     <div className="board-page">
       {!playing && <p className="fine">Moods pause with the music. Play a song to hear them.</p>}
-      <Segs label="Moods" list={Object.keys(MOODS).map((k) => [k, k] as const)} value={moodName({ tone, mix })} set={(k) => set(MOODS[k])} pic={(k) => (VIEWS[k] ? photo(VIEWS[k]) : <span className="tile-cover" />)} />
+      <Segs label="Moods" list={Object.keys(ASIDE).map((k) => [k, k] as const)} value={moodName({ tone, mix }, ASIDE)} set={(k) => set(ASIDE[k])} pic={(k) => (VIEWS[k] ? photo(VIEWS[k]) : <span className="tile-cover" />)} />
       <Part title="Mix your own">
         <Mixer mix={mix} set={(mix) => set({ mix })} />
       </Part>

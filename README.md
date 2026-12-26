@@ -46,12 +46,12 @@ The songs, artists and covers in these pictures are made up.
 - Equaliser, playback speed, and Windows media keys
 
 **Moods and sounds**
-- Mix rain, thunder, waves, wind, fire, crickets, a train, vinyl crackle, soft noise, forest rain, a storm or a stream with the music, each with its own volume
+- Mix 23 sounds with the music, each with its own volume, nearly all of them real recordings: six kinds of rain, waves, a fire, a stream, birds, wind in pines, a train, a café, white, green and brown noise and more. Zen mode also has soft piano, guitar, warm pads and lofi beats
 - Reverb: a room, a plate, a concert hall, a church or a stadium, as much as you like
 - A ten-band equaliser you draw as a curve, with presets and your own saved curves
 - Make the song itself sound lofi or like it's playing in the next room, and slow it down or speed it up with or without the pitch
 - All of it in one control panel, with lyrics, video, timer and look: the sliders button in the bottom bar and the player, or the E key
-- Zen mode, a switch at the top: the app gives way to one of 19 scenes and its sounds. Rest with a clock and a timer that fades everything out, breathe with a flower that opens and closes, or focus in rounds
+- Zen mode, a switch at the top: the app gives way to one of 21 scenes, each with sounds of its own. Rest with a clock and a timer that fades everything out, breathe with a flower that opens and closes, or focus in rounds
 - One-click moods such as Rainy day, Lofi, Deep forest and Winter cabin
 
 **Lyrics**
@@ -197,7 +197,7 @@ linked to a Vercel project from the old web version.
 | `src/library/` | Liked songs, playlists, downloads, imports, backup |
 | `src/theme/settings.ts` | Every setting and its default |
 | `src/ui/` | Screens and components |
-| `src/player/sounds.ts` | The rain, waves and other sounds, made in the app |
+| `src/player/sounds.ts` | The rain, waves and other sounds, and the few that are made in the app |
 | `src/ui/sceneArt.ts` | The scenes to watch, drawn on a canvas |
 | `src/ui/crayonArt.ts` | The crayon backgrounds behind the app |
 | `src/ui/liveArt.ts` | The live wallpapers behind the app |
@@ -229,3 +229,11 @@ Made by **SK Arif Hossain**: design, code and releases.
 ## License
 
 GPL-3.0, like the other Kairos apps.
+
+## Credits
+
+The sounds are recordings by alex36917, digifishmusic, Luftrum, SDLx, Luc de Bruijn, RHumphries, gluckose, kvgarlic,
+felix.blume, sinewave1kHz, Falcet, ikbenraar, Cody Bromley, yunclas, ChristmasKrumble666, Holizna, Lisa Redfern, stephan,
+ezwa, cori, nille and the NPS & MSU Acoustic Atlas. Many were found through [Blanket](https://github.com/rafaelmardojai/blanket)
+and [Blankie](https://github.com/codybrom/Blankie). They keep their own licences: [CREDITS.md](CREDITS.md) has every
+recording with its link and licence, the font and what Kairos is built with.

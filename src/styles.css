@@ -1088,16 +1088,23 @@ button.time:hover { color: rgb(var(--text)); }
 .board .look-page .tiles { grid-template-columns: repeat(5, 1fr); }
 .knob { width: 100%; }
 .knob b { width: 96px; font-size: 14px; font-weight: 600; }
-/* one sound to mix in: its name turns it on, the slider under it sets how loud */
-.mix { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
-.mix-one { display: flex; flex-direction: column; gap: 4px; padding: 11px 13px 9px; border-radius: 15px; background: rgb(var(--text) / calc(0.06 * var(--up))); box-shadow: inset 0 0 0 1px transparent; transition: background 0.15s ease; }
-.mix-one.on { background: rgb(var(--accent) / 0.17); box-shadow: inset 0 0 0 1.5px rgb(var(--accent) / 0.75); }
-.mix-one button { display: flex; justify-content: space-between; gap: 8px; font-size: 14px; text-align: left; }
+/* the sounds you hear, each with a slider, over all the sounds to turn on and off */
+.mixer { display: grid; gap: 18px; }
+.mix { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 4px 28px; }
+.mix-one { display: grid; grid-template-columns: 112px 1fr 40px; align-items: center; gap: 12px; height: 38px; font-size: 14px; }
 .mix-one b { font-weight: 650; }
-.mix-one span { color: rgb(var(--muted)); font-variant-numeric: tabular-nums; }
+.mix-one span { text-align: right; color: rgb(var(--muted)); font-variant-numeric: tabular-nums; }
 .mix-one input[type="range"] { width: 100%; height: 22px; }
 .mix-one input[type="range"]::-webkit-slider-runnable-track { height: 6px; }
 .mix-one input[type="range"]::-webkit-slider-thumb { width: 16px; height: 16px; margin-top: -5px; opacity: 1; background: #fff; box-shadow: 0 1px 4px rgb(0 0 0 / 0.45); }
+.mix-none { font-size: 15px; line-height: 38px; }
+.mix-kinds { display: grid; gap: 10px; }
+.mix-kinds > div { display: grid; grid-template-columns: 112px 1fr; gap: 12px; }
+.mix-kinds small { font-size: 13px; font-weight: 600; line-height: 34px; color: rgb(var(--muted)); }
+.mix-kinds > div > div { display: flex; flex-wrap: wrap; gap: 6px; }
+.mix-kinds button { height: 34px; padding: 0 14px; border-radius: 17px; font-size: 14px; font-weight: 600; background: rgb(var(--text) / calc(0.08 * var(--up))); transition: background-color 0.15s ease, color 0.15s ease; }
+.mix-kinds button:hover { background: rgb(var(--text) / 0.18); }
+.mix-kinds button[aria-pressed="true"] { color: rgb(var(--ink-on)); background: rgb(var(--ink)); }
 /* the equaliser: the handles of ten upright sliders sit on the curve */
 .eq-all { transition: opacity 0.2s ease; }
 .eq-all.off { opacity: 0.55; }
@@ -1137,7 +1144,6 @@ button.time:hover { color: rgb(var(--text)); }
 .own-time .s-slide { flex: 1; width: auto; }
 @container (max-width: 580px) {
   .board-tabs button { font-size: 11px; }
-  .mix { grid-template-columns: repeat(2, 1fr); }
   .board-page .eq-presets .tiles, .board-page .spaces .tiles { grid-template-columns: repeat(3, 1fr); }
 }
 
