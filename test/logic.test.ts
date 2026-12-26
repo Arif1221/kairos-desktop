@@ -12,7 +12,7 @@ import { newestOf } from "../src/lib/newest.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { beatFinder } from "../src/player/beatFinder.ts";
-import { clean, DEFAULTS } from "../src/theme/settings.ts";
+import { clean, DEFAULTS, motionOf, weak } from "../src/theme/settings.ts";
 
 const FRAME = 1000 / 60;
 /** Loudness of 10 s of kicks every `every` ms, ringing out over a steady floor. */
@@ -371,6 +371,16 @@ test("Zen's breathing goes through its parts and leaves out the ones without tim
   assert.equal(breathAt(BREATHS.calm, 9.9).step, 2);
   assert.equal(breathAt(BREATHS.calm, 10).step, 0);
   assert.equal(breathAt(BREATHS.box, 15).step, 3);
+});
+
+test("performance mode stops movement without touching your settings, and Automatic is for weak PCs", () => {
+  assert.equal(motionOf({ perf: "on", motion: "fast" }), "off");
+  assert.equal(motionOf({ perf: "off", motion: "fast" }), "fast");
+  assert.deepEqual([weak(4, 16), weak(16, 4), weak(8, 8), weak(8)], [true, true, false, false]);
+});
+
+test("no two moods sound the same, so each is found by its sounds", () => {
+  for (const [name, mood] of Object.entries(MOODS)) assert.equal(moodName(mood), name);
 });
 
 test("Zen's focus rounds turn from work to rest and back", () => {

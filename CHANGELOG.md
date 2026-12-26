@@ -3,6 +3,20 @@
 Each version's notes are also on its [release page](https://github.com/Arif1221/kairos-desktop/releases).
 The release workflow takes them from this file.
 
+## 0.11.0
+
+**New**
+- **Eleven new backgrounds, each with a twist.** Moving: a petal gramophone, a lantern stag, a windmill that spins a record, whales above the clouds, a house on a cliff, an endless story, a café with carp in the street and a dandelion moon. Still: birdsong, the other sky and paper cranes.
+- **Every song has its own background.** By song now picks out of all of them, and it's how Kairos comes. If you had the album cover, you move over once; any other choice stays.
+- **Performance mode for older PCs.** Backgrounds stay still, panels are solid and effects rest, and your other settings are kept. Automatic turns it on for weak PCs. It's in Settings, General.
+- **Frosted glass** on menus, panels, dialogs, the side menu, the player bar and the lyrics panel.
+
+**Better**
+- **Zen mode is calmer.** The scene comes first, with one slim bar and the clock in the corner. There are eight new scenes with their own sounds, 19 in all.
+- Breathe with a flower that opens and closes; the light and the sounds go with it. Focus has a dial, your rounds and a line for what you're working on. When the timer ends, the screen goes dark.
+- The new Zen scenes are also moods for your music.
+- Live wallpapers appear sooner the first time.
+
 ## 0.10.0
 
 **New**

@@ -92,8 +92,8 @@ const Mine = () => {
   const list = useOwnPics((o) => o.list);
   return list.length ? <span className="tile-mix">{list.slice(-3).map((p) => <img key={p.id} src={p.still} alt="" draggable={false} />)}</span> : <span className="tile-gif">GIF</span>;
 };
-export const scenePic = (id: Values["scene"]) => (id === "mine" ? <Mine /> : id === "auto" ? mix(["rain", "fire", "lights"]) : photo(id));
-export const backPic = (id: Values["back"]) => (id === "mine" ? <Mine /> : id === "cover" ? <span className="tile-cover" /> : id === "live" ? mix(["silk", "ocean", "nebula"]) : id === "still" ? mix(["waves", "bloom", "satin"]) : id === "pixels" ? mix(["coast", "shop", "falls"]) : id === "auto" ? mix(["town", "sea", "hills"]) : photo(id));
+export const scenePic = (id: Values["scene"]) => (id === "mine" ? <Mine /> : id === "auto" ? mix(["rain", "grove", "lights"]) : photo(id));
+export const backPic = (id: Values["back"]) => (id === "mine" ? <Mine /> : id === "song" ? mix(["meadow", "aurora", "coast"]) : id === "cover" ? <span className="tile-cover" /> : id === "live" ? mix(["meadow", "farm", "silk"]) : id === "still" ? mix(["field", "bloom", "satin"]) : id === "pixels" ? mix(["coast", "shop", "falls"]) : id === "auto" ? mix(["town", "sea", "hills"]) : photo(id));
 
 export const draw = (children: ReactNode) => <svg viewBox="0 0 96 54">{children}</svg>;
 const lines = (x: number, w: number) => [15, 23, 31, 39].map((y, i) => <rect key={y} x={x} y={y - 2} width={i === 1 ? w : w * 0.7} height="4" rx="2" opacity={i === 1 ? 1 : 0.45} />);

@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEven
 import { onBeat } from "../player/beat";
 import { usePlayer } from "../player/store";
 import { useLibrary } from "../library/store";
-import { useSettings, type Pet } from "../theme/settings";
+import { motionOf, useSettings, type Pet } from "../theme/settings";
 import { cueFor, type Trick } from "../lib/petCues";
 import { fly, type Flight } from "../lib/toss";
 import { isLocalId } from "../library/localFiles";
@@ -71,8 +71,8 @@ function PetBody({ friend = false }: { friend?: boolean }) {
   const duet = useSettings((s) => s.pet !== "off" && s.pet2 !== "off");
   const size = useSettings((s) => s.petSize);
   const sing = useSettings((s) => s.petSing);
-  const beat = useSettings((s) => s.beat !== "off");
-  const still = useSettings((s) => s.motion === "off");
+  const beat = useSettings((s) => s.beat !== "off" && motionOf(s) !== "off");
+  const still = useSettings((s) => motionOf(s) === "off");
   const playing = usePlayer((s) => s.playing);
   const track = usePlayer((s) => s.queue[s.index]);
   const nowOpen = usePlayer((s) => s.nowOpen);
@@ -356,7 +356,7 @@ function Loose({ roam, friend = false }: { roam: boolean; friend?: boolean }) {
   const y = useSettings((s) => (friend ? s.pet2Y : s.petY));
   const save = (px: number, py?: number) => useSettings.getState().set(friend ? { pet2X: px, ...(py !== undefined && { pet2Y: py }) } : { petX: px, ...(py !== undefined && { petY: py }) });
   const size = useSettings((s) => s.petSize);
-  const still = useSettings((s) => s.motion === "off");
+  const still = useSettings((s) => motionOf(s) === "off");
   const box = useRef<HTMLDivElement>(null);
   const held = useRef(false);
   const settle = useRef<() => void>(undefined);

@@ -24,12 +24,13 @@ type ZenState = {
   plan: Plan;
   since: number; // when breathing or focus last went on
   gone: number; // the ms it had done before that
-  fade: number; // 1 until the timer's last seconds
+  task: string; // what you focus on
+  fade: number; // 1 until the timer's last seconds; it goes up and down with your breath
 };
 /** Zen mode (ui/zen.tsx): only the sounds, with a mix of their own. */
 export const useZen = create<ZenState>()(
-  persist((): ZenState => ({ on: false, out: false, going: true, mood: "Deep forest", mix: MOODS["Deep forest"].mix, volume: 0.7, view: 0, mode: "rest", breath: "calm", plan: "usual", since: 0, gone: 0, until: 0, kept: 0, fade: 1 }), {
-    name: "kairos.zen", partialize: ({ mood, mix, volume, view, mode, breath, plan }) => ({ mood, mix, volume, view, mode, breath, plan }),
+  persist((): ZenState => ({ on: false, out: false, going: true, mood: "Golden wood", mix: MOODS["Golden wood"].mix, volume: 0.7, view: 0, mode: "rest", breath: "calm", plan: "usual", since: 0, gone: 0, task: "", until: 0, kept: 0, fade: 1 }), {
+    name: "kairos.zen", partialize: ({ mood, mix, volume, view, mode, breath, plan, task }) => ({ mood, mix, volume, view, mode, breath, plan, task }),
   }),
 );
 
@@ -123,7 +124,7 @@ function apply() {
     ctx = build();
   }
   const t = ctx.currentTime;
-  master.gain.setTargetAtTime(loud, t, 0.35);
+  master.gain.setTargetAtTime(loud, t, zen.on && zen.going && zen.mode === "breathe" ? 1.2 : 0.35);
   for (const id of SOUND_IDS) {
     let v = voices.get(id);
     if (mix[id] && !v) {

@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { onBeat, onSound } from "../player/beat";
 import { usePlayer } from "../player/store";
-import { useSettings } from "../theme/settings";
+import { lite, motionOf, useSettings } from "../theme/settings";
 import { loadPicture, playerCover } from "../lib/picture";
 import type { Track } from "../yt/types";
 import { Art } from "./common";
@@ -13,7 +13,7 @@ const POWER = { off: 0, gentle: 0.6, normal: 1, strong: 1.9 };
 
 /** Swells the element on every beat. `amount` is the growth of a normal beat (0.02 = 2%). */
 export function useBeat(target: RefObject<Element | null> | string, on: boolean, amount: number) {
-  const power = useSettings((s) => (s.motion === "off" ? 0 : POWER[s.beat]));
+  const power = useSettings((s) => (motionOf(s) === "off" ? 0 : POWER[s.beat]));
   useEffect(() => {
     if (!on || !power) return;
     return onBeat((strength) => {
@@ -50,7 +50,7 @@ export function Cover({ track }: { track?: Track }) {
   const shape = useSettings((s) => s.coverShape);
   const pulse = useSettings((s) => s.beatCover);
   const playing = usePlayer((s) => s.playing);
-  const depth = useSettings((s) => s.depth);
+  const depth = useSettings((s) => s.depth && !lite(s));
   const { turns, front, back } = useSides(track);
   const solid = shape === "case" || shape === "vinyl";
   const ref = useRef<HTMLDivElement>(null);
@@ -89,7 +89,7 @@ export function BeatBackdrop() {
 }
 
 export function Visualiser() {
-  const kind = useSettings((s) => (s.motion === "off" ? "off" : s.visual));
+  const kind = useSettings((s) => (motionOf(s) === "off" ? "off" : s.visual));
   const canvas = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const el = canvas.current;

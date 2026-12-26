@@ -4,7 +4,7 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
-export const NEWS = "0.10"; // raise it together with the list in ui/welcome.tsx, and everyone sees it once
+export const NEWS = "0.11"; // raise it together with the list in ui/welcome.tsx, and everyone sees it once
 const old = ["kairos.settings.v2", "kairos.library", "kairos.player"].some((k) => localStorage.getItem(k) !== null);
 
 export const useSeen = create(persist<{ tour: boolean; news: string; zen: boolean }>(() => ({ tour: old, news: old ? "" : NEWS, zen: false }), { name: "kairos.seen" }));

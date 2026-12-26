@@ -3,7 +3,7 @@ import { useOwnPics } from "./library/ownPics";
 import { usePlayer } from "./player/store";
 import { Board, showBoard, useBoard } from "./ui/board";
 import { seekBy, shownVideo, toggle, next, prev, useVideo } from "./player/engine";
-import { useSettings, type Theme } from "./theme/settings";
+import { lite, useSettings, type Theme } from "./theme/settings";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { inTauri } from "./lib/http";
 import { checkForUpdate } from "./lib/updates";
@@ -94,7 +94,8 @@ function meltOver() {
  * and --panel, the player's plain colour when there is no picture.
  */
 function useTheme() {
-  const { template, motion, theme: chosen, followArt, accent, back, blur, blurDepth, font, corners } = useSettings();
+  const { template, motion, perf, theme: chosen, followArt, accent, back, blur, blurDepth, font, corners } = useSettings();
+  const easy = lite({ perf });
   const none = useOwnPics((o) => !o.list.length);
   const behindIs = back === "mine" && none ? "cover" : back;
   const playing = usePlayer((s) => s.queue[s.index]?.thumb);
@@ -109,6 +110,7 @@ function useTheme() {
     const black = theme === "black"; // nothing behind the app but black
     const drawn = behindIs !== "cover" && !black; // the cover then only gives its colours
     Object.assign(root.dataset, { theme, template, motion, blur, font, corners, back: drawn ? "drawn" : "cover" });
+    root.toggleAttribute("data-lite", easy);
     let live = true;
     const css = (name: string, [r, g, b]: RGB) => root.style.setProperty(name, `${r} ${g} ${b}`);
     const apply = (c: Cover | null) => {
@@ -124,7 +126,7 @@ function useTheme() {
       const base: RGB = !marquee || !c || !followArt ? PAGE[theme] : theme === "black" ? BLACK : theme === "light" ? mix(PAGE.light, vivid(c.tone, colour), 0.95) : mix([18, 16, 20], deep(vivid(c.tone, colour)), 0.6);
       const tint = showing && spot ? cover(base, spot, TEXT[theme], marquee ? TINT[blur] + 0.2 : TINT[blur], 5.6) : 1;
       const behind = spot ? mix(base, spot, tint) : base;
-      if (marquee && motion !== "off" && !drawn) meltOver();
+      if (marquee && motion !== "off" && !easy && !drawn) meltOver();
       css("--bg", base);
       css("--accent", tune(colour, behind, theme));
       css("--accent-fill", pastel(colour));
@@ -152,7 +154,7 @@ function useTheme() {
       live = false;
       clearTimeout(again);
     };
-  }, [theme, followArt, accent, thumb, template, motion, behindIs, blur, blurDepth, font, corners]);
+  }, [theme, followArt, accent, thumb, template, motion, easy, behindIs, blur, blurDepth, font, corners]);
 }
 
 if (typeof document !== "undefined") document.documentElement.style.setProperty("--grain", grain());

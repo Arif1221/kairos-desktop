@@ -51,12 +51,12 @@ The songs, artists and covers in these pictures are made up.
 - A ten-band equaliser you draw as a curve, with presets and your own saved curves
 - Make the song itself sound lofi or like it's playing in the next room, and slow it down or speed it up with or without the pitch
 - All of it in one control panel, with lyrics, video, timer and look: the sliders button in the bottom bar and the player, or the E key
-- Zen mode, a switch at the top: the app gives way to a moving scene, a clock and its sounds, with a timer that fades them out
+- Zen mode, a switch at the top: the app gives way to one of 19 scenes and its sounds. Rest with a clock and a timer that fades everything out, breathe with a flower that opens and closes, or focus in rounds
 - One-click moods such as Rainy day, Lofi, Deep forest and Winter cabin
 
 **Lyrics**
 - Synced lyrics from LRCLIB, KuGou, NetEase and YouTube Music, word by word where available
-- Moving backgrounds behind the whole app, in the colours of the cover, with speed, blur and fade to choose: live wallpapers (silk, a northern sky, a moonlit sea, a nebula, rain on glass, a winter night), still ones (satin, paper waves, a flower, marble, smoke, ribbed glass, dunes, a soft glow), pixel-art loops (a rainy room, the last train, a sunset coast, a waterfall, a noodle shop) and crayon drawings (a night town, underwater, flower hills)
+- Moving backgrounds behind the whole app, with speed, blur and fade to choose: places (a gramophone that plays petals, a stag of light among lanterns, a windmill that turns a record, whales in a sea of clouds, balloons past a house on a cliff, a story that streams out of its book, a café with carp swimming by, a dandelion for a moon), live wallpapers in the colours of the cover (silk, a northern sky, a moonlit sea, a nebula, rain on glass, a winter night), still ones (birds on the wires like notes, a ring with another sky in it, paper cranes, satin, paper waves, a flower, marble, smoke, ribbed glass, dunes, a soft glow), pixel-art loops (a rainy room, the last train, a sunset coast, a waterfall, a noodle shop) and crayon drawings (a night town, underwater, flower hills)
 - Six drawn scenes that move with the music, such as a night drive or northern lights, behind the lyrics or in their place. Any background of the app can go there too
 - 7 styles, from a scrolling list to karaoke, with a live preview in Settings
 - Translation, your own edits, and a timing offset for each song
@@ -71,6 +71,7 @@ A Spotify link brings at most 100 songs, because that is all its public page lis
 playlist, select the songs in Spotify's desktop app (Ctrl+A), copy them (Ctrl+C) and paste them into the importer.
 
 **Your look**
+- Performance mode for older PCs: backgrounds hold still and effects rest, and it comes on by itself on a weak PC
 - Three looks (Marquee, Studio and Sleeve) in light, dark, black or whatever Windows uses, coloured by the album art
 - Four player layouts: Marquee, Stage, Big cover and Centre
 - The blurred cover behind the app, as strong and as soft as you like

@@ -1,6 +1,6 @@
 // The cover flies between the player bar and the full player, so opening it doesn't swap one picture for another.
 
-import { useSettings } from "../theme/settings";
+import { motionOf, useSettings } from "../theme/settings";
 
 // Not a record: that one is turning. The 3D ones swing in by themselves. A video or the edge-to-edge cover has none of these, and fades as before.
 const BIG = ".nowplaying :is(.cover-cover, .cover-framed) .up .np-art, .nowplaying .deck-item.cover .art";
@@ -13,7 +13,7 @@ export function flyCover(open: boolean) {
   const panel = document.querySelector<HTMLElement>(".nowplaying");
   const small = bar?.querySelector<HTMLElement>(".pb-art .art");
   const big = document.querySelector<HTMLElement>(BIG);
-  if (!bar || !panel || !small || !big || useSettings.getState().motion === "off" || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  if (!bar || !panel || !small || !big || motionOf(useSettings.getState()) === "off" || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   const lean = big.closest<HTMLElement>(".cover");
   lean?.classList.add("flat"); // measured as it is without leaning
   bar.style.display = "grid"; // hidden while the player is open

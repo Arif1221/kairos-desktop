@@ -1,9 +1,12 @@
 // Still backgrounds: painted once by the graphics chip in the colours of the cover, like the live ones (liveArt.ts), and then left alone.
 // They cost nothing while they show, so each can take its time and have every dot of the screen.
 
+import { PLACE_STILL_NAMES, PLACE_STILLS } from "./placeArt";
+
 type Colour = readonly [light: number, rich: number, turn: number];
 
 export const STILLS = {
+  ...PLACE_STILLS,
   satin: {
     colours: [[5, 58, -20], [15, 60, -12], [32, 62, 0], [50, 66, 10], [66, 66, 22], [93, 44, 14], [40, 60, -36]],
     code: `
@@ -147,6 +150,6 @@ vec3 scene(vec2 uv, vec2 p) {
 } as const satisfies Record<string, { colours: readonly Colour[]; code: string }>;
 
 export type StillId = keyof typeof STILLS;
-export const STILL_NAMES: Record<StillId, string> = { satin: "Satin", waves: "Paper waves", bloom: "Bloom", marble: "Marble", smoke: "Smoke", reeded: "Ribbed glass", dunes: "Dunes", aura: "Aura" };
+export const STILL_NAMES: Record<StillId, string> = { ...PLACE_STILL_NAMES, satin: "Satin", waves: "Paper waves", bloom: "Bloom", marble: "Marble", smoke: "Smoke", reeded: "Ribbed glass", dunes: "Dunes", aura: "Aura" };
 export const STILL_IDS = Object.keys(STILLS) as StillId[];
 export const isStill = (id: string): id is StillId => id in STILLS;

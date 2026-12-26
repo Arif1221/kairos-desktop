@@ -1,6 +1,6 @@
 [package]
 name = "kairos-music"
-version = "0.10.0"
+version = "0.11.0"
 description = "Kairos Music for Windows"
 authors = ["SK Arif Hossain"]
 edition = "2021"

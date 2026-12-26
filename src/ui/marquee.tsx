@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { usePlayer } from "../player/store";
-import { useSettings } from "../theme/settings";
+import { motionOf, useSettings } from "../theme/settings";
 import { useLibrary } from "../library/store";
 import type { ArtistPage, Track } from "../yt/types";
 import { useMood, useNav } from "./nav";
@@ -113,7 +113,7 @@ export function StarHero({ stars, greeting }: { stars: Star[]; greeting: ReactNo
   const [at, setAt] = useState(lastStar);
   const star = stars.find((s) => s.id === at) ?? stars[0];
   const pic = picOf(star);
-  const slides = useSettings((s) => s.slides && s.motion !== "off") && stars.length > 1;
+  const slides = useSettings((s) => s.slides && motionOf(s) !== "off") && stars.length > 1;
   const show = (s: Star) => setAt((lastStar = s.id));
   const shown = useRef("");
   shown.current = star?.id ?? "";

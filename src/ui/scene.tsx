@@ -6,7 +6,7 @@ import { usePlayer } from "../player/store";
 import { useOwnPics } from "../library/ownPics";
 import { useSettings, type Values } from "../theme/settings";
 import { IBack, IForward } from "./icons";
-import { makeScene, SCENE_NAMES, sceneOf, type SceneId } from "./sceneArt";
+import { makeScene, pickFor, SCENE_NAMES, type SceneId } from "./sceneArt";
 import { Sheet, useMine, useSpeed, type BackId } from "./backdrop";
 import { LIVE_NAMES } from "./liveArt";
 import { isStill, STILL_NAMES } from "./stillArt";
@@ -18,6 +18,7 @@ type NamedId = Exclude<ViewId, `own:${number}`>;
 /** Everything that can be behind the lyrics: the scenes, and the app's backgrounds. */
 export const VIEW_NAMES: Record<NamedId, string> = { ...SCENE_NAMES, ...LIVE_NAMES, ...STILL_NAMES, ...PIXEL_NAMES, ...DRAWN_NAMES };
 const VIEW_IDS = Object.keys(VIEW_NAMES) as NamedId[];
+const viewOf = (song: string): ViewId => pickFor(song, VIEW_IDS);
 const nameOf = (id: ViewId) => (id in VIEW_NAMES ? VIEW_NAMES[id as NamedId] : "Your own");
 const first = (names: object) => Object.keys(names)[0];
 export const BACK_HEADS = { live: "Live wallpapers", still: "Still", pixels: "Pixel art", auto: "Crayon" };
@@ -36,7 +37,7 @@ const LEAST = 12; // ms between two frames
 export function useSceneOf(song: string): ViewId {
   const picked = useSettings((s) => s.scene);
   const mine = useMine(song);
-  return picked === "auto" ? sceneOf(song) : picked === "mine" ? mine ?? sceneOf(song) : picked;
+  return picked === "auto" ? viewOf(song) : picked === "mine" ? mine ?? viewOf(song) : picked;
 }
 
 /** `behind`: words lie over it, so it is darker, and drawn in less detail. */
@@ -52,6 +53,7 @@ function Drawing({ id, idle = false, behind = false }: { id: SceneId; idle?: boo
   const going = usePlayer((s) => s.playing) || idle;
   const live = useRef({ id, going, speed, wake: () => {} });
   Object.assign(live.current, { id, going, speed });
+  const moves = speed > 0;
   useEffect(() => live.current.wake(), [id, going, speed]);
   useEffect(() => {
     const el = canvas.current!;
@@ -60,7 +62,7 @@ function Drawing({ id, idle = false, behind = false }: { id: SceneId; idle?: boo
     const follow = follower("normal", "silky");
     let frame: ReturnType<typeof makeScene> | null = null;
     let made = "", t = 20, last = 0, asked = 0, pace = now.going ? 1 : 0, old: HTMLCanvasElement | null = null, left = 0;
-    const stop = feel();
+    const stop = moves ? feel() : () => {};
     const draw = (at: number) => {
       asked = 0;
       if (last && at - last < LEAST) return wake(); // every second frame of a fast screen is plenty here, for half the work
@@ -117,7 +119,7 @@ function Drawing({ id, idle = false, behind = false }: { id: SceneId; idle?: boo
       colours.disconnect();
       stop();
     };
-  }, [behind]);
+  }, [behind, moves]);
   return <canvas ref={canvas} className="scene" role="img" aria-label={`${SCENE_NAMES[id]}, moving with the music`} />;
 }
 
@@ -125,7 +127,7 @@ function Drawing({ id, idle = false, behind = false }: { id: SceneId; idle?: boo
 export function SceneView({ song, menu, back, children }: { song: string; menu?: ReactNode; back?: () => void; children?: ReactNode }) {
   const set = useSettings((s) => s.set);
   const auto = useSettings((s) => s.scene === "auto");
-  const own = sceneOf(song);
+  const own = viewOf(song);
   const id = useSceneOf(song);
   // The arrows look around without changing the setting; the next song has its own scene again.
   const [other, setOther] = useState<ViewId | null>(null);

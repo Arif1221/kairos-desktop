@@ -6,8 +6,8 @@ import { pickOwnPics } from "../library/ownPics";
 import { LOOKS, useSettings, type Values } from "../theme/settings";
 import { Sheet, type BackId } from "./backdrop";
 import { showBoard } from "./board";
-import { backPic, Part, Pick, widgetPic } from "./controls";
-import { IClose, IForward, IRain, ISearch, ISliders } from "./icons";
+import { backPic, Part, Pick } from "./controls";
+import { IPlus, IClose, IForward, IRain, ISearch } from "./icons";
 import { useNav, type Route } from "./nav";
 import { LOOK_INFO, THEMES } from "./settings";
 import { setZen, useAlone, View } from "./zen";
@@ -122,13 +122,13 @@ export function News() {
     <dialog ref={box} tabIndex={-1} className="ask sheet news" aria-label="What's new in Kairos" onCancel={(e) => (e.preventDefault(), close())} onKeyDown={(e) => e.stopPropagation()} onPointerDown={(e) => e.target === box.current && close()}>
       <header><h2>Kairos has new tricks</h2><button className="icon-btn" aria-label="Close" onClick={close}><IClose size={20} /></button></header>
       <div className="news-grid">
-        <Tile className="big" art={<Sheet id="coast" view="watch" idle />} title="Your own GIFs, behind everything" text="Pick any GIF and the whole app plays in front of it. It follows your speed and blur, and works behind lyrics and in Zen mode too." go="Pick a GIF" run={() => void pickOwnPics().then((p) => p && set({ back: "mine", mine: p.id }))} />
-        <Tile className="wide" art={<><img src="/pics/ocean.webp" alt="" /><span className="way way-breathe"><i /><i /><i /></span></>} title="Zen mode can breathe" text="Follow the light to slow your breath, or work in rounds with a bell between them." go="Enter Zen" run={() => setZen(true)} />
-        <Tile className="wide" art={<span className="news-widgets">{(["record", "tape", "cover"] as const).map((id) => <span key={id}>{widgetPic(id)}</span>)}</span>} title="Eleven desktop widgets" text="Lyrics that float over your work, a spinning record, a focus timer and more." go="Put one up" run={() => set({ widget: true, widgetLook: "record" })} />
+        <Tile className="big" art={<Sheet id="farm" view="watch" idle />} title="Every song has its own place" text="Eleven new backgrounds, from a lantern stag to whales above the clouds. By song gives each song one of its own." go="Turn on By song" run={() => set({ back: "song" })} />
+        <Tile className="wide" art={<><img src="/pics/grove.webp" alt="" /><span className="way way-breathe"><i /><i /><i /></span></>} title="A calmer Zen mode" text="Eight new scenes, a flower to breathe with and a dial to focus by." go="Enter Zen" run={() => setZen(true)} />
+        <Tile className="wide" art={<img src="/pics/cafe.webp" alt="" />} title="Is your PC an older one?" text="Performance mode keeps the look and stops the movement, so Kairos stays light." go="Turn it on" run={() => set({ perf: "on" })} />
       </div>
       <ul className="news-more">
         <li><button onClick={then(() => showBoard("moods"))}><IRain size={22} /><span><b>Moods and sounds</b>Rain, fire or a train with your music</span></button></li>
-        <li><button onClick={then(() => showBoard("eq"))}><ISliders size={22} /><span><b>One control panel</b>Sound, lyrics and look, on the E key</span></button></li>
+        <li><button onClick={then(() => void pickOwnPics().then((p) => p && set({ back: "mine", mine: p.id })))}><IPlus size={22} /><span><b>Your own GIFs</b>Behind the app, the lyrics and Zen mode</span></button></li>
       </ul>
     </dialog>
   );

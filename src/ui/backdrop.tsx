@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { feel, follower, pulse, STILL } from "../player/pulse";
 import { useOwnPics } from "../library/ownPics";
 import { usePlayer } from "../player/store";
-import { useSettings, type Values } from "../theme/settings";
+import { motionOf, useSettings, type Values } from "../theme/settings";
 import type { Tick, Want } from "./crayon.worker";
 import { DRAWN_IDS, type DrawnId } from "./crayonArt";
 import { isLive, LIVE_IDS, type LiveId } from "./liveArt";
@@ -13,7 +13,7 @@ import { isPixel, PIXEL_IDS, ROWS, type PixelId } from "./pixelArt";
 import { pickFor } from "./sceneArt";
 
 /** How fast backgrounds and scenes move: the app's own movement setting, times the slider. */
-export const useSpeed = () => useSettings((s) => (SPEED[s.motion] * s.backSpeed) / 100);
+export const useSpeed = () => useSettings((s) => (SPEED[motionOf(s)] * s.backSpeed) / 100);
 
 const SPEED = { off: 0, slow: 0.6, normal: 1, fast: 1.5 };
 const EVERY = 1000 / 12; // ms between two frames: hand-made animation has few, and it leaves the PC alone
@@ -28,7 +28,9 @@ export function useMine(song = ""): OwnId | null {
   return useOwnPics(({ list }) => (list.length ? (`own:${list.some((p) => p.id === mine) ? mine : pickFor(song, list).id}` as const) : null));
 }
 
-const drawnOf = (back: Values["back"], song = "", mine: OwnId | null): BackId | null => (back === "cover" ? null : back === "mine" ? mine : back === "live" ? pickFor(song, LIVE_IDS) : back === "still" ? pickFor(song, STILL_IDS) : back === "auto" ? pickFor(song, DRAWN_IDS) : back === "pixels" ? pickFor(song, PIXEL_IDS) : back);
+/** All that Kairos can draw behind the app. */
+const ALL_IDS = [...LIVE_IDS, ...STILL_IDS, ...PIXEL_IDS, ...DRAWN_IDS];
+const drawnOf = (back: Values["back"], song = "", mine: OwnId | null): BackId | null => (back === "cover" ? null : back === "song" ? pickFor(song, ALL_IDS) : back === "mine" ? mine : back === "live" ? pickFor(song, LIVE_IDS) : back === "still" ? pickFor(song, STILL_IDS) : back === "auto" ? pickFor(song, DRAWN_IDS) : back === "pixels" ? pickFor(song, PIXEL_IDS) : back);
 
 export function Drawn() {
   const back = useSettings((s) => (s.theme === "black" ? "cover" : s.back)); // pure black has nothing behind it
@@ -43,7 +45,7 @@ export type BackId = DrawnId | PixelId | LiveId | StillId | OwnId;
 export function Sheet({ id, view, idle = false }: { id: BackId; view?: "behind" | "watch"; idle?: boolean }) {
   const box = useRef<HTMLDivElement>(null);
   const speed = useSpeed();
-  const beat = useSettings((s) => (s.beatBack ? s.beat : "off"));
+  const beat = useSettings((s) => (s.beatBack && motionOf(s) !== "off" ? s.beat : "off"));
   const dim = useSettings((s) => s.backDim);
   const picked = useSettings((s) => (view === "watch" ? 0 : s.backBlur));
   const going = usePlayer((s) => s.playing) || idle;

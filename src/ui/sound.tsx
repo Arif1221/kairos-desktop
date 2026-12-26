@@ -28,7 +28,7 @@ function Slide({ name, value, min, max, step = 1, rest, say, set }: { name: stri
 // ---- moods ----
 
 /** The picture of each mood, here and in Zen mode. */
-export const VIEWS: Record<string, SceneId | BackId> = { "Rainy day": "glass", Lofi: "room", Study: "town", Fireside: "fire", Seaside: "ocean", "Night camp": "aurora", "Night train": "train", "Deep forest": "falls", Storm: "rain", Riverside: "hills", "Winter cabin": "snow" };
+export const VIEWS: Record<string, SceneId | BackId> = { "Golden wood": "grove", Hilltop: "meadow", "Farm at dusk": "farm", "Above the clouds": "above", "Cliff house": "cliff", "Story hill": "ribbon", "Late café": "cafe", "Dandelion night": "dandelion", "Rainy day": "glass", Lofi: "room", Study: "town", Fireside: "fire", Seaside: "ocean", "Night camp": "aurora", "Night train": "train", "Deep forest": "falls", Storm: "rain", Riverside: "hills", "Winter cabin": "snow" };
 
 /** A slider for every sound. */
 export function Mixer({ mix, set }: { mix: Mix; set: (mix: Mix) => void }) {

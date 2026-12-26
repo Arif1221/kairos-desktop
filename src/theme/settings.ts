@@ -10,7 +10,7 @@ export const LOOKS = ["marquee", "studio", "sleeve"] as const;
 export const CHOICES = {
   theme: ["dark", "light", "black", "system"], // system: light or dark, whichever Windows uses
   template: LOOKS, // overall look: layout, corners, type
-  back: ["cover", "live", "silk", "aurora", "ocean", "nebula", "glass", "snow", "still", "satin", "waves", "bloom", "marble", "smoke", "reeded", "dunes", "aura", "pixels", "room", "train", "coast", "falls", "shop", "auto", "town", "sea", "hills", "mine"], // what is behind the app: the blurred cover, a live wallpaper, a still one, a pixel-art loop, a crayon drawing (live, still, pixels, auto: each song has its own) or your own GIF
+  back: ["song", "cover", "live", "meadow", "grove", "farm", "above", "cliff", "ribbon", "cafe", "dandelion", "silk", "aurora", "ocean", "nebula", "glass", "snow", "still", "field", "prism", "sunup", "satin", "waves", "bloom", "marble", "smoke", "reeded", "dunes", "aura", "pixels", "room", "train", "coast", "falls", "shop", "auto", "town", "sea", "hills", "mine"], // what is behind the app: each song its own out of all drawn ones ("song"), the blurred cover, a live wallpaper, a still one, a pixel-art loop, a crayon drawing (live, still, pixels, auto: each song has its own) or your own GIF
   blur: ["soft", "strong", "off"], // how much of the blurred cover shows behind the app
   blurDepth: ["clear", "soft", "dreamy"], // how blurred it is
   font: ["look", "urbanist", "segoe", "serif", "mono"],
@@ -33,7 +33,8 @@ export const CHOICES = {
   seekSmooth: ["crisp", "smooth", "silky"], // how softly it does that
   motion: ["off", "slow", "normal", "fast"], // how fast scene animations run
   beat: ["off", "gentle", "normal", "strong"], // effects that follow the sound
-  scene: ["auto", "rain", "drive", "fire", "lights", "deep", "lanterns", "silk", "aurora", "ocean", "nebula", "glass", "snow", "satin", "waves", "bloom", "marble", "smoke", "reeded", "dunes", "aura", "room", "train", "coast", "falls", "shop", "town", "sea", "hills", "mine"], // the picture to watch: a scene, or one of the backgrounds; auto: each song has its own scene
+  perf: ["auto", "on", "off"], // performance mode: nothing moves by itself and nothing is frosted; auto: on for a weak PC
+  scene: ["auto", "rain", "drive", "fire", "lights", "deep", "lanterns", "meadow", "grove", "farm", "above", "cliff", "ribbon", "cafe", "dandelion", "silk", "aurora", "ocean", "nebula", "glass", "snow", "field", "prism", "sunup", "satin", "waves", "bloom", "marble", "smoke", "reeded", "dunes", "aura", "room", "train", "coast", "falls", "shop", "town", "sea", "hills", "mine"], // the picture to watch: a scene, or one of the backgrounds; auto: each song has its own
   watch: ["off", "behind", "only"], // that scene behind the lyrics, or in their place
   visual: ["off", "bars", "wave", "dots"], // moving picture of the sound behind the full player
   widgetLook: ["card", "slim", "cover", "record", "poster", "tape", "lyrics", "line", "scene", "breathe", "focus"], // the design of the desktop widget
@@ -121,7 +122,7 @@ export const SIDE = { least: 204, usual: 268, most: 380 };
 export const DEFAULTS: Values = {
   theme: "system",
   template: "marquee",
-  back: "cover",
+  back: "song",
   blur: "soft",
   blurDepth: "clear",
   font: "look",
@@ -144,6 +145,7 @@ export const DEFAULTS: Values = {
   seekSmooth: "silky",
   motion: "normal",
   beat: "off",
+  perf: "auto",
   visual: "off",
   scene: "auto",
   scenes: true,
@@ -243,6 +245,13 @@ export function clean(raw: Record<string, unknown>): Partial<Values> {
 /** The player layout in use, also while you haven't picked one. */
 export const layoutOf = (s: { playerLayout: Values["playerLayout"]; template: Values["template"] }) => (s.playerLayout !== "own" ? s.playerLayout : s.template === "marquee" ? "split" : "stage");
 
+/** Whether a PC with this many processor threads and GB of memory is better off in performance mode. */
+export const weak = (threads: number, gb = 8) => threads <= 4 || gb <= 4;
+const WEAK = typeof navigator !== "undefined" && weak(navigator.hardwareConcurrency, (navigator as { deviceMemory?: number }).deviceMemory);
+export const lite = (s: { perf: Values["perf"] }) => s.perf === "on" || (s.perf === "auto" && WEAK);
+/** The movement in use: whatever moves by itself asks this, and not the setting. */
+export const motionOf = (s: { perf: Values["perf"]; motion: Values["motion"] }) => (lite(s) ? "off" : s.motion);
+
 /** Just the settings, without the store's functions. */
 export const values = (): Values => clean(useSettings.getState() as unknown as Record<string, unknown>) as Values;
 
@@ -251,7 +260,7 @@ type Settings = Values & { set: (patch: Partial<Values>) => void };
 export const useSettings = create<Settings>()(
   persist((set) => ({ ...DEFAULTS, set: (patch) => set(patch) }), {
     name: "kairos.settings.v2",
-    version: 12,
+    version: 13,
     // Version 0 had other templates (Kairos, Meadow, Midnight, Mono). Midnight was always dark.
     // Version 4 took most animals out; clean() gives you another pet instead.
     // Version 5 centres the lyrics; before it "left" was only how they came.
@@ -262,10 +271,11 @@ export const useSettings = create<Settings>()(
     // Version 10 lets every look use every player layout. "Stage" was only how it came, and Marquee ignored it.
     // Version 11: 3D is off until you turn it on, and drawings are clearer. Neither was ever out, so nobody chose them yet.
     // Version 12: backgrounds are blurred by 4 pixels; 2 was how they came.
+    // Version 13: every song has its own background; the cover was only how it came.
     // Before version 3 videos came at 720p unless you changed it, which looked soft on most screens.
     migrate: (old, from) => {
       const s = (old ?? {}) as Record<string, unknown>;
-      return { ...clean(s), ...(s.template === "midnight" && { theme: "dark" }), ...(from < 3 && s.videoHeight === 720 && { videoHeight: 1080 }), ...(from < 10 && s.playerLayout === "stage" && { playerLayout: "own" }), ...(from < 5 && s.lyricsAlign === "left" && { lyricsAlign: "center" }), ...(from < 7 && s.seekScene === "classic" && { seekScene: "glow" }), ...(from < 8 && { seekFx: "notes", seekFxAmount: "few", seekSmooth: "silky" }), ...(from < 9 && { sideWidth: SIDE.usual }), ...(from < 11 && { depth: false, backDim: 25 }), ...((from < 11 || (from < 12 && s.backBlur === 2)) && { backBlur: 4 }) } as Settings;
+      return { ...clean(s), ...(from < 13 && s.back === "cover" && { back: "song" }), ...(s.template === "midnight" && { theme: "dark" }), ...(from < 3 && s.videoHeight === 720 && { videoHeight: 1080 }), ...(from < 10 && s.playerLayout === "stage" && { playerLayout: "own" }), ...(from < 5 && s.lyricsAlign === "left" && { lyricsAlign: "center" }), ...(from < 7 && s.seekScene === "classic" && { seekScene: "glow" }), ...(from < 8 && { seekFx: "notes", seekFxAmount: "few", seekSmooth: "silky" }), ...(from < 9 && { sideWidth: SIDE.usual }), ...(from < 11 && { depth: false, backDim: 25 }), ...((from < 11 || (from < 12 && s.backBlur === 2)) && { backBlur: 4 }) } as Settings;
     },
   }),
 );

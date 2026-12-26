@@ -8,7 +8,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { usePlayer } from "../player/store";
 import { next, prev, retryVideo, setVideoMode, shownVideo, toggle, useSpeed, useVideo } from "../player/engine";
 import { useLibrary } from "../library/store";
-import { layoutOf, useSettings } from "../theme/settings";
+import { lite, motionOf, layoutOf, useSettings } from "../theme/settings";
 import { yt } from "../yt/client";
 import { suggestions } from "../yt/music";
 import type { Track } from "../yt/types";
@@ -54,7 +54,8 @@ const Drag = () => <div className="drag" {...useGrip()} />;
 export function TitleBar() {
   const full = useFull((f) => f.on);
   const depth = useSettings((s) => s.depth);
-  const still = useSettings((s) => s.motion === "off");
+  const still = useSettings((s) => motionOf(s) === "off");
+  const easy = useSettings(lite);
   return (
     <div className="titlebar">
       <span className="titlebar-name" {...useGrip()}>
@@ -62,7 +63,7 @@ export function TitleBar() {
       </span>
       <ZenSwitch />
       <button className="wbtn" aria-label="Background" title="Background" onDoubleClick={(e) => e.stopPropagation()} onClick={(e) => useMenu.getState().show(e, [{ node: <BackPanel /> }])}><IPalette size={16} /></button>
-      <button className={`wbtn cube ${depth && !still ? "on" : ""}`} aria-label="3D motion" aria-pressed={depth} disabled={still} title={still ? "3D motion needs movement: Settings, Player, Movement" : depth ? "3D motion is on" : "3D motion is off"} onDoubleClick={(e) => e.stopPropagation()} onClick={() => useSettings.getState().set({ depth: !depth })}>
+      <button className={`wbtn cube ${depth && !still ? "on" : ""}`} aria-label="3D motion" aria-pressed={depth} disabled={still} title={easy ? "3D motion rests in performance mode" : still ? "3D motion needs movement: Settings, Player, Movement" : depth ? "3D motion is on" : "3D motion is off"} onDoubleClick={(e) => e.stopPropagation()} onClick={() => useSettings.getState().set({ depth: !depth })}>
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true"><path d="M12 2.5l8.500 4.800v9.400L12 21.500l-8.500-4.800V7.300z" /><path className="cube-in" d="M12 12l8.500-4.700M12 12v9.500M12 12L3.500 7.300" /></svg>
       </button>
       <button className="wbtn" aria-label={full ? "Leave full screen" : "Full screen"} title={full ? "Leave full screen (F11)" : "Full screen (F11)"} onDoubleClick={(e) => e.stopPropagation()} onClick={(e) => (e.currentTarget.blur(), useFull.setState({ on: !full }))}>

@@ -22,7 +22,7 @@ import { resetYt } from "../yt/client";
 import { IClose, IGlobe, IHeadphones, IInfo, IMusic, ILyrics, IPalette, IPaw, ISearch, ISettings, ISliders, IWave } from "./icons";
 import { clearCache, sizeText, useOffline } from "../library/offline";
 import { backUp, lastAuto } from "../library/backup";
-import { DEFAULTS, LOOKS, useSettings, values, type Template, type Values } from "../theme/settings";
+import { lite, DEFAULTS, LOOKS, useSettings, values, type Template, type Values } from "../theme/settings";
 import { confirmed } from "./common";
 import { useSeen } from "../lib/seen";
 import { OwnPics } from "./backPanel";
@@ -142,6 +142,7 @@ const INDEX: [string, Section, number, string][] = [
   ["Even out loud and quiet songs", "sound", 0, "normalise volume replaygain loudness"],
   ["Desktop widget", "general", 0, "mini player small window floating always on top lyrics zen breathe focus timer pomodoro clock"],
   ["Widget design", "general", 0, "slim cover record vinyl poster cassette tape mini player"],
+  ["Performance mode", "general", 0, "slow old pc lag laggy fast speed low memory cpu gpu battery lite light weak smooth reduce"],
   ["Start page", "general", 0, "open home library startup"],
   ["Collapse the side", "general", 0, "sidebar menu icons hide panel narrow resize width wider"],
   ["Menu items", "general", 0, "sidebar hide show navigation tabs auto playlists made for you"],
@@ -267,7 +268,7 @@ const ACCENTS = ["#f0b13c", "#ff7a59", "#f0577a", "#c678f0", "#7d8cff", "#45b4f0
 const MENU: [string, string][] = [["auto", "Auto playlists"], ["stats", "Stats"], ["liked", "Liked songs"], ["history", "Recently played"], ["downloads", "Downloads"], ["localfiles", "Music on this PC"]];
 
 const SIDES: [Values["side"], string, string][] = [["shelf", "Collection", "Your whole library, with tabs"], ["rail", "Floating strip", "Slim, the library slides out"], ["words", "Words and covers", "Big names and a wall of covers"]];
-const BACKS: Choice<Values["back"]> = [["cover", "Album cover"], ["mine", "Your GIFs"], ["live", "By song"], ...named(LIVE_NAMES), ["still", "By song"], ...named(STILL_NAMES), ["pixels", "By song"], ...named(PIXEL_NAMES), ["auto", "By song"], ...named(DRAWN_NAMES)];
+const BACKS: Choice<Values["back"]> = [["song", "By song"], ["cover", "Album cover"], ["mine", "Your GIFs"], ["live", "By song"], ...named(LIVE_NAMES), ["still", "By song"], ...named(STILL_NAMES), ["pixels", "By song"], ...named(PIXEL_NAMES), ["auto", "By song"], ...named(DRAWN_NAMES)];
 const WIDGET_HEADS = { card: "Players", lyrics: "Lyrics", scene: "Zen" };
 const WIDGETS: Choice<Values["widgetLook"]> = [["card", "Card"], ["slim", "Slim"], ["cover", "Cover"], ["record", "Record"], ["poster", "Poster"], ["tape", "Cassette"], ["lyrics", "Lyrics"], ["line", "Floating lyrics"], ["scene", "Zen scene"], ["breathe", "Breathe"], ["focus", "Focus timer"]];
 export const THEMES: [Values["theme"], string][] = [["system", "System"], ["light", "Light"], ["dark", "Dark"], ["black", "Pure black"]];
@@ -323,8 +324,8 @@ function LookSettings() {
           </div>
         )}
       </Card>
-      <Card title="Background" note={s.theme === "black" ? "The Pure black theme keeps everything behind the app black. What you pick here comes back with the other themes." : undefined}>
-        <Item title="What's behind the app" note="All of them take the colours of the cover, and rest while the music is paused">
+      <Card title="Background" note={lite(s) && s.theme !== "black" ? "Performance mode is on, so backgrounds and scenes stay still." : s.theme === "black" ? "The Pure black theme keeps everything behind the app black. What you pick here comes back with the other themes." : undefined}>
+        <Item title="What's behind the app" note="They rest while the music is paused. Most take the colours of the cover; places keep their own.">
           <Pick of="back" label="What's behind the app" heads={BACK_HEADS} list={BACKS} pic={backPic} />
         </Item>
         {s.back === "mine" && <OwnPics />}
@@ -353,6 +354,7 @@ function GeneralSettings() {
   const s = useSettings();
   return (
     <>
+      <Card title="Speed of this PC"><Performance /></Card>
       <Card title="Navigation">
         <Item title="Start page" note="Kairos opens on this page">
           <Pick of="startPage" label="Start page" list={[["home", "Home"], ["library", "Library"], ["liked", "Liked songs"], ["history", "Recently played"], ["downloads", "Downloads"], ["stats", "Stats"]]} />
@@ -437,6 +439,7 @@ function PlayerSettings({ tab }: { tab: number }) {
   const fx = useSettings((s) => s.seekFx);
   const beat = useSettings((s) => s.seekBeat);
   const still = useSettings((s) => s.motion === "off");
+  const easy = useSettings(lite);
   const sleeve = useSettings((s) => s.template === "sleeve");
   const bars = (list: typeof SIMPLE_SEEKS, kind: string) => (
     <div className="scene-pick">
@@ -475,7 +478,7 @@ function PlayerSettings({ tab }: { tab: number }) {
         {bars(SEEK_SCENES, "scene")}
         <Switch of="seekTint" title="Pictures in the accent colour" note="Off gives them their own colours" />
       </Card>
-      <Card title="Animation" note={still ? "Movement is set to No motion, so the seek bar stays still." : undefined}>
+      <Card title="Animation" note={easy ? "Performance mode is on, so the seek bar stays still." : still ? "Movement is set to No motion, so the seek bar stays still." : undefined}>
         <Item title="Beat" note="How strongly it moves with the music"><Pick of="seekBeat" label="Beat" list={BEATS} /></Item>
         {beat !== "off" && <Item title="Smoothness" note="Crisp hits every beat hard, silky flows"><Pick of="seekSmooth" label="Smoothness" list={[["crisp", "Crisp"], ["smooth", "Smooth"], ["silky", "Silky"]]} /></Item>}
         <Item title="Effects" note="They fly off the playhead"><Pick of="seekFx" label="Effects" list={SEEK_FX} /></Item>
@@ -488,6 +491,16 @@ function PlayerSettings({ tab }: { tab: number }) {
         <Switch of="timeLeft" title="Show the time left" note="Instead of the song's length" />
       </Card>
     </>
+  );
+}
+
+/** For slower PCs. It leaves the other settings as they are, so they are back when it's off. */
+function Performance() {
+  const now = useSettings(lite), auto = useSettings((s) => s.perf === "auto");
+  return (
+    <Item title="Performance mode" note={`For older PCs. Backgrounds and scenes stay still, panels are solid, and beat effects, the slideshow and 3D rest. Your other settings are kept.${auto ? ` Automatic has it ${now ? "on" : "off"} for this PC.` : ""}`}>
+      <Pick of="perf" label="Performance mode" list={[["auto", "Automatic"], ["on", "On"], ["off", "Off"]]} />
+    </Item>
   );
 }
 
@@ -511,6 +524,7 @@ export function LookPanel() {
       <Part title="Pet"><Pick of="pet" label="Pet" list={named(PET_NAMES)} pic={(p) => <PetArt pet={p} />} /></Part>
       <Switch of="depth" title="3D motion" />
       <Switch of="widget" title="Desktop widget" />
+      <Performance />
     </>
   );
 }
@@ -770,7 +784,7 @@ const PAGE_KEYS: Partial<Record<Section, (keyof Values)[]>> = {
   lyrics: ["lyricsSize", "lyricsAlign", "lyricsMotion", "lyricsSpacing", "lyricsNow", "lyricsWord", "lyricsDim", "lyricsFollow", "fromLrclib", "fromKugou", "fromNetease", "fromYoutube"],
   effects: ["beat", "beatCover", "beatBack", "beatLyrics", "visual", "pet", "pet2", "petName", "petPlace", "petSize", "petSing", "petX", "petY", "pet2X", "pet2Y"],
   playback: ["autoplay", "smartShuffle", "resume", "gapless", "prefetch", "fade", "pauseMuted"],
-  general: ["startPage", "sideMini", "sideWidth", "panelWidth", "hidden", "widget", "widgetLook", "widgetTop", "awake"],
+  general: ["perf", "startPage", "sideMini", "sideWidth", "panelWidth", "hidden", "widget", "widgetLook", "widgetTop", "awake"],
   library: ["autoBackup"],
 };
 const SOUND0 = { on: false, preset: "Flat", gains: PRESETS.Flat, bass: 0, level: false, space: "off" as const, wet: 40, ...MOODS.Off };

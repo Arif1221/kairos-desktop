@@ -32,6 +32,14 @@ export const MOODS: Record<string, Mood> = {
   Storm: { tone: "normal", mix: { storm: 70 } },
   Riverside: { tone: "normal", mix: { stream: 60, wind: 20 } },
   "Winter cabin": { tone: "normal", mix: { fire: 55, wind: 45 } },
+  "Golden wood": { tone: "normal", mix: { forest: 45, night: 25, wind: 15 } },
+  Hilltop: { tone: "normal", mix: { wind: 40, vinyl: 30 } },
+  "Farm at dusk": { tone: "normal", mix: { night: 50, wind: 30 } },
+  "Above the clouds": { tone: "normal", mix: { wind: 50, hum: 25 } },
+  "Cliff house": { tone: "normal", mix: { waves: 50, wind: 35 } },
+  "Story hill": { tone: "normal", mix: { stream: 35, wind: 30 } },
+  "Late café": { tone: "room", mix: { rain: 50, vinyl: 30 } },
+  "Dandelion night": { tone: "normal", mix: { night: 45, stream: 25 } },
 };
 
 /** The name of this mix, or null for one of your own. */

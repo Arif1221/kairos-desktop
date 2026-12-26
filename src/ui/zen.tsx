@@ -11,8 +11,7 @@ import { BREATHS, breathAt, focusAt, PLANS, type Breath, type Plan } from "../pl
 import { useBoard } from "./board";
 import { useMenu } from "./common";
 import { photo, Segs } from "./controls";
-import { IClock, IExpand, IPause, IPlay, IPlus, IShrink, ISliders, IVolume, IZen } from "./icons";
-import { useFull } from "./nav";
+import { IClock, IPause, IPlay, IPlus, ISliders, IVolume, IZen } from "./icons";
 import { Scene, type ViewId } from "./scene";
 import { Mixer, VIEWS } from "./sound";
 
@@ -78,22 +77,32 @@ function useGone(every: number) {
 }
 
 const SAY = ["Breathe in", "Hold", "Breathe out", "Hold"];
-/** A ring of light that grows and shrinks at the pace of a calm breath. */
+/** A flower that opens and closes at the pace of a calm breath. The light and the sounds go with it, so it works with your eyes closed too. */
 function Breathing() {
   const { going, breath } = useZen();
   const gone = useGone(200);
   const at = going && gone >= 0 ? breathAt(BREATHS[breath], gone / 1000) : null;
+  const step = at?.step, open = step === undefined ? 0.5 : step < 2 ? 1 : 0;
+  const done = Math.floor(Math.max(0, gone) / 1000 / BREATHS[breath].reduce<number>((a, b) => a + b, 0));
+  useEffect(() => {
+    if (step !== undefined) useZen.setState({ fade: step < 2 ? 1 : 0.45 });
+  }, [step]);
+  const pace = { ["--open" as string]: open, ["--long" as string]: `${at ? Math.max(1, at.long) : 1.5}s` };
   return (
-    <div className="zen-mid">
-      <div className="zen-orb" style={{ ["--size" as string]: !at ? 0.5 : at.step < 2 ? 1 : 0.42, ["--long" as string]: `${at ? Math.max(1, at.long) : 1.5}s` }}><i /><i /><i /></div>
-      <div className="zen-say" aria-live="polite"><b key={at?.step}>{!going ? "Paused" : at ? SAY[at.step] : "Get comfortable"}</b><span aria-hidden="true">{at ? Math.ceil(at.left) : ""}</span></div>
-    </div>
+    <>
+      <div className="zen-air" style={pace} />
+      <div className="zen-mid">
+        <div className="zen-flower" style={pace} aria-hidden="true">{Array.from({ length: 16 }, (_, i) => <i key={i} style={{ ["--i" as string]: i }} />)}</div>
+        <div className="zen-say" aria-live="polite"><b key={step}>{!going ? "Paused" : at ? SAY[at.step] : "Get comfortable"}</b><span aria-hidden="true">{at ? Math.ceil(at.left) : ""}</span></div>
+        <small className="zen-count">{done ? `${done} ${done === 1 ? "breath" : "breaths"}` : ""}</small>
+      </div>
+    </>
   );
 }
 
 /** Rounds of work and rest, with a bell between them. */
 function Focus({ clock }: { clock: string }) {
-  const { going, plan } = useZen();
+  const { going, plan, task } = useZen();
   const at = focusAt(PLANS[plan], Math.max(0, useGone(1000)) / 1000);
   const part = `${plan}${at.round}${at.working}`, was = useRef({ plan, part });
   useEffect(() => {
@@ -104,11 +113,13 @@ function Focus({ clock }: { clock: string }) {
   return (
     <div className="zen-mid">
       <div className="zen-ring">
-        <svg viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="96" /><circle className="done" cx="100" cy="100" r="96" pathLength={1} style={{ strokeDashoffset: 1 - at.left / at.long }} /></svg>
-        <time>{Math.floor(left / 60)}:{String(left % 60).padStart(2, "0")}</time>
-        <p>{!going ? "Paused" : at.working ? `Focus, round ${at.round}` : "Rest your eyes"}</p>
+        <svg viewBox="0 0 200 200" aria-hidden="true">{Array.from({ length: 60 }, (_, i) => <line key={i} x1="100" x2="100" y1="2" y2={i % 5 ? 8 : 12} transform={`rotate(${i * 6} 100 100)`} className={i < (at.left / at.long) * 60 ? "" : "done"} />)}</svg>
         <small>{clock}</small>
+        <time>{Math.floor(left / 60)}:{String(left % 60).padStart(2, "0")}</time>
+        <p>{!going ? "Paused" : at.working ? "Focus" : "Rest your eyes"}</p>
+        <div className="zen-rounds" role="img" aria-label={`Round ${at.round}`}>{[0, 1, 2, 3].map((i) => <i key={i} className={i < (at.round - 1) % 4 ? "past" : i === (at.round - 1) % 4 ? "now" : ""} />)}</div>
       </div>
+      <input type="text" className={`zen-task ${task ? "set" : ""}`} value={task} maxLength={60} placeholder="What are you working on?" aria-label="What are you working on?" spellCheck={false} onChange={(e) => useZen.setState({ task: e.target.value })} />
     </div>
   );
 }
@@ -147,10 +158,12 @@ export function Zen() {
   const { going, mood, mix, volume, until, kept, mode, breath, plan, view } = useZen();
   const hello = !useSeen((s) => s.zen);
   const own = useOwnPics((o) => o.list);
-  const full = useFull((f) => f.on);
   const [now, setNow] = useState(Date.now);
   const [quiet, setQuiet] = useState(false);
-  const [mixing, setMixing] = useState(false);
+  const [tray, setTray] = useState<"" | "scenes" | "mix">(""); // what is open over the bar
+  const [asleep, setAsleep] = useState(false); // the timer ran out: the scene goes dark until you stir
+  const trayNow = useRef(tray);
+  trayNow.current = tray;
   const [length, setLength] = useState(0); // of the timer, in minutes
   const box = useRef<HTMLElement>(null);
   useAlone(box);
@@ -160,7 +173,7 @@ export function Zen() {
       const left = useZen.getState().until - Date.now();
       setNow(Date.now());
       if (!useZen.getState().until) return;
-      if (left <= 0) useZen.setState({ going: false, until: 0, fade: 1 });
+      if (left <= 0) (useZen.setState({ going: false, until: 0, fade: 1 }), setTray(""), setAsleep(true));
       else if (left < LAST) useZen.setState({ fade: left / LAST });
     }, 1000);
     return () => clearInterval(t);
@@ -170,6 +183,7 @@ export function Zen() {
     let t = 0;
     const stir = () => {
       setQuiet(false);
+      setAsleep(false);
       clearTimeout(t);
       t = window.setTimeout(setQuiet, REST, true);
     };
@@ -178,7 +192,8 @@ export function Zen() {
       e.stopImmediatePropagation(); // the app's own keys rest
       stir();
       const at = e.target as HTMLElement, z = useZen.getState();
-      if (e.key === "Escape") return setZen(false);
+      if (at.matches("input[type=text]")) return void ((e.key === "Escape" || e.key === "Enter") && at.blur());
+      if (e.key === "Escape") return trayNow.current ? setTray("") : setZen(false);
       if (!useSeen.getState().zen) return;
       if (e.key === " " && !at.closest("button")) play();
       else if (at.tagName === "INPUT") return;
@@ -189,55 +204,59 @@ export function Zen() {
     };
     stir();
     window.addEventListener("pointermove", stir);
-    window.addEventListener("pointerdown", stir);
+    const onDown = (e: PointerEvent) => (stir(), (e.target as HTMLElement).closest(".zen-tray, .zen-bar") || setTray(""));
+    window.addEventListener("pointerdown", onDown);
     window.addEventListener("keydown", onKey, true);
     return () => {
       clearTimeout(t);
       window.removeEventListener("pointermove", stir);
-      window.removeEventListener("pointerdown", stir);
+      window.removeEventListener("pointerdown", onDown);
       window.removeEventListener("keydown", onKey, true);
     };
   }, []);
 
   useEffect(() => {
-    box.current!.querySelector(".zen-moods .on")?.scrollIntoView({ block: "nearest", inline: "center", behavior: "smooth" });
-  }, [mood, view, hello]);
+    if (tray === "scenes") box.current!.querySelector(".zen-tray .on")?.scrollIntoView({ block: "nearest" });
+  }, [tray, mood, view]);
 
   const mixed = JSON.stringify(Object.entries(mix).sort()) !== JSON.stringify(Object.entries(MOODS[mood]?.mix ?? {}).sort());
   const left = until ? Math.max(1, Math.ceil((until - now) / 60_000)) : 0;
   const time = new Date(now).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
   const mine = own.find((p) => p.id === view);
   const go = (to: string) => (to.startsWith("own:") ? useZen.setState({ view: Number(to.slice(4)) }) : pick(to));
+  const title = mine?.name ?? (mixed ? "Your mix" : mood);
   const names = Object.fromEntries(own.map((p) => [`own:${p.id}`, p]));
   return (
-    <section ref={box} className={`zen ${hello ? "hello" : mixing ? "mixing" : quiet ? "quiet" : ""}`} aria-label="Zen mode">
+    <section ref={box} className={`zen ${hello ? "hello" : tray ? "open" : quiet ? "quiet" : ""} ${asleep ? "asleep" : ""}`} aria-label="Zen mode">
       <View id={mine ? `own:${mine.id}` : VIEWS[mood] ?? "glass"} going={going} />
       {hello ? <Hello /> : (
         <>
           {mode === "breathe" ? <Breathing key={breath} /> : mode === "focus" ? <Focus clock={time} /> : (
-            <div className="zen-mid">
+            <div className="zen-mid zen-clock">
               <small>{new Date(now).toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" })}</small>
               <time>{time.replace(/\s?[ap]m$/i, "")}</time>
-              <p>{mixed ? "Your mix" : mood}{!going ? " · Paused" : left ? ` · ${left} min left` : ""}</p>
+              <p>{title}{!going ? " · Paused" : left ? ` · ${left} min left` : ""}</p>
             </div>
           )}
           <div className="zen-dock">
-            {mixing && <div className="zen-mix"><Mixer mix={mix} set={(mix) => useZen.setState({ mix })} /></div>}
-            <div className="zen-moods" onWheel={(e) => (e.currentTarget.scrollLeft += e.deltaY)}>
-              <Segs label="Scenes" list={[...own.map((p) => [`own:${p.id}`, p.name] as const), ...NAMES.map((k) => [k, k] as const)]} value={mine ? `own:${view}` : mood} set={go} pic={(k) => (names[k] ? <img src={names[k].still} alt="" draggable={false} /> : photo(VIEWS[k]))} />
-              <button className="zen-add" title="Your own GIF or picture as the scene. The sounds stay." onClick={() => void pickOwnPics().then((p) => p && useZen.setState({ view: p.id }))}><span><IPlus size={24} /></span>Your own</button>
-            </div>
+            {tray === "mix" && <div className="zen-tray"><Mixer mix={mix} set={(mix) => useZen.setState({ mix })} /></div>}
+            {tray === "scenes" && (
+              <div className="zen-tray">
+                <Segs label="Scenes" list={[...own.map((p) => [`own:${p.id}`, p.name] as const), ...NAMES.map((k) => [k, k] as const)]} value={mine ? `own:${view}` : mood} set={go} pic={(k) => (names[k] ? <img src={names[k].still} alt="" draggable={false} /> : photo(VIEWS[k]))} />
+                <button className="zen-more" title="The sounds stay" onClick={() => void pickOwnPics().then((p) => p && useZen.setState({ view: p.id }))}><IPlus size={19} /> Your own GIF or picture</button>
+              </div>
+            )}
             <div className="zen-bar">
               <button className="zen-play" aria-label={going ? "Pause" : "Play"} title={going ? "Pause (Space)" : "Play (Space)"} onClick={play}>{going ? <IPause size={24} /> : <IPlay size={24} />}</button>
-              <Segs label="What you're here for" list={WAYS} value={mode} set={(m) => useZen.setState(begin(m))} />
+              <button className="zen-scene" aria-expanded={tray === "scenes"} title="Change the scene (left and right arrows)" onClick={() => setTray(tray === "scenes" ? "" : "scenes")}>{mine ? <img src={mine.still} alt="" /> : <img src={`/pics/${VIEWS[mood] ?? "glass"}.webp`} alt="" />}<b>{mine?.name ?? mood}</b></button>
+              <Segs label="What you're here for" list={WAYS} value={mode} set={(m) => (setTray(""), useZen.setState(begin(m)))} />
               <div className="zen-timer">
-                {mode === "rest" ? <><IClock size={19} />{[0, 15, 30, 60].map((m) => <button key={m} aria-pressed={m === (until || kept ? length : 0)} title={m ? `Fade out after ${m} minutes` : "No timer"} onClick={() => (setLength(m), useZen.setState({ until: m ? Date.now() + m * 60_000 : 0, kept: 0, fade: 1, going: true }))}>{m ? `${m} min` : "Off"}</button>)}</>
+                {mode === "rest" ? <><IClock size={19} />{[0, 15, 30, 60].map((m) => <button key={m} aria-pressed={m === (until || kept ? length : 0)} aria-label={m ? `${m} minutes` : "No timer"} title={m ? `Fade out after ${m} minutes` : "No timer"} onClick={() => (setLength(m), useZen.setState({ until: m ? Date.now() + m * 60_000 : 0, kept: 0, fade: 1, going: true }))}>{m || "Off"}</button>)}<span>min</span></>
                 : mode === "breathe" ? (Object.keys(BREATHS) as Breath[]).map((b) => <button key={b} aria-pressed={b === breath} title={`Seconds: ${say(BREATHS[b])}`} onClick={() => useZen.setState({ breath: b, ...begin(mode) })}>{BREATH_NAMES[b]}</button>)
                 : (Object.keys(PLANS) as Plan[]).map((p) => <button key={p} aria-pressed={p === plan} title={`${PLANS[p][0]} minutes of work, ${PLANS[p][1]} of rest`} onClick={() => useZen.setState({ plan: p, ...begin(mode) })}>{PLANS[p].join(" / ")}</button>)}
               </div>
               <label className="s-slide"><IVolume size={19} /><input type="range" min={0} max={100} value={Math.round(volume * 100)} aria-label="Volume" style={{ ["--pct" as string]: `${volume * 100}%` }} onChange={(e) => sound(Number(e.target.value) / 100)} /></label>
-              <button className="zen-more" aria-pressed={mixing} onClick={() => setMixing(!mixing)}><ISliders size={19} /> Mix</button>
-              <button className="zen-more" aria-label={full ? "Leave full screen" : "Full screen"} title={full ? "Leave full screen (F11)" : "Full screen (F11)"} onClick={() => useFull.setState({ on: !full })}>{full ? <IShrink size={19} /> : <IExpand size={19} />}</button>
+              <button className="zen-more" aria-label="Mix the sounds" title="Mix the sounds" aria-expanded={tray === "mix"} onClick={() => setTray(tray === "mix" ? "" : "mix")}><ISliders size={19} /> <span>Mix</span></button>
             </div>
           </div>
         </>

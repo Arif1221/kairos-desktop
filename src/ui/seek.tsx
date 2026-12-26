@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { seek } from "../player/engine";
 import { usePlayer } from "../player/store";
-import { useSettings, type SeekScene } from "../theme/settings";
+import { motionOf, useSettings, type SeekScene } from "../theme/settings";
 import { time } from "../lib/format";
 import { hash } from "../lib/lyricsPrefs";
 import { SeekPet } from "./pets";
@@ -53,7 +53,7 @@ type Art = { scene: SeekScene; id: string; share: number; big: boolean; live: bo
  */
 export function SeekArt({ scene, id, share, big, live, peek = null, held = false, fx = "off", mode = "still" }: Art) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const motion = useSettings((s) => s.motion);
+  const motion = useSettings(motionOf);
   const strength = useSettings((s) => s.seekBeat);
   const soft = useSettings((s) => s.seekSmooth);
   const amount = useSettings((s) => s.seekFxAmount);

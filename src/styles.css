@@ -1050,6 +1050,22 @@ button.time:hover { color: rgb(var(--text)); }
 .app:has(.lay-split) > .board.aside { right: auto; left: min(max(380px, 38vw) + 8px, 100vw - var(--w) - 16px); transform-origin: 0 0; }
 .app.now:has(.np-dock) > .board.aside { right: auto; left: 16px; transform-origin: 0 100%; }
 [data-theme="black"] .app > :is(.board, .menu) { --pop: 20 20 22; }
+
+/* ---- frosted glass: whatever floats over the page lets its colours through, too blurred to read ---- */
+:root { --frost: blur(28px) saturate(1.5); --pop-a: 0.74; }
+[data-theme="dark"] { --pop-a: 0.62; }
+[data-theme="black"] { --pop-a: 0.72; }
+:is(.menu, .board, .ask, .toast, .search-hints, .sd-fly, .tour-card, .fs > .titlebar) { background: rgb(var(--pop) / var(--pop-a)); backdrop-filter: var(--frost); }
+[data-theme="light"] .ask { --pop-a: 0.93; } /* the page is dimmed under a dialog, which would turn it grey */
+[data-back="drawn"] .app:not(.now) > .playerbar, [data-back="drawn"]:not([data-template="sleeve"]) .app:not(.now) > .sidebar { backdrop-filter: var(--frost); }
+:is(.mq-list, .mq-tools), [data-back="drawn"] .sleeve { backdrop-filter: var(--frost); }
+/* Performance mode: solid panels, and no filters on the lyrics. */
+[data-lite] { --frost: none; --pop-a: 0.98 !important; }
+[data-lite] .ask { --pop-a: 1; }
+[data-lite] .lyr-wrap :is(.lyric, .w) { filter: none !important; }
+/* A frosted menu would hide the page from the submenu inside it, so there the frost lies under the menu instead. */
+.app > .menu:has(.sub) { background: none; backdrop-filter: none; }
+.menu:has(.sub)::before { content: ""; position: absolute; z-index: -1; inset: 0; border-radius: inherit; background: rgb(var(--pop) / var(--pop-a)); backdrop-filter: var(--frost); }
 .app:has(.np-video.full) > .board { z-index: 96; right: 16px; left: auto; bottom: 120px; height: min(660px, 100vh - 136px); }
 .app.split > .board { right: auto; left: calc(var(--panel-w) + 26px); bottom: 16px; height: min(660px, 100vh - var(--top-h) - 26px); transform-origin: 0 100%; }
 .app.split > .board.aside { left: 16px; width: 480px; }

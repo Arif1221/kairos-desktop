@@ -1,5 +1,6 @@
 // Live wallpapers: smooth scenes that the graphics chip works out dot by dot, in the colours of the cover.
 
+import { PLACE_HEAD, PLACE_NAMES, PLACE_STILLS, PLACES } from "./placeArt";
 import { paint } from "./sceneArt";
 import { isStill, STILLS, type StillId } from "./stillArt";
 
@@ -11,6 +12,8 @@ type Colour = readonly [light: number, rich: number, turn: number];
 const HEAD = `#version 300 es
 precision highp float;
 uniform vec2 R; uniform float T, L, K, D; uniform vec3 C[7]; out vec4 o;
+// A loop whose length the driver can't know ahead isn't written out in full by it: that alone took seconds.
+#define UPTO(n) (R.x > 0. ? n : 0)
 float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 vec2 hash2(vec2 p) { return vec2(hash(p), hash(p + 71.7)); }
 float noise(vec2 p) {
@@ -18,7 +21,7 @@ float noise(vec2 p) {
   return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + 1.), f.x), f.y);
 }
 const mat2 TURN = mat2(.8, .6, -.6, .8);
-float clouds(vec2 p, int n) { float v = 0., a = .5; for (int i = 0; i < n; i++) { v += a * noise(p); p = TURN * p * 2.03 + 17.; a *= .5; } return v; }
+float clouds(vec2 p, int n) { float v = 0., a = .5; for (int i = 0; i < UPTO(n); i++) { v += a * noise(p); p = TURN * p * 2.03 + 17.; a *= .5; } return v; }
 // Light on dark adds up; on the pale paper of the light theme it has to tint instead.
 vec3 lay(vec3 under, vec3 c, float a) { return mix(under + c * a, mix(under, c, clamp(a, 0., 1.)), D); }
 float stars(vec2 p, float size, float few) {
@@ -32,17 +35,35 @@ const TAIL = `
 void main() {
   vec2 uv = gl_FragCoord.xy / R, p = vec2((uv.x - .5) * R.x / R.y, uv.y);
   vec2 v = uv - .5; // the corners a little darker
-  o = vec4(scene(uv, p) * (1. - (1. - D) * .55 * smoothstep(.12, .56, dot(v, v))) + (hash(gl_FragCoord.xy) - .5) / 160., 1); // the grain hides the steps in soft colours
+  o = vec4(look(uv, p) * (1. - (1. - D) * .55 * smoothstep(.12, .56, dot(v, v))) + (hash(gl_FragCoord.xy) - .5) / 160., 1); // the grain hides the steps in soft colours
 }`;
 // A still one is painted once, so every dot can be worked out four times, for smooth edges.
 const ONCE = `
 void main() {
   vec3 c = vec3(0); vec2 v = gl_FragCoord.xy / R - .5;
-  for (int i = 0; i < 4; i++) { vec2 uv = (gl_FragCoord.xy + vec2(i % 2, i / 2) * .5 - .25) / R; c += scene(uv, vec2((uv.x - .5) * R.x / R.y, uv.y)) * .25; }
+  for (int i = 0; i < 4; i++) { vec2 uv = (gl_FragCoord.xy + vec2(i % 2, i / 2) * .5 - .25) / R; c += look(uv, vec2((uv.x - .5) * R.x / R.y, uv.y)) * .25; }
   o = vec4(c * (1. - (1. - D) * .4 * smoothstep(.12, .56, dot(v, v))) + (hash(gl_FragCoord.xy) - .5) / 110., 1);
 }`;
 
+// A sheet: what doesn't move in a scene, painted once and see-through where the rest shows.
+const SHEET = `
+void main() {
+  vec4 all = vec4(0);
+  for (int i = 0; i < 4; i++) { vec2 uv = (gl_FragCoord.xy + vec2(i % 2, i / 2) * .5 - .25) / R; vec4 c = sheet(N, uv, vec2((uv.x - .5) * R.x / R.y, uv.y)); all += vec4(clamp(c.rgb, 0., 1.) * c.a, c.a) * .25; }
+  o = all;
+}`;
+// Places keep their own colours, so the light theme gets them paler.
+const LOOK = `
+vec3 look(vec2 uv, vec2 p) {
+  vec3 c = scene(uv, p);
+#ifdef PLACE
+  c = clamp(c, 0., 1.); c = mix(c, mix(sqrt(c), vec3(1), .5), D);
+#endif
+  return c;
+}`;
+
 const LIVE = {
+  ...PLACES,
   silk: {
     colours: [[7, 55, -26], [17, 60, -16], [32, 64, 0], [48, 68, 16], [62, 66, 30], [90, 40, 16], [40, 66, -50]],
     code: `
@@ -295,10 +316,10 @@ vec3 scene(vec2 uv, vec2 p) {
   return c;
 }`,
   },
-} as const satisfies Record<string, { colours: readonly Colour[]; code: string }>;
+} as const satisfies Record<string, { colours: readonly Colour[]; code: string; sheets?: number }>;
 
 export type LiveId = keyof typeof LIVE;
-export const LIVE_NAMES: Record<LiveId, string> = { silk: "Silk", aurora: "Northern sky", ocean: "Moonlit sea", nebula: "Nebula", glass: "Rain on glass", snow: "Winter night" };
+export const LIVE_NAMES: Record<LiveId, string> = { ...PLACE_NAMES, silk: "Silk", aurora: "Northern sky", ocean: "Moonlit sea", nebula: "Nebula", glass: "Rain on glass", snow: "Winter night" };
 export const LIVE_IDS = Object.keys(LIVE) as LiveId[];
 export const isLive = (id: string): id is LiveId => id in LIVE;
 
@@ -312,26 +333,28 @@ export function rgbOf(hsl: string): number[] {
 }
 
 let gl: WebGL2RenderingContext | null = null;
-const shader = (id: LiveId | StillId) => (isStill(id) ? STILLS[id] : LIVE[id]);
-const made = new Map<LiveId | StillId, WebGLProgram>();
+const shader = (id: LiveId | StillId): { colours: readonly Colour[]; code: string; sheets?: number } => (isStill(id) ? STILLS[id] : LIVE[id]);
+const made = new Map<string, WebGLProgram>();
+let sheets: WebGLTexture[] = [], owner: object | null = null; // the sheets of the scene that's shown
 /** The graphics chip, asked for again when it was lost (a driver that restarted). */
 function chip() {
   if (gl && !gl.isContextLost()) return gl;
   made.clear();
+  (sheets = []), (owner = null);
   return (gl = new OffscreenCanvas(1, 1).getContext("webgl2", { alpha: false, antialias: false, depth: false }));
 }
-function program(gl: WebGL2RenderingContext, id: LiveId | StillId) {
-  const old = made.get(id);
+function program(gl: WebGL2RenderingContext, id: LiveId | StillId, sheet = -1) {
+  const old = made.get(id + sheet);
   if (old) return old;
   const all = gl.createProgram();
-  for (const [kind, code] of [[gl.VERTEX_SHADER, "#version 300 es\nvoid main() { gl_Position = vec4(gl_VertexID == 1 ? 3 : -1, gl_VertexID == 2 ? 3 : -1, 0, 1); }"], [gl.FRAGMENT_SHADER, HEAD + shader(id).code + (isStill(id) ? ONCE : TAIL)]] as const) {
+  for (const [kind, code] of [[gl.VERTEX_SHADER, "#version 300 es\nvoid main() { gl_Position = vec4(gl_VertexID == 1 ? 3 : -1, gl_VertexID == 2 ? 3 : -1, 0, 1); }"], [gl.FRAGMENT_SHADER, HEAD + (id in PLACES || id in PLACE_STILLS ? "#define PLACE\n" + PLACE_HEAD : "") + shader(id).code + (sheet >= 0 ? `const int N = ${sheet};` + SHEET : LOOK + (isStill(id) ? ONCE : TAIL))]] as const) {
     const part = gl.createShader(kind)!;
     gl.shaderSource(part, code);
     gl.compileShader(part);
     gl.attachShader(all, part);
   }
   gl.linkProgram(all);
-  made.set(id, all);
+  made.set(id + sheet, all);
   return all;
 }
 
@@ -339,9 +362,47 @@ function program(gl: WebGL2RenderingContext, id: LiveId | StillId) {
 export async function ready(id: LiveId | StillId) {
   const gl = chip(), later = gl?.getExtension("KHR_parallel_shader_compile");
   if (!gl) return;
-  const all = program(gl, id);
-  while (later && !gl.isContextLost() && !gl.getProgramParameter(all, later.COMPLETION_STATUS_KHR)) await new Promise((r) => setTimeout(r, 15));
-  if (!gl.getProgramParameter(all, gl.LINK_STATUS) && !gl.isContextLost()) console.error(id, ...gl.getAttachedShaders(all)!.map((part) => gl.getShaderInfoLog(part)));
+  for (const all of Array.from({ length: 1 + (shader(id).sheets ?? 0) }, (_, n) => program(gl, id, n - 1))) {
+    while (later && !gl.isContextLost() && !gl.getProgramParameter(all, later.COMPLETION_STATUS_KHR)) await new Promise((r) => setTimeout(r, 15));
+    if (!gl.getProgramParameter(all, gl.LINK_STATUS) && !gl.isContextLost()) console.error(id, ...gl.getAttachedShaders(all)!.map((part) => gl.getShaderInfoLog(part)));
+  }
+}
+
+/** Draws in strips: one long drawing would hold up everything else on the screen. */
+function strips(gl: WebGL2RenderingContext, w: number, h: number, many = 24) {
+  gl.enable(gl.SCISSOR_TEST);
+  for (let i = 0; i < many; i++) {
+    const from = Math.floor((h * i) / many);
+    gl.scissor(0, from, w, Math.floor((h * (i + 1)) / many) - from);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.flush();
+  }
+  gl.disable(gl.SCISSOR_TEST);
+}
+
+/** Paints the sheets of a scene, in place of the ones of the scene before it. */
+function lay(gl: WebGL2RenderingContext, id: LiveId | StillId, w: number, h: number) {
+  sheets.forEach((s) => gl.deleteTexture(s));
+  const to = gl.createFramebuffer(), count = shader(id).sheets ?? 0;
+  sheets = Array.from({ length: count }, (_, n) => {
+    const s = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE0 + n);
+    gl.bindTexture(gl.TEXTURE_2D, s);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, w, h);
+    for (const [what, how] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, n ? gl.REPEAT : gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, what, how);
+    return s;
+  });
+  if (!count) return void gl.deleteFramebuffer(to);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, to);
+  sheets.forEach((s, n) => {
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, s, 0);
+    const all = program(gl, id, n);
+    gl.useProgram(all);
+    gl.uniform2f(gl.getUniformLocation(all, "R"), w, h);
+    strips(gl, w, h);
+  });
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  gl.deleteFramebuffer(to);
 }
 
 /** Starts a live wallpaper, or a still one, of `w` by `h` dots. `day`: for the light theme. */
@@ -349,6 +410,7 @@ export function live(id: LiveId | StillId, w: number, h: number, accent: [number
   const { c } = paint(w, h, accent);
   const inks = shader(id).colours.map(([l, s, turn]) => (day ? c(82 + l * 0.17, s * 1.1, turn) : c(l, s, turn)));
   const colours = new Float32Array(inks.flatMap(rgbOf));
+  const me = {};
   return (g, t, p) => {
     const gl = chip();
     if (!gl) { // no graphics chip to ask: just its colours
@@ -359,6 +421,7 @@ export function live(id: LiveId | StillId, w: number, h: number, accent: [number
     }
     if (gl.canvas.width !== w || gl.canvas.height !== h) (gl.canvas.width = w), (gl.canvas.height = h);
     gl.viewport(0, 0, w, h);
+    if (owner !== me) lay(gl, id, w, h), (owner = me);
     const all = program(gl, id), at = (name: string) => gl.getUniformLocation(all, name);
     gl.useProgram(all);
     gl.uniform2f(at("R"), w, h);
@@ -367,7 +430,9 @@ export function live(id: LiveId | StillId, w: number, h: number, accent: [number
     gl.uniform1f(at("K"), p.kick);
     gl.uniform1f(at("D"), Number(day));
     gl.uniform3fv(at("C"), colours);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    sheets.forEach((_, n) => gl.uniform1i(at("AB"[n]), n));
+    if (isStill(id)) strips(gl, w, h);
+    else gl.drawArrays(gl.TRIANGLES, 0, 3);
     g.drawImage(gl.canvas as OffscreenCanvas, 0, 0, g.canvas.width, g.canvas.height);
   };
 }

@@ -19,24 +19,44 @@
 
 .zen-mid { position: absolute; z-index: 1; left: 0; right: 0; top: 40%; text-align: center; text-shadow: 0 2px 30px rgb(0 0 0 / 0.55), 0 1px 3px rgb(0 0 0 / 0.35); transform: translateY(-50%); transition: transform 1s var(--out), opacity 0.25s ease; pointer-events: none; }
 .zen-mid::before { content: ""; position: absolute; z-index: -1; left: 50%; top: 50%; width: 900px; height: 460px; background: radial-gradient(closest-side, rgb(6 6 14 / 0.58), transparent); transform: translate(-50%, -50%); }
-.zen.mixing .zen-mid { opacity: 0; }
-.zen.quiet .zen-mid { transform: translateY(0); }
+.zen.open .zen-mid { opacity: 0; }
+/* Resting, the clock keeps to the corner and leaves the scene to itself. */
+.zen-clock { left: clamp(28px, 4.4vw, 84px); right: auto; top: auto; bottom: 132px; text-align: left; transform: none; }
+.zen-clock::before { left: 30%; }
+.zen-clock time { margin: 4px 0 0 -0.05em; font-size: clamp(96px, 23vmin, 300px); }
+.zen.quiet .zen-clock { transform: translateY(84px); }
+.zen::before { content: ""; position: absolute; z-index: 1; inset: 0; background: #000; opacity: 0; pointer-events: none; transition: opacity 0.8s ease; }
+.zen.asleep::before { opacity: 0.93; transition-duration: 8s; }
+.zen.asleep .zen-mid { opacity: 0.45; transition-duration: 8s; }
+.zen.quiet .zen-mid:not(.zen-clock) { transform: translateY(0); }
 .zen-mid time { display: block; font-size: clamp(84px, 17vmin, 210px); font-weight: 250; line-height: 1; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
 .zen-mid p { margin-top: 12px; font-size: 19px; font-weight: 500; }
 
 .zen-mid small { display: block; font-size: 17px; font-weight: 500; opacity: 0.86; }
 .zen-ring { position: relative; display: grid; place-content: center; width: clamp(290px, 46vmin, 520px); aspect-ratio: 1; margin: 0 auto; }
-.zen-ring svg { position: absolute; inset: 0; transform: rotate(-90deg); overflow: visible; }
-.zen-ring circle { fill: none; stroke: rgb(255 255 255 / 0.22); stroke-width: 2.4; }
-.zen-ring .done { stroke: #fff; stroke-dasharray: 1; stroke-linecap: round; transition: stroke-dashoffset 1s linear; }
+.zen-ring svg { position: absolute; inset: 0; }
+.zen-ring line { stroke: #fff; stroke-width: 2; stroke-linecap: round; transition: opacity 1s ease; }
+.zen-ring line.done { opacity: 0.26; }
+.zen-rounds { display: flex; justify-content: center; gap: 9px; margin-top: 16px; }
+.zen-rounds i { width: 9px; height: 9px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px #fff; opacity: 0.6; }
+.zen-rounds .past { background: #fff; opacity: 1; }
+.zen-rounds .now { width: 24px; border-radius: 5px; background: #fff; opacity: 1; }
+.zen-task { width: min(440px, 80vw); height: 46px; margin-top: 20px; border: 0; outline: 0; border-radius: 23px; font: inherit; font-size: 19px; font-weight: 550; text-align: center; text-shadow: inherit; color: #fff; pointer-events: auto; transition: opacity 0.6s ease, background-color 0.2s ease; }
+.zen-task::placeholder { color: rgb(255 255 255 / 0.8); }
+.zen .zen-task:focus { box-shadow: 0 0 0 2px #fff; }
+.zen.quiet .zen-task:not(:focus) { background: none; backdrop-filter: none; box-shadow: none; }
+.zen.quiet .zen-task:not(.set, :focus) { opacity: 0; }
 .zen-ring time { font-size: clamp(72px, 13vmin, 150px); }
-.zen-ring small { margin-top: 4px; font-size: 15px; }
+.zen-ring p { margin-top: 6px; }
+.zen-ring small { margin-bottom: 4px; font-size: 15px; }
 
-.zen-orb { position: relative; width: clamp(280px, 44vmin, 500px); aspect-ratio: 1; margin: 0 auto; }
-.zen-orb i { position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(circle at 50% 38%, rgb(255 255 255 / 0.34), rgb(255 255 255 / 0.1) 62%, rgb(255 255 255 / 0.2)); box-shadow: inset 0 0 0 1.5px rgb(255 255 255 / 0.42); transform: scale(var(--size)); transition: transform var(--long) cubic-bezier(0.42, 0, 0.4, 1); }
-.zen-orb i:nth-child(1) { inset: -17%; opacity: 0.3; }
-.zen-orb i:nth-child(2) { inset: -8%; opacity: 0.45; }
-.zen-say { position: absolute; inset: 0; display: grid; place-content: center; gap: 4px; }
+/* Two rings of eight petals; --open goes from 0 to 1 and back with the breath. */
+.zen-flower { position: relative; width: clamp(290px, 50vmin, 560px); aspect-ratio: 1; margin: 0 auto; }
+.zen-flower i { position: absolute; left: 33%; top: 25%; width: 34%; height: 50%; border-radius: 50% 50% 50% 50% / 62% 62% 38% 38%; background: linear-gradient(rgb(226 255 244 / 0.46), rgb(140 214 214 / 0.2) 55%, transparent 92%); box-shadow: inset 0 0 0 1.2px rgb(236 255 250 / 0.36); transform: rotate(calc(var(--i) * 45deg + var(--open) * 24deg)) translateY(calc(-14% - var(--open) * 32%)) scale(calc(0.56 + var(--open) * 0.44)); transition: transform var(--long) cubic-bezier(0.42, 0, 0.4, 1); }
+.zen-flower i:nth-child(n + 9) { opacity: 0.6; transform: rotate(calc(var(--i) * 45deg + 22.5deg - var(--open) * 24deg)) translateY(calc(-14% - var(--open) * 58%)) scale(calc(0.5 + var(--open) * 0.42)); }
+.zen-air { position: absolute; z-index: 1; inset: 0; pointer-events: none; background: rgb(4 6 14 / 0.6); opacity: calc(0.85 - var(--open) * 0.75); transition: opacity var(--long) cubic-bezier(0.42, 0, 0.4, 1); }
+.zen-mid .zen-count { height: 1.4em; margin-top: 10px; font-size: 16px; }
+.zen-say { position: absolute; inset: 0 0 2em; display: grid; place-content: center; gap: 4px; }
 .zen-say b { font-size: clamp(26px, 4.2vmin, 44px); font-weight: 600; animation: zen-in 0.5s ease; }
 .zen-say span { height: 1.4em; font-size: 22px; font-variant-numeric: tabular-nums; }
 
@@ -46,8 +66,8 @@
 .zen-hello > p { max-width: 46ch; text-wrap: balance; font-size: 19px; line-height: 1.45; animation: hello-in 1s var(--out) 1.4s backwards; }
 .zen-hello > small { font-size: 14px; opacity: 0.85; animation: zen-in 1s ease 2.5s backwards; }
 .zen-ways { display: flex; justify-content: center; gap: 16px; width: min(900px, 100%); margin: 20px 0 10px; }
-.zen-ways button { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 26px 22px 24px; border-radius: 26px; color: #fff; background: rgb(16 18 26 / 0.62); box-shadow: 0 0 0 1px rgb(255 255 255 / 0.16); font-size: 15px; line-height: 1.4; transition: transform 0.3s var(--out), background-color 0.2s ease, color 0.2s ease; animation: hello-in 0.9s var(--out) calc(1.8s + var(--i) * 0.14s) backwards; }
-.zen-ways button:is(:hover, :focus-visible) { color: #16161b; background: #fff; transform: translateY(-6px); }
+.zen-ways button { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 26px 22px 24px; border-radius: 26px; color: #fff; font-size: 15px; line-height: 1.4; transition: transform 0.3s var(--out), background-color 0.2s ease, color 0.2s ease; animation: hello-in 0.9s var(--out) calc(1.8s + var(--i) * 0.14s) backwards; }
+.zen .zen-ways button:is(:hover, :focus-visible) { color: #16161b; background: #fff; transform: translateY(-6px); }
 .zen-ways b { margin-top: 10px; font-size: 22px; font-weight: 650; }
 .way { position: relative; width: 74px; height: 74px; }
 .way i { position: absolute; inset: 0; border-radius: 50%; border: 2.5px solid currentColor; }
@@ -61,31 +81,36 @@
 .way-focus i:nth-child(3) { inset: 18px auto auto 34px; width: 3px; height: 22px; border: 0; border-radius: 2px; background: currentColor; }
 @keyframes hello-in { from { opacity: 0; transform: translateY(26px); } }
 @keyframes way-breathe { from { transform: scale(0.72); } }
-[data-motion="off"] :is(.zen-orb i, .zen-ring .done, .zen-hello *) { transition: none; animation: none; }
+[data-motion="off"] :is(.zen-flower i, .zen-air, .zen-ring line, .zen-hello *) { transition: none; animation: none; }
 
-.zen-dock { position: absolute; z-index: 1; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; align-items: center; gap: 18px; padding: 0 32px 28px; transition: opacity 0.5s ease, transform 0.6s var(--out); }
-.zen.quiet .zen-dock:not(:has(:focus-visible)) { opacity: 0; transform: translateY(18px); pointer-events: none; }
-.zen-moods { display: flex; max-width: 100%; overflow-x: auto; scrollbar-width: none; mask-image: linear-gradient(90deg, transparent, #000 24px, #000 calc(100% - 24px), transparent); }
-.zen-moods > .tiles { display: flex; flex-wrap: nowrap; gap: 12px; width: max-content; padding: 6px 24px; }
-.zen-moods button { flex: none; width: 132px; }
-.zen-moods .tiles > button { display: block; overflow: clip; overflow-clip-margin: 8px; text-overflow: ellipsis; white-space: nowrap; }
-.zen-moods .tile-pic { margin-bottom: 7px; }
-.zen-add { padding: 6px 24px 6px 0; box-sizing: content-box; font-size: 13px; font-weight: 600; text-align: center; }
-.zen-add span { display: grid; place-items: center; margin-bottom: 7px; aspect-ratio: 16 / 9; border-radius: 12px; border: 2px dashed rgb(255 255 255 / 0.5); }
-.zen-add:hover span { background: rgb(255 255 255 / 0.16); }
-.zen-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px 18px; padding: 10px 18px 10px 10px; border-radius: 34px; background: rgb(18 18 24 / 0.72); box-shadow: 0 0 0 1px rgb(255 255 255 / 0.12); }
+.zen-dock { position: absolute; z-index: 1; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; align-items: center; gap: 18px; padding: 0 32px 28px; }
+/* The panels are frosted glass. They fade one by one: a see-through parent would take the frost away. */
+.zen :is(.zen-tray, .zen-bar, .zen-task, .zen-ways button) { background-color: rgb(20 23 32 / 0.46); backdrop-filter: var(--frost); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.16), inset 0 1px 0 rgb(255 255 255 / 0.22), 0 18px 50px rgb(0 0 0 / 0.28); }
+[data-lite] .zen :is(.zen-tray, .zen-bar, .zen-ways button) { background-color: rgb(20 23 32 / 0.88); }
+.zen-dock > * { transition: opacity 0.5s ease, transform 0.6s var(--out), visibility 0.5s; }
+.zen.quiet .zen-dock:not(:has(:focus-visible)) > * { opacity: 0; transform: translateY(18px); visibility: hidden; }
+.zen-tray { width: min(1060px, 100%); max-height: min(560px, 62vh); overflow-y: auto; padding: 18px; border-radius: 26px; animation: zen-tray 0.35s var(--out); }
+@keyframes zen-tray { from { opacity: 0; transform: translateY(18px); } }
+.zen-tray .tiles { grid-template-columns: repeat(auto-fill, minmax(126px, 1fr)); gap: 12px; }
+.zen-tray > .zen-more { margin: 14px auto 0; }
+.zen-scene { display: flex; align-items: center; gap: 11px; height: 50px; max-width: 220px; padding: 0 16px 0 5px; border-radius: 16px; font-size: 15px; transition: background-color 0.2s ease; }
+.zen-scene img { flex: none; width: 66px; height: 40px; object-fit: cover; border-radius: 11px; }
+.zen-scene b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 650; }
+.zen-scene:is(:hover, [aria-expanded="true"]) { background: rgb(255 255 255 / 0.16); }
+.zen-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px 14px; padding: 10px 14px 10px 10px; border-radius: 34px; }
 .zen-play { width: 50px; height: 50px; display: grid; place-items: center; border-radius: 50%; color: #16161b; background: #fff; transition: transform 0.15s var(--out); }
 .zen-play:active { transform: scale(0.94); }
 .zen-bar .seg { flex-wrap: nowrap; border-radius: 20px; }
 .zen-bar .seg button { height: 34px; border-radius: 16px; }
-.zen-bar .s-slide { width: 150px; gap: 10px; }
+.zen-bar .s-slide { width: 124px; gap: 10px; }
 .zen-timer { display: flex; align-items: center; gap: 2px; }
 .zen-timer svg { margin-right: 6px; }
+.zen-timer span { margin-left: 6px; font-size: 14px; font-weight: 600; opacity: 0.85; }
 .zen-timer button, .zen-more { display: flex; align-items: center; gap: 7px; height: 36px; padding: 0 12px; border-radius: 18px; font-size: 14px; font-weight: 600; }
 .zen-timer button:hover, .zen-more:hover { background: rgb(255 255 255 / 0.14); }
-.zen-bar button[aria-pressed="true"] { color: #16161b; background: #fff; }
-.zen-mix { width: min(860px, 100%); max-height: 46vh; overflow-y: auto; padding: 14px; border-radius: 22px; background: rgb(18 18 24 / 0.86); box-shadow: 0 0 0 1px rgb(255 255 255 / 0.12); animation: zen-in 0.2s ease; }
-@media (max-height: 640px) { .zen-mid { top: 26%; } .zen.quiet .zen-mid { transform: translateY(20%); } }
+.zen-bar button[aria-pressed="true"], .zen-more[aria-expanded="true"] { color: #16161b; background: #fff; }
+@media (max-width: 1080px) { .zen-bar { gap: 8px; } .zen-bar .s-slide { width: 96px; } .zen-timer > :is(svg, span), .zen-bar .zen-more span { display: none; } .zen-scene b { max-width: 90px; } }
+@media (max-height: 640px) { .zen-mid { top: 26%; } .zen.quiet .zen-mid:not(.zen-clock) { transform: translateY(20%); } }
 
 /* The tour of a new Kairos (ui/welcome.tsx). Its scenes are Zen's. */
 .app:has(> .tour, > .tour-look) > .titlebar .zen-switch, .app:has(> .tour-look) > .titlebar > :is([aria-label="Background"], .cube) { display: none; }
@@ -147,14 +172,6 @@
 .news-tile.wide { padding-right: 184px; min-height: 178px; justify-content: center; }
 .news-tile.wide .news-art { position: absolute; inset: 0 0 0 auto; width: 168px; }
 .news-art .way { color: #fff; }
-.news-widgets { display: grid; place-items: center; width: 100%; height: 100%; background: linear-gradient(150deg, #ff9b6a, #c55b9c 55%, #4b4fb8); }
-.news-widgets span { width: 104px; margin: -6px 0; }
-.news-widgets svg { display: block; width: 100%; fill: #fff; }
-.news-widgets span:nth-child(2) { transform: translateX(22px); }
-.news-widgets span:nth-child(3) { transform: translateX(-20px); }
-.news-widgets .art { fill: #ffd27a; }
-.news-widgets .disc { fill: #17151c; stroke: rgb(255 255 255 / 0.35); }
-.news-widgets .groove { fill: none; stroke: rgb(255 255 255 / 0.25); }
 .news-more { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 14px 0 0; padding: 0; list-style: none; }
 .news-more button { display: flex; align-items: center; gap: 14px; width: 100%; padding: 13px 18px; border-radius: 18px; text-align: left; }
 .news-more button:hover { background: rgb(var(--hover)); }

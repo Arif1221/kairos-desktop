@@ -941,11 +941,9 @@ function lanterns(o: Paint): Frame {
 const SCENES = { rain, drive, fire, lights, deep, lanterns };
 export type SceneId = keyof typeof SCENES;
 export const SCENE_NAMES: Record<SceneId, string> = { rain: "Rainy window", drive: "Night drive", fire: "Campfire", lights: "Northern lights", deep: "Deep sea", lanterns: "Sky lanterns" };
-export const SCENE_IDS = Object.keys(SCENES) as SceneId[];
 
 /** Each song keeps its own scene. */
 export const pickFor = <T,>(song: string, from: T[]): T => from[[...song].reduce((n, x) => (n * 31 + x.charCodeAt(0)) >>> 0, 7) % from.length];
-export const sceneOf = (song: string): SceneId => pickFor(song, SCENE_IDS);
 
 /** What a picture of `w` by `h` dots is painted with, in the hue of `accent`. */
 export function paint(w: number, h: number, accent: [number, number, number]): Paint {

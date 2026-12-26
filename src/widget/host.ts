@@ -11,7 +11,7 @@ import { onBeat } from "../player/beat";
 import { next, prev, seek, toggle, useSpeed } from "../player/engine";
 import { bell, soundsOut, useZen } from "../player/mood";
 import { usePlayer } from "../player/store";
-import { CHOICES, useSettings } from "../theme/settings";
+import { motionOf, CHOICES, useSettings } from "../theme/settings";
 import { spaced, wordsOf } from "../ui/lyrics";
 import { VIEWS } from "../ui/sound";
 import { toast } from "../ui/toast";
@@ -36,8 +36,8 @@ const zen = (): Calm => {
 };
 const all = (): WidgetState => {
   const { playing, position, duration } = player();
-  const { widgetTop, widgetLook, pet, motion } = settings();
-  return { song: song(), playing, position, duration, rate: useSpeed.getState().rate, lyrics, zen: zen(), top: widgetTop, design: widgetLook, pet, still: motion === "off", look: look() };
+  const { widgetTop, widgetLook, pet } = settings();
+  return { song: song(), playing, position, duration, rate: useSpeed.getState().rate, lyrics, zen: zen(), top: widgetTop, design: widgetLook, pet, still: motionOf(settings()) === "off", look: look() };
 };
 let lyrics: WidgetState["lyrics"] = null;
 const tell = (part: Partial<WidgetState>) => settings().widget && quiet(emitTo("widget", STATE, part));
@@ -184,7 +184,7 @@ if (inTauri) {
       void sing();
       quiet(invoke("widget_size", { size: SIZES[s.widgetLook] }));
     }
-    if (s.widgetTop !== p.widgetTop || s.pet !== p.pet || s.motion !== p.motion) tell({ top: s.widgetTop, pet: s.pet, still: s.motion === "off" });
+    if (s.widgetTop !== p.widgetTop || s.pet !== p.pet || motionOf(s) !== motionOf(p)) tell({ top: s.widgetTop, pet: s.pet, still: motionOf(s) === "off" });
   });
   // App.tsx puts the cover's colours on <html>.
   new MutationObserver(() => tell({ look: look() })).observe(document.documentElement, { attributeFilter: ["style"] });
