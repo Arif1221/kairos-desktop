@@ -92,7 +92,7 @@ const BIT = `
 flat in vec4 V; flat in float N;
 void main() {
   vec2 v = gl_FragCoord.xy / R - .5; vec4 b = bit(N, V, vec2(v.x * R.x / R.y, v.y + .5));
-  if (D > 0.) { if (b.a > .001) { vec3 c = clamp(b.rgb / b.a, 0., 1.); b.rgb = mix(sqrt(c), vec3(1), .5) * b.a; } else b.rgb = .5 * (sqrt(.06 + b.rgb) - .245); } // as in LOOK, over something dark
+  if (D > 0.) { if (b.a > .001) { vec3 c = clamp(b.rgb / b.a, 0., 1.); b.rgb = mix(sqrt(c), vec3(1), .28) * b.a; } else b.rgb = .72 * (sqrt(.06 + b.rgb) - .245); } // as in LOOK, over something dark
   o = vec4(b.rgb * (1. - (1. - D) * .55 * smoothstep(.12, .56, dot(v, v))), b.a);
 }`;
 // A big one is also only a quarter of the dots each time: one of each four, in turn. What rests is as sharp as the screen,
@@ -129,7 +129,7 @@ const LOOK = `
 vec3 look(vec2 uv, vec2 p) {
   vec3 c = scene(uv, p);
 #ifdef PLACE
-  c = clamp(c, 0., 1.); c = mix(c, mix(sqrt(c), vec3(1), .5), D);
+  c = clamp(c, 0., 1.); c = mix(c, mix(sqrt(c), vec3(1), .28), D);
 #endif
   return c;
 }`;
@@ -513,7 +513,7 @@ function lay(gl: WebGL2RenderingContext, id: LiveId | StillId, w: number, h: num
 /** Starts a live wallpaper, or a still one, of `w` by `h` dots. `day`: for the light theme. */
 export function live(id: LiveId | StillId, w: number, h: number, accent: [number, number, number], day: boolean): Frame {
   const { c } = paint(w, h, accent);
-  const inks = shader(id).colours.map(([l, s, turn]) => (day ? c(82 + l * 0.17, s * 1.1, turn) : c(l, s, turn)));
+  const inks = shader(id).colours.map(([l, s, turn]) => (day ? c(60 + l * 0.38, s * 1.1, turn) : c(l, s, turn)));
   const colours = new Float32Array(inks.flatMap(rgbOf));
   const me = {}, rest = isStill(id), big = !rest && w * h > BIG, [pw, ph] = big ? [Math.ceil(w / 2), Math.ceil(h / 2)] : [w, h], { bits = 0 } = shader(id);
   const layers = [0, 1, 2, 3]; // where each quarter is

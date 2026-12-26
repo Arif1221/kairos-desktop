@@ -32,7 +32,7 @@ const grain = () => (paper ??= sheet(256, 256, (g) => {
 function crayons({ w, h, c: night }: Paint, day: boolean, blur: number, own: ImageBitmap[]) {
   const u = Math.min(h / 100, w / 120);
   /** The page's own colours: dark, or pale in the light theme. */
-  const c: Paint["c"] = (l, s = 55, turn = 0, a = 1) => (day ? night(72 + l * 0.42, s, turn, a) : night(l, s, turn, a));
+  const c: Paint["c"] = (l, s = 55, turn = 0, a = 1) => (day ? night(60 + l * 0.5, s, turn, a) : night(l, s, turn, a));
   const line = (g: G, r: () => number, x: number, y: number, a: number, long: number, wide: number, colour: string) => {
     const bend = (r() - 0.5) * long * 0.3, dx = Math.cos(a), dy = Math.sin(a);
     g.strokeStyle = colour;

@@ -730,7 +730,7 @@ export const isPixel = (id: string): id is PixelId => id in PIXELS;
 
 /** Starts a loop of `w` by `h` dots. Its frames fill whatever canvas they are given. `day`: for the light theme. */
 export function loop(id: PixelId, w: number, h: number, accent: [number, number, number], day: boolean): Frame {
-  const night = paint(w, h, accent).c, c: Ink = day ? (l, s = 55, turn = 0, a = 1) => night(75 + l * 0.24, s, turn, a) : night;
+  const night = paint(w, h, accent).c, c: Ink = day ? (l, s = 55, turn = 0, a = 1) => night(56 + l * 0.42, s, turn, a) : night;
   const dots = new OffscreenCanvas(w, h), s = dots.getContext("2d")!, frame = PIXELS[id](w, h, c);
   return (g, t, p) => {
     frame(s, t, p);

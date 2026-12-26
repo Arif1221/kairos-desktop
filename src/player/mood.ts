@@ -5,7 +5,7 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { pauseNow, players, sleepFade } from "./engine";
 import { strength, useSound } from "./sound";
-import { LEAD, MOODS, RATE, RECORDED, renew, SOUND_IDS, TUNES, under, type Mix, type SoundId } from "./sounds";
+import { gainOf, LEAD, MOODS, RATE, RECORDED, renew, SOUND_IDS, TUNES, under, type Mix, type SoundId } from "./sounds";
 import { usePlayer } from "./store";
 import type { Breath, Plan } from "./zenTime";
 
@@ -92,12 +92,12 @@ function make(id: SoundId) {
   worker.postMessage(id);
 }
 
-/** Listens to the song, and takes some seconds to change its mind: a quiet verse isn't a quiet song. */
+/** Listens to the song. A quiet verse isn't a quiet song, so the sounds go down slowly; they come back up with it at once. */
 function sit() {
   const { volume } = usePlayer.getState();
   const now = strength() / Math.max(1e-6, (volume * volume * Math.max(0, sleepFade())) ** 2);
   if (now < 1e-5) return; // a pause between songs
-  song = song ? song + (now - song) * 0.06 : now;
+  song = song ? song + (now - song) * (now > song ? 0.3 : 0.04) : now;
   seat.gain.setTargetAtTime(under(song), ctx!.currentTime, 0.8);
 }
 
@@ -123,7 +123,7 @@ function build() {
   ctx = new AudioContext();
   master = new GainNode(ctx, { gain: 0 });
   // Several sounds at full can add up to more than the speakers take, so the loudest moments are rounded off.
-  seat = new GainNode(ctx, { gain: 0.5 });
+  seat = new GainNode(ctx, { gain: 0.8 });
   sum = new GainNode(ctx, { gain: 0.4 });
   sum.connect(new WaveShaperNode(ctx, { curve: Float32Array.from({ length: 2049 }, (_, i) => Math.tanh((i - 1024) / 1024 / 0.4)) })).connect(master).connect(seat).connect(ctx.destination);
   return ctx;
@@ -133,6 +133,7 @@ function apply() {
   const zen = useZen.getState();
   const calm = zen.on || zen.out;
   const { mix } = calm ? zen : useSound.getState();
+  const blend = calm ? 50 : useSound.getState().blend;
   const { playing, volume, muted } = usePlayer.getState();
   const loud = calm ? (zen.going ? zen.volume ** 2 * zen.fade : 0) : playing && !muted ? volume * volume * Math.max(0, sleepFade()) : 0; // the same curve as the song's
   const wanted = SOUND_IDS.some((id) => mix[id]);
@@ -142,6 +143,7 @@ function apply() {
   }
   const t = ctx.currentTime;
   master.gain.setTargetAtTime(loud, t, zen.on && zen.going && zen.mode === "breathe" ? 1.2 : 0.35);
+  sum.gain.setTargetAtTime((calm ? 0.24 : 0.4) * (blend / 50) ** 1.2, t, 0.1);
   for (const id of SOUND_IDS) {
     let v = voices.get(id);
     if (mix[id] && !v) {
@@ -151,7 +153,7 @@ function apply() {
       if (loops.has(id)) start(id);
       else make(id);
     }
-    v?.gain.gain.setTargetAtTime(((mix[id] ?? 0) / 100) ** 2 * 3.6, t, 0.2);
+    v?.gain.gain.setTargetAtTime(gainOf(id, mix[id]), t, 0.5); // one scene goes as the next comes
   }
   clearTimeout(rest);
   clearTimeout(tidy);

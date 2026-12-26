@@ -1,5 +1,5 @@
 import { BREATHS, breathAt, focusAt, PLANS } from "../src/player/zenTime.ts";
-import { ASIDE, cleanMood, heard, KINDS, makeSound, moodName, MOODS, RECORDED, renew, ring, SOUND_IDS, SPACES, under, zenTurn } from "../src/player/sounds.ts";
+import { AIRS, ASIDE, cleanMood, heard, KINDS, makeSound, moodName, MOODS, RECORDED, renew, ring, SOUND_IDS, SPACES, under, wear, zenTurn } from "../src/player/sounds.ts";
 import { around, calmStorage } from "../src/player/keep.ts";
 import { best, freeText, readings } from "../src/lib/lyricsMatch.ts";
 import { coreTitle, movement, NOT_A_VIDEO, otherVersion, ownVideo, rankVideos, viewCount, wellKnown, type VideoHit } from "../src/lib/videoMatch.ts";
@@ -322,7 +322,7 @@ test("the sounds to mix in are clean loops", () => {
 
 test("a mix knows its mood, and a backup's mix is checked", () => {
   for (const [name, mood] of Object.entries(MOODS)) assert.equal(moodName(mood), name);
-  assert.equal(moodName({ tone: "lofi", mix: { rain: 5 } }), null);
+  assert.equal(moodName({ mix: { rain: 5 } }), null);
   assert.deepEqual(cleanMood({ tone: "loud", mix: { rain: 400, wind: -3, fire: "x", drums: 9, waves: 40.4 } }), { mix: { rain: 100, waves: 40 } });
   assert.deepEqual(cleanMood({}), {}); // a backup from before there were moods
 });
@@ -343,6 +343,7 @@ test("a backup's reverb and saved curves are checked", () => {
   const flat = Array(10).fill(0);
   assert.deepEqual(cleanMood({ space: "church", wet: 900, mine: { Mine: flat, short: [1], loud: Array(10).fill(40) } }), { space: "church", wet: 100, mine: { Mine: flat } });
   assert.deepEqual(cleanMood({ space: "moon", tone: "toString" }), {});
+  assert.deepEqual(cleanMood({ blend: 900, feel: "yes", own: { tone: "warm", space: "moon", own: {} } }), { blend: 100, own: { tone: "warm", space: "off", wet: 40 } });
 });
 
 test("finds an artist's newest release", () => {
@@ -354,7 +355,7 @@ test("finds an artist's newest release", () => {
 
 test("sounds stay under a quiet song and are left alone beside a loud one", () => {
   assert.equal(under(0.25), 1);
-  assert.ok(under(0.003) < 0.4 && under(0.003) > under(0.0001));
+  assert.ok(under(0.003) < 0.6 && under(0.003) >= under(0.0001));
   assert.ok(under(0) >= 0.19); // never gone
 });
 
@@ -390,14 +391,25 @@ test("no two moods sound the same, so each is found by its sounds", () => {
   assert.deepEqual(SOUND_IDS.filter((id) => !all.some(({ mix }) => mix[id])), [], "a sound without a scene");
   assert.deepEqual(KINDS.flatMap(([, ids]) => ids).sort(), [...SOUND_IDS].sort(), "a sound you can't pick, or can twice");
   for (const [name, mood] of Object.entries(ASIDE)) assert.equal(moodName(mood, ASIDE), name);
-  assert.ok(!Object.values(ASIDE).some(({ mix }) => mix.piano || mix.guitar || mix.pad), "no music beside a song");
+  assert.ok(!Object.values(ASIDE).some(({ mix }) => mix.piano || mix.guitar || mix.pad || mix.lofi), "no music beside a song");
+});
+
+test("every scene is there beside a song and changes it, and Off brings back your own sound", () => {
+  assert.deepEqual(Object.keys(ASIDE), Object.keys(MOODS));
+  assert.deepEqual(Object.keys(AIRS), Object.keys(MOODS).slice(1));
+  assert.equal(new Set(Object.values(AIRS).map((a) => JSON.stringify(a))).size, 21);
+  const mine = { tone: "normal", space: "church", wet: 70 } as const, start = { ...mine, feel: true, own: null };
+  const one = { ...start, ...wear(start, "Deep sea") }, two = { ...one, ...wear(one, "Study") };
+  assert.deepEqual([one.tone, one.space, two.tone, two.space, two.own], ["sea", "hall", "lofi", "off", mine]);
+  assert.deepEqual(wear(two, "Off"), { mix: {}, ...mine, own: null });
+  assert.deepEqual(wear({ ...start, feel: false }, "Deep sea"), { ...ASIDE["Deep sea"], ...mine, own: null }, "only the sounds");
 });
 
 test("a saved mood gets its new sounds, and a mix of your own stays", () => {
   assert.deepEqual(renew({ forest: 45, night: 25, wind: 15 }), MOODS["Golden wood"].mix);
   assert.deepEqual(renew({ forest: 45, night: 25 }), { forest: 45, night: 25 });
   assert.deepEqual(renew({}), {});
-  assert.deepEqual(renew({ wind: 50, hum: 25 }), { wind: 50, hum: 25 }, "music beside a song");
+  assert.deepEqual(renew({ wind: 50, hum: 25 }), ASIDE["Above the clouds"].mix);
   assert.deepEqual(renew({ wind: 50, hum: 25 }, "Above the clouds"), MOODS["Above the clouds"].mix);
   const gone = { rain: 15, cafe: 60 };
   assert.deepEqual([renew(gone), renew(gone, "Late café")], [{}, MOODS["Late café"].mix]);

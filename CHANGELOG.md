@@ -3,6 +3,21 @@
 Each version's notes are also on its [release page](https://github.com/Arif1221/kairos-desktop/releases).
 The release workflow takes them from this file.
 
+## 0.12.1
+
+**New**
+- **Scenes change the song too.** Each one makes your song sound as if it played there: underwater in Deep sea, on an old radio in Farm at dusk, across a valley in Cliff house. Off brings your own sound back, and a switch in Moods keeps only the scene's sounds.
+- **Blend** sets how loud the sounds are against the song.
+- **New effects** to use by themselves: Warm, Old radio and Underwater, and the reverbs Forest and Valley.
+
+**Better**
+- **Light mode shows the backgrounds.** They keep their colours instead of fading almost to white.
+- Scenes fade into each other.
+
+**Fixed**
+- Rain, storm and many other sounds could hardly be heard beside a song. All of them are now about equally loud at the same setting, so a mix of your own may sound different: move its sliders or Blend.
+- All 21 scenes are there beside your songs again. Five were missing in 0.12.0.
+
 ## 0.12.0
 
 **New**

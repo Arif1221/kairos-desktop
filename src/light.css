@@ -36,8 +36,9 @@
 
 /* What is behind the bars is the page's own light, a little whiter. */
 [data-theme="light"][data-back="cover"] { --veil: 0.55 !important; }
-[data-theme="light"][data-back="drawn"] :is(.sleeve, .app:not(.now) > .playerbar) { background: rgb(var(--bg) / 0.8); }
-[data-theme="light"][data-back="drawn"] .main .page:not(.mq-home) { --muted: 22 22 22 / 0.96; }
+[data-theme="light"][data-back="drawn"] :is(.sleeve, .app:not(.now) > .playerbar) { background: rgb(var(--bg) / 0.66); }
+[data-theme="light"][data-back="drawn"] { --wash: linear-gradient(rgb(var(--bg) / 0.36) 0 0); }
+[data-theme="light"][data-back="drawn"] .main .page { --muted: 22 22 22 / 0.96; }
 
 /* A track that plays, in Marquee: a soft tint, not a dark band */
 [data-theme="light"][data-template="marquee"] :is(.track, .qp, .qrow).current { --row: linear-gradient(90deg, rgb(var(--accent-fill) / 0.75), rgb(var(--accent-fill) / 0.35)); }

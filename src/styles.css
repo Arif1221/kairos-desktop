@@ -1124,11 +1124,11 @@ button.time:hover { color: rgb(var(--text)); }
 .board-page .eq-presets .tiles { grid-template-columns: repeat(5, 1fr); }
 .tile-pic svg.eq-mini { fill: none; }
 .eq-mini path { stroke: rgb(var(--accent)); stroke-width: 2.5; }
-.board-page .spaces .tiles { grid-template-columns: repeat(6, 1fr); gap: 10px; }
+.board-page .spaces .tiles { grid-template-columns: repeat(4, 1fr); gap: 10px; }
 .line-pic, .line-pic svg { width: 100%; height: 100%; }
 .tile-pic .line-pic svg { fill: none; stroke: rgb(var(--text) / 0.85); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 .tiles > button.on .line-pic svg { stroke: rgb(var(--accent)); }
-.spaces .tile-pic { aspect-ratio: 4 / 3; }
+.spaces .tile-pic { aspect-ratio: 2; }
 .timer { display: flex; align-items: center; gap: 16px; padding: 20px; border-radius: 18px; background: rgb(var(--text) / calc(0.06 * var(--up))); }
 .timer.on { background: rgb(var(--accent) / 0.17); box-shadow: inset 0 0 0 1.5px rgb(var(--accent) / 0.75); }
 .timer > div { flex: 1; display: flex; flex-direction: column; }

@@ -2,8 +2,8 @@
 
 import { useEffect, useRef, type ReactNode } from "react";
 import { setPitch, setSpeed, useSpeed } from "../player/engine";
-import { BANDS, listen, PRESETS, useSound } from "../player/sound";
-import { moodName, ASIDE, KINDS, SOUNDS, SPACES, TONES, TUNES, type Mix, type SoundId, type Space } from "../player/sounds";
+import { BANDS, listen, pickMood, PRESETS, setFeel, useSound } from "../player/sound";
+import { AIRS, ASIDE, KINDS, moodName, SOUNDS, SPACES, TONES, TUNES, type Air, type Mix, type SoundId, type Space } from "../player/sounds";
 import { usePlayer } from "../player/store";
 import type { BackId } from "./backdrop";
 import { askText } from "./common";
@@ -58,13 +58,18 @@ export function Mixer({ mix, set, tunes }: { mix: Mix; set: (mix: Mix) => void; 
   );
 }
 
+const airName = ({ tone, space, wet }: Air) => [tone !== "normal" && TONES[tone], space !== "off" && `${SPACES[space].name} ${wet}%`].filter(Boolean).join(", ");
+
 export function MoodPanel() {
-  const { tone, mix, set } = useSound();
+  const { mix, blend, feel, set } = useSound();
+  const mood = moodName({ mix }, ASIDE);
   const playing = usePlayer((s) => s.playing);
   return (
     <div className="board-page">
       {!playing && <p className="fine">Moods pause with the music. Play a song to hear them.</p>}
-      <Segs label="Moods" list={Object.keys(ASIDE).map((k) => [k, k] as const)} value={moodName({ tone, mix }, ASIDE)} set={(k) => set(ASIDE[k])} pic={(k) => (VIEWS[k] ? photo(VIEWS[k]) : <span className="tile-cover" />)} />
+      <Slide name="Blend" value={blend} min={10} max={100} step={5} rest={50} say={blend === 50 ? "Even" : blend < 50 ? "Song first" : "Sounds first"} set={(blend) => set({ blend })} />
+      <Toggle title="Scenes change the song" note={mood && AIRS[mood] ? `${mood}: ${airName(AIRS[mood])}` : "It sounds as if it played there"} on={feel} onChange={setFeel} />
+      <Segs label="Moods" list={Object.keys(ASIDE).map((k) => [k, k] as const)} value={mood} set={pickMood} pic={(k) => (VIEWS[k] ? photo(VIEWS[k]) : <span className="tile-cover" />)} />
       <Part title="Mix your own">
         <Mixer mix={mix} set={(mix) => set({ mix })} />
       </Part>
@@ -177,6 +182,8 @@ const SPACE_PICS: Record<Space, ReactNode> = {
   plate: <><path d="M22 13h52v28H22z" /><path d="M30 27q4.500-9 9 0t9 0 9 0 9 0" /></>,
   hall: <><path d="M20 42a28 28 0 0 1 56 0" /><path d="M29 42a19 19 0 0 1 38 0M38 42a10 10 0 0 1 20 0" opacity="0.6" /></>,
   church: <><path d="M34 45V25q0-9 14-17q14 8 14 17v20z" /><path d="M42 45V31q0-5 6-8q6 3 6 8v14" opacity="0.6" /></>,
+  woods: <path d="M34 44V34M34 10l-9 14h5l-7 10h22l-7-10h5zM62 44V36M62 16l-7 11h4l-6 9h18l-6-9h4z" />,
+  valley: <><path d="M16 43l18-27 13 19 10-14 23 22" /><path d="M28 43q20-9 40 0" opacity="0.6" /></>,
   stadium: <><ellipse cx="48" cy="28" rx="34" ry="17" /><ellipse cx="48" cy="29" rx="23" ry="10" opacity="0.7" /><ellipse cx="48" cy="30" rx="12" ry="4.500" opacity="0.5" /></>,
 };
 const SPACE_LIST = [["off", "Off"], ...Object.entries(SPACES).map(([k, s]) => [k as Space, s.name] as const)] as (readonly [Space, string])[];

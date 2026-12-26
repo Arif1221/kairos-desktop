@@ -113,7 +113,7 @@ export function restoreFrom(data: Backup, withSettings: boolean): RestoreResult 
     if (isCurve(gains)) {
       useSound.getState().set({ on: !!on, preset: String(preset), gains, bass: Number.isFinite(bass) ? Math.max(0, Math.min(12, bass!)) : 0, level: !!level });
     }
-    if (data.sound) useSound.getState().set(cleanMood(data.sound));
+    if (data.sound) useSound.getState().set({ own: null, ...cleanMood(data.sound) });
   }
   return added;
 }

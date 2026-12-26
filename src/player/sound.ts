@@ -7,7 +7,7 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { players } from "./engine";
-import { renew, ring, SPACES, type Mix, type Space, type Tone } from "./sounds";
+import { ASIDE, moodName, renew, ring, SPACES, wear, type Air, type Mix, type Space, type Tone } from "./sounds";
 
 export const BANDS = [31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
 
@@ -40,15 +40,31 @@ type Sound = {
   space: Space; // the reverb
   wet: number; // how much of it, 5 to 100
   mix: Mix; // the sounds beside it (mood.ts)
+  blend: number; // how loud they are against the song, 10 to 100; 50 is even
+  feel: boolean; // a mood changes the song too
+  own: Air | null; // how the song sounded before a mood did
   set: (p: Partial<Omit<Sound, "set">>) => void;
 };
 
 export const useSound = create<Sound>()(
   persist(
-    (set) => ({ on: false, preset: "Flat", gains: PRESETS.Flat, bass: 0, level: false, tone: "normal", space: "off", wet: 40, mix: {}, mine: {}, set: (p) => set(p) }),
-    { name: "kairos.sound.v1", version: 3, migrate: (old) => ({ ...(old as Sound), mix: renew((old as Sound).mix ?? {}) }) },
+    (set) => ({ on: false, preset: "Flat", gains: PRESETS.Flat, bass: 0, level: false, tone: "normal", space: "off", wet: 40, mix: {}, blend: 50, feel: true, own: null, mine: {}, set: (p) => set(p) }),
+    {
+      name: "kairos.sound.v1", version: 4, migrate: (old) => {
+        const s = old as Sound, mix = renew(s.mix ?? {}), { space = "off", wet = 40 } = s;
+        // Until 0.12 a mood set the tone and nothing kept yours: it was a mood's if one is on.
+        return { ...s, mix, own: Object.keys(mix).length && moodName({ mix }, ASIDE) ? { tone: "normal", space, wet } : null };
+      },
+    },
   ),
 );
+/** Turns on a mood beside the song, or Off. */
+export const pickMood = (name: string) => useSound.setState((s) => wear(s, name));
+/** Whether moods change the song too. The one that's on starts or stops doing so. */
+export const setFeel = (feel: boolean) => useSound.setState((s) => {
+  const name = moodName(s, ASIDE);
+  return { feel, ...(name ? wear({ ...s, feel }, name) : !feel && s.own ? { ...s.own, own: null } : {}) };
+});
 
 type Toned = { gain: AudioParam; drop: () => void };
 type Graph = { ctx: AudioContext; ear: AnalyserNode; after: AnalyserNode; filters: BiquadFilterNode[]; bass: BiquadFilterNode; pre: GainNode; comp: DynamicsCompressorNode; out: GainNode; tone: Tone; toned: Toned; dry: GainNode; limit: DynamicsCompressorNode; end: AudioNode; space: Space; echo: Toned | null };
@@ -121,7 +137,7 @@ function toned(ctx: AudioContext, tone: Tone, source: AudioNode, to: AudioNode, 
   const filter = (type: BiquadFilterType, frequency: number, Q = 0.7) => new BiquadFilterNode(ctx, { type, frequency, Q });
   if (tone === "lofi") {
     // An old tape: no deep bass or bright highs, a warm soft clip, and a pitch that sways a little.
-    const warm = new WaveShaperNode(ctx, { curve: Float32Array.from({ length: 1025 }, (_, i) => Math.tanh(((i - 512) / 512) * 1.6) / 1.6), oversample: "2x" });
+    const warm = new WaveShaperNode(ctx, { curve: Float32Array.from({ length: 1025 }, (_, i) => Math.tanh(((i - 512) / 512) * 1.1) / 1.1), oversample: "2x" });
     const tape = new DelayNode(ctx, { delayTime: 0.012, maxDelayTime: 0.05 });
     for (const [hz, depth] of [[0.55, 0.0011], [5.3, 0.00007]]) {
       const sway = new OscillatorNode(ctx, { frequency: hz });
@@ -129,7 +145,24 @@ function toned(ctx: AudioContext, tone: Tone, source: AudioNode, to: AudioNode, 
       sway.start();
       sways.push(sway);
     }
-    from.connect(filter("highpass", 90)).connect(warm).connect(tape).connect(filter("lowpass", 3400)).connect(new GainNode(ctx, { gain: 1.12 })).connect(end);
+    from.connect(filter("highpass", 90)).connect(warm).connect(tape).connect(filter("lowpass", 3400)).connect(new GainNode(ctx, { gain: 1.25 })).connect(end);
+  } else if (tone === "warm") {
+    // A big old loudspeaker: rounder below, softer on top.
+    const shelf = (type: "lowshelf" | "highshelf", frequency: number, gain: number) => new BiquadFilterNode(ctx, { type, frequency, gain });
+    from.connect(shelf("lowshelf", 210, 2.5)).connect(shelf("highshelf", 2600, -6)).connect(filter("lowpass", 9500)).connect(new GainNode(ctx, { gain: 0.95 })).connect(end);
+  } else if (tone === "radio") {
+    // One small speaker in a wooden box, so there is no left or right.
+    const box = new GainNode(ctx, { channelCount: 1, channelCountMode: "explicit" });
+    const warm = new WaveShaperNode(ctx, { curve: Float32Array.from({ length: 1025 }, (_, i) => Math.tanh(((i - 512) / 512) * 1.2) / 1.2), oversample: "2x" });
+    from.connect(box).connect(filter("highpass", 170)).connect(new BiquadFilterNode(ctx, { type: "peaking", frequency: 1100, gain: 4, Q: 0.8 })).connect(warm).connect(filter("lowpass", 4300)).connect(new GainNode(ctx, { gain: 1.5 })).connect(end);
+  } else if (tone === "sea") {
+    // Water takes the highs, and how many comes and goes with the swell.
+    const water = filter("lowpass", 760, 0.9);
+    const swell = new OscillatorNode(ctx, { frequency: 0.09 });
+    swell.connect(new GainNode(ctx, { gain: 260 })).connect(water.frequency);
+    swell.start();
+    sways.push(swell);
+    from.connect(water).connect(new GainNode(ctx, { gain: 1.1 })).connect(end);
   } else if (tone === "room") {
     const wall = filter("lowpass", 480);
     from.connect(wall).connect(new GainNode(ctx, { gain: 0.9 })).connect(end);
@@ -178,22 +211,22 @@ function apply() {
     // The new one comes in as the old one goes, so nothing clicks.
     const old = g.toned;
     g.toned = toned(g.ctx, (g.tone = s.tone), g.comp, g.out, 0);
-    g.toned.gain.setTargetAtTime(1, t, 0.06);
-    old.gain.setTargetAtTime(0, t, 0.06);
-    setTimeout(old.drop, 600);
+    g.toned.gain.setTargetAtTime(1, t, 0.2);
+    old.gain.setTargetAtTime(0, t, 0.2);
+    setTimeout(old.drop, 1500);
   }
   if (g.space !== s.space) {
     const old = g.echo;
-    old?.gain.setTargetAtTime(0, t, 0.06);
-    if (old) setTimeout(old.drop, 600);
+    old?.gain.setTargetAtTime(0, t, 0.25);
+    if (old) setTimeout(old.drop, 1800);
     g.space = s.space;
     g.echo = s.space === "off" ? null : echo(g.ctx, s.space, g.out, g.end);
   }
   const wet = s.space === "off" ? 0 : s.wet / 100;
   // The echo takes the place of some of the song, so that together they are as loud as it was.
   const part = wet ** 0.8, both = Math.sqrt(1 + part * part);
-  g.echo?.gain.setTargetAtTime((part / both) * (s.space === "off" ? 1 : SPACES[s.space].gain), t, 0.08);
-  g.dry.gain.setTargetAtTime(1 / both, t, 0.08);
+  g.echo?.gain.setTargetAtTime((part / both) * (s.space === "off" ? 1 : SPACES[s.space].gain), t, 0.2);
+  g.dry.gain.setTargetAtTime(1 / both, t, 0.2);
   if (g.ctx.state === "suspended") void g.ctx.resume();
 }
 

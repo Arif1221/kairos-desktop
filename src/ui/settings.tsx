@@ -13,7 +13,6 @@ import { forgetPages } from "../lib/useAsync";
 import { LANGUAGES, useLyricsPrefs } from "../lib/lyricsPrefs";
 import { setPitch, setSpeed, useSpeed } from "../player/engine";
 import { PRESETS, useSound } from "../player/sound";
-import { MOODS } from "../player/sounds";
 import { EffectPanel, EqPanel, MoodPanel } from "./sound";
 import { usePlayer } from "../player/store";
 import { useLibrary } from "../library/store";
@@ -792,7 +791,7 @@ const PAGE_KEYS: Partial<Record<Section, (keyof Values)[]>> = {
   general: ["perf", "startPage", "sideMini", "sideWidth", "panelWidth", "hidden", "widget", "widgetLook", "widgetTop", "awake"],
   library: ["autoBackup"],
 };
-const SOUND0 = { on: false, preset: "Flat", gains: PRESETS.Flat, bass: 0, level: false, space: "off" as const, wet: 40, ...MOODS.Off };
+const SOUND0 = { on: false, preset: "Flat", gains: PRESETS.Flat, bass: 0, level: false, tone: "normal" as const, space: "off" as const, wet: 40, blend: 50, feel: true, own: null, mix: {} };
 const LYRICS0 = { extra: "off", to: "en", words: true, style: "list" } as const;
 
 /** Puts one page's settings back to how they came, or all of them, and offers to undo it. */

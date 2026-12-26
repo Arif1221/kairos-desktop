@@ -47,12 +47,12 @@ The songs, artists and covers in these pictures are made up.
 
 **Moods and sounds**
 - Mix 23 sounds with the music, each with its own volume, nearly all of them real recordings: six kinds of rain, waves, a fire, a stream, birds, wind in pines, a train, a café, white, green and brown noise and more. Zen mode also has soft piano, guitar, warm pads and lofi beats
-- Reverb: a room, a plate, a concert hall, a church or a stadium, as much as you like
+- Reverb: a room, a plate, a concert hall, a church, a stadium, a forest or a valley, as much as you like
 - A ten-band equaliser you draw as a curve, with presets and your own saved curves
-- Make the song itself sound lofi or like it's playing in the next room, and slow it down or speed it up with or without the pitch
+- Make the song itself sound warm, lofi, like an old radio, underwater or like it's playing in the next room, and slow it down or speed it up with or without the pitch
 - All of it in one control panel, with lyrics, video, timer and look: the sliders button in the bottom bar and the player, or the E key
 - Zen mode, a switch at the top: the app gives way to one of 21 scenes, each with sounds of its own. Rest with a clock and a timer that fades everything out, breathe with a flower that opens and closes, or focus in rounds
-- One-click moods such as Rainy day, Lofi, Deep forest and Winter cabin
+- All 21 scenes beside your music. Each one also changes the song as if it played there, and Blend sets how loud the sounds are against it
 
 **Lyrics**
 - Synced lyrics from LRCLIB, KuGou, NetEase and YouTube Music, word by word where available

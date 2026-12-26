@@ -8,6 +8,10 @@ export const SOUND_IDS = Object.keys(SOUNDS) as SoundId[];
 /** Real recordings (public/sounds, credits in the settings), with the seconds of each that go round; the second one of a sound is `<id>1`. A file starts LEAD earlier and runs on past the end, so it loops without a gap. */
 export const RECORDED: Partial<Record<SoundId, number[]>> = { rain: [50], thunder: [75, 50], waves: [50], wind: [14.839938], fire: [25.537583, 26.496875], night: [49.320625], train: [7.23975], hum: [19.678], storm: [25.663667], stream: [50], birds: [50], drizzle: [26], window: [50], tent: [50], green: [8.971042], piano: [132.413792], guitar: [124.041], pad: [157.607583], lofi: [120.001], pines: [51.935771], woods: [50], murmur: [12.820771], boat: [40.602771], plane: [54.840833] };
 export const LEAD = 0.3;
+/** How loud each one is by itself (LUFS), between how big and small speakers play it; wind and waves by their gusts. */
+const LOUD: Record<SoundId, number> = { rain: -18.5, thunder: -19.1, waves: -12.0, wind: -17.5, fire: -20.7, night: -24.1, train: -19.9, vinyl: -25.6, hum: -21.9, forest: -16.8, storm: -19.1, stream: -19.2, birds: -21.9, drizzle: -22.4, window: -23.1, tent: -20.4, white: -21.6, green: -20.9, piano: -22.9, guitar: -24.3, pad: -23.8, lofi: -22.8, pines: -18.7, woods: -24.1, murmur: -25.2, boat: -22.6, plane: -20.6 };
+/** The gain of a sound at `v` percent. The same number is as loud for all of them, and half of it is half as strong. */
+export const gainOf = (id: SoundId, v = 0) => (v / 100) * 10 ** ((-9 - LOUD[id]) / 20);
 /** These are music, so they are only for Zen mode: beside a song they would clash with it. */
 export const TUNES: readonly SoundId[] = ["piano", "guitar", "pad", "lofi"];
 /** The sounds in the order to choose them from. */
@@ -15,51 +19,67 @@ export const KINDS: readonly (readonly [string, readonly SoundId[]])[] = [
   ["Rain", ["rain", "drizzle", "window", "tent", "forest", "storm", "thunder"]], ["Water and wind", ["waves", "stream", "boat", "wind", "pines"]], ["Nature", ["birds", "woods", "night", "fire"]],
   ["Places", ["train", "plane", "murmur", "vinyl"]], ["Noise", ["white", "green", "hum"]], ["Music", TUNES],
 ];
-export const TONES = { normal: "Normal", lofi: "Lofi", room: "Next room" };
+export const TONES = { normal: "Normal", warm: "Warm", lofi: "Lofi", radio: "Old radio", room: "Next room", sea: "Underwater" };
 export type Tone = keyof typeof TONES;
-/** Where the song rings. `secs`: until it has died away, `size`: its width, depth and height in metres, `soft`: how much sound its walls swallow (0 to 1), `air`: how much of the highs is left at the end, `gain`: makes the echo as loud as the song. A plate has no walls. */
+/** Where the song rings. `secs`: until it has died away, `size`: its width, depth and height in metres, `soft`: how much sound its walls swallow (0 to 1), `air`: how much of the highs is left at the end, `gain`: makes the echo as loud as the song. A plate and a forest have no walls. */
 export const SPACES = {
   room: { name: "Room", secs: 0.75, size: [5.2, 6.8, 2.9], soft: 0.32, air: 0.5, gain: 0.95 },
   plate: { name: "Plate", secs: 2.1, size: null, soft: 0, air: 0.72, gain: 0.92 },
   hall: { name: "Concert hall", secs: 2.7, size: [24, 41, 17], soft: 0.2, air: 0.42, gain: 0.88 },
   church: { name: "Church", secs: 5.8, size: [19, 58, 24], soft: 0.09, air: 0.3, gain: 0.72 },
   stadium: { name: "Stadium", secs: 3.6, size: [96, 128, 38], soft: 0.26, air: 0.34, gain: 0.76 },
+  woods: { name: "Forest", secs: 1.3, size: null, soft: 0, air: 0.3, gain: 0.9 },
+  valley: { name: "Valley", secs: 4.4, size: [64, 118, 52], soft: 0.42, air: 0.24, gain: 0.7 },
 } as const;
 export type Space = "off" | keyof typeof SPACES;
 /** How loud each sound is, 1 to 100. One that's off isn't in it. */
 export type Mix = Partial<Record<SoundId, number>>;
-export type Mood = { tone: Tone; mix: Mix };
+export type Mood = { mix: Mix };
 
 /** You hear what you see: a stream where there's water, rain where it falls. No two have the same two loudest sounds, or they can't be told apart, and every sound is in one (test/logic.test.ts). */
 export const MOODS: Record<string, Mood> = {
-  Off: { tone: "normal", mix: {} },
-  "Rainy day": { tone: "normal", mix: { window: 60 } },
-  Study: { tone: "lofi", mix: { window: 45, piano: 40 } },
-  "Late café": { tone: "room", mix: { drizzle: 50, piano: 40, murmur: 20 } },
-  Lofi: { tone: "lofi", mix: { vinyl: 45, lofi: 40, rain: 25 } },
-  "Night train": { tone: "room", mix: { train: 55, rain: 30 } },
-  "Deep forest": { tone: "normal", mix: { tent: 50, forest: 45 } },
-  Storm: { tone: "normal", mix: { storm: 55, thunder: 40 } },
-  "Golden wood": { tone: "normal", mix: { birds: 50, pines: 35 } },
-  Riverside: { tone: "normal", mix: { stream: 55, white: 25 } },
-  Hilltop: { tone: "normal", mix: { piano: 55, woods: 30 } },
-  "Story hill": { tone: "normal", mix: { pad: 50, green: 30 } },
-  "Farm at dusk": { tone: "normal", mix: { guitar: 60, night: 25 } },
-  "Cliff house": { tone: "normal", mix: { wind: 45, birds: 30 } },
-  "Above the clouds": { tone: "normal", mix: { pad: 55, plane: 30 } },
-  Seaside: { tone: "normal", mix: { waves: 60, boat: 25 } },
-  "Deep sea": { tone: "normal", mix: { hum: 50, waves: 25 } },
-  "River of lanterns": { tone: "normal", mix: { guitar: 50, stream: 35 } },
-  "Night camp": { tone: "normal", mix: { night: 60, stream: 25 } },
-  "Dandelion night": { tone: "normal", mix: { night: 45, pad: 40 } },
-  Fireside: { tone: "normal", mix: { fire: 65, night: 20 } },
-  "Winter cabin": { tone: "normal", mix: { wind: 45, fire: 35 } },
+  Off: { mix: {} },
+  "Rainy day": { mix: { window: 60 } },
+  Study: { mix: { window: 45, piano: 40 } },
+  "Late café": { mix: { drizzle: 50, piano: 40, murmur: 20 } },
+  Lofi: { mix: { vinyl: 45, lofi: 40, rain: 25 } },
+  "Night train": { mix: { train: 55, rain: 30 } },
+  "Deep forest": { mix: { tent: 50, forest: 45 } },
+  Storm: { mix: { storm: 55, thunder: 40 } },
+  "Golden wood": { mix: { birds: 50, pines: 35 } },
+  Riverside: { mix: { stream: 55, white: 25 } },
+  Hilltop: { mix: { piano: 55, woods: 30 } },
+  "Story hill": { mix: { pad: 50, green: 30 } },
+  "Farm at dusk": { mix: { guitar: 60, night: 25 } },
+  "Cliff house": { mix: { wind: 45, birds: 30 } },
+  "Above the clouds": { mix: { pad: 55, plane: 30 } },
+  Seaside: { mix: { waves: 60, boat: 25 } },
+  "Deep sea": { mix: { hum: 50, waves: 25 } },
+  "River of lanterns": { mix: { guitar: 50, stream: 35 } },
+  "Night camp": { mix: { night: 60, stream: 25 } },
+  "Dandelion night": { mix: { night: 45, pad: 40 } },
+  Fireside: { mix: { fire: 65, night: 20 } },
+  "Winter cabin": { mix: { wind: 45, fire: 35 } },
 };
-/** The ones to hear beside a song: led by a sound, and without their music. */
-export const ASIDE: Record<string, Mood> = Object.fromEntries(Object.entries(MOODS).map(([k, { tone, mix }]) => {
-  const sounds = (Object.entries(mix) as [SoundId, number][]).sort((a, b) => b[1] - a[1]);
-  return [k, TUNES.includes(sounds[0]?.[0]) ? null : { tone, mix: Object.fromEntries(sounds.filter(([id]) => !TUNES.includes(id))) }] as const;
-}).filter((m): m is [string, Mood] => !!m[1]));
+/** The scenes that are different beside a song: sounds in place of the music that leads them, or softer ones. */
+const INSTEAD: Record<string, Mix> = { "Late café": { drizzle: 35, murmur: 10 }, "Night train": { train: 35, rain: 40 }, Hilltop: { woods: 50, wind: 20 }, "Story hill": { green: 45, pines: 25 }, "Farm at dusk": { night: 45, wind: 25 }, "Above the clouds": { plane: 50, wind: 25 }, "River of lanterns": { stream: 45, night: 20 } };
+/** The moods as they are beside a song: all of them, without their music. */
+export const ASIDE: Record<string, Mood> = Object.fromEntries(Object.entries(MOODS).map(([k, { mix }]) => [k, { mix: INSTEAD[k] ?? Object.fromEntries(Object.entries(mix).filter(([id]) => !TUNES.includes(id as SoundId))) }]));
+/** How the song itself sounds: its tone, and the space it rings in. */
+export type Air = { tone: Tone; space: Space; wet: number };
+const air = (tone: Tone, space: Space = "off", wet = 40): Air => ({ tone, space, wet });
+/** What each scene does to the song, as if it played there. */
+export const AIRS: Record<string, Air> = {
+  "Rainy day": air("warm", "room", 25), Study: air("lofi"), "Late café": air("normal", "room", 20), Lofi: air("lofi", "room", 20), "Night train": air("warm", "plate", 12), "Deep forest": air("warm", "woods", 30), Storm: air("warm", "hall", 25),
+  "Golden wood": air("normal", "woods", 35), Riverside: air("normal", "valley", 25), Hilltop: air("normal", "valley", 15), "Story hill": air("normal", "plate", 35), "Farm at dusk": air("radio", "woods", 15), "Cliff house": air("normal", "valley", 40), "Above the clouds": air("warm", "church", 35),
+  Seaside: air("warm", "valley", 20), "Deep sea": air("sea", "hall", 40), "River of lanterns": air("normal", "hall", 35), "Night camp": air("normal", "woods", 50), "Dandelion night": air("warm", "plate", 45), Fireside: air("warm", "room", 40), "Winter cabin": air("radio", "room", 25),
+};
+/** What changes when you pick a mood. `own` keeps how the song sounded before, and Off brings that back. */
+export function wear(s: Air & { feel: boolean; own: Air | null }, name: string) {
+  const own = s.own ?? { tone: s.tone, space: s.space, wet: s.wet };
+  const now = s.feel ? AIRS[name] : undefined;
+  return { ...ASIDE[name], ...(now ? { ...now, own } : { ...own, own: null }) };
+}
 /** The two loudest sounds of a mix, as words. */
 export const heard = (mix: Mix) => (Object.entries(mix) as [SoundId, number][]).sort((a, b) => b[1] - a[1]).slice(0, 2).map(([id]) => SOUNDS[id]).join(" · ");
 /** The mixes that changed after 0.11, as they were. */
@@ -71,26 +91,28 @@ const OLD: Record<string, Mix> = {
 const same = (a: Mix, b: Mix) => SOUND_IDS.every((id) => a[id] === b[id]);
 /** A saved mix that was a mood's becomes what that mood is now. One you changed yourself stays. */
 export function renew(mix: Mix, scene?: string): Mix {
-  const name = Object.keys(OLD).find((k) => same(OLD[k], mix));
+  const name = Object.keys(OLD).find((k) => same(OLD[k], mix)) ?? (same(mix, { drizzle: 50, murmur: 20 }) ? "Late café" : same(mix, { train: 55, rain: 30 }) ? "Night train" : undefined); // these two as 0.12 had them beside a song
   const now = name && (scene ? MOODS : ASIDE)[name]; // music only in Zen mode
   if (now) return now.mix;
   return Object.keys(mix).every((id) => id in SOUNDS) ? mix : MOODS[scene ?? "Off"]?.mix ?? {}; // it had a sound that's gone
 }
 
 /** The name of this mix, or null for one of your own. */
-export const moodName = ({ tone, mix }: Mood, among = MOODS) =>
-  Object.keys(among).find((k) => among[k].tone === tone && same(among[k].mix, mix)) ?? null;
+export const moodName = ({ mix }: Mood, among = MOODS) => Object.keys(among).find((k) => same(among[k].mix, mix)) ?? null;
 
 /** An equaliser curve: ten bands of -12 to 12 dB. */
 export const isCurve = (g: unknown): g is number[] => Array.isArray(g) && g.length === 10 && g.every((v) => Number.isFinite(v) && Math.abs(v) <= 12);
 
 /** What a backup file says, with anything unknown left out. */
-export function cleanMood(x: { tone?: unknown; mix?: unknown; space?: unknown; wet?: unknown; mine?: unknown }): Partial<Mood & { space: Space; wet: number; mine: Record<string, number[]> }> {
+export function cleanMood(x: { tone?: unknown; mix?: unknown; space?: unknown; wet?: unknown; mine?: unknown; blend?: unknown; feel?: unknown; own?: unknown }): Partial<Mood & Air & { mine: Record<string, number[]>; blend: number; feel: boolean; own: Air }> {
   const mix = x.mix && typeof x.mix === "object" ? (x.mix as Record<string, unknown>) : null;
   return {
     ...(typeof x.tone === "string" && Object.hasOwn(TONES, x.tone) && { tone: x.tone as Tone }),
     ...(typeof x.space === "string" && (x.space === "off" || Object.hasOwn(SPACES, x.space)) && { space: x.space as Space }),
     ...(Number.isFinite(x.wet) && { wet: Math.max(5, Math.min(100, Math.round(x.wet as number))) }),
+    ...(Number.isFinite(x.blend) && { blend: Math.max(10, Math.min(100, Math.round(x.blend as number))) }),
+    ...(typeof x.feel === "boolean" && { feel: x.feel }),
+    ...(!!x.own && typeof x.own === "object" && { own: (({ tone = "normal", space = "off", wet = 40 }) => ({ tone, space, wet }))(cleanMood({ ...x.own, own: null })) }),
     ...(!!x.mine && typeof x.mine === "object" && { mine: Object.fromEntries(Object.entries(x.mine).filter(([name, g]) => name.length <= 100 && isCurve(g)).slice(0, 50)) }),
     ...(mix && { mix: Object.fromEntries(SOUND_IDS.filter((id) => Number.isFinite(mix[id]) && (mix[id] as number) > 0).map((id) => [id, Math.min(100, Math.round(mix[id] as number))])) }),
   };
@@ -362,7 +384,7 @@ export function makeSound(id: SoundId): Pair[] {
 }
 
 /** How far down the sounds go to stay under a song, from the song's strength at full volume: a quiet piano would drown in rain that suits a loud song. */
-export const under = (strength: number) => 10 ** (Math.min(0, Math.max(-14, 0.8 * (10 * Math.log10(strength + 1e-9) + 9))) / 20);
+export const under = (strength: number) => 10 ** (Math.min(0, Math.max(-6, 0.4 * (10 * Math.log10(strength + 1e-9) + 9))) / 20);
 
 /** Zen's timer when you pause or play. `until`: when it ends, `kept`: the ms it had left when you paused. 0 is no timer. */
 export const zenTurn = (z: { going: boolean; until: number; kept: number }, now: number) =>
