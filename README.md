@@ -9,7 +9,7 @@ No Google account, no ads, no tracking.
 
 [![Latest release](https://img.shields.io/github/v/release/Arif1221/kairos-desktop?label=release&color=8B6CFF)](https://github.com/Arif1221/kairos-desktop/releases/latest)
 
-[**Download for Windows**](https://github.com/Arif1221/kairos-desktop/releases/latest) · [What's new](CHANGELOG.md) · [Report a bug](https://github.com/Arif1221/kairos-desktop/issues)
+[**Website**](https://kairos-music.vercel.app/windows) · [**Download for Windows**](https://github.com/Arif1221/kairos-desktop/releases/latest) · [What's new](CHANGELOG.md) · [Report a bug](https://github.com/Arif1221/kairos-desktop/issues)
 
 ![Home in the Marquee look, with a big artist picture](docs/screenshots/home.webp)
 
