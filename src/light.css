@@ -19,7 +19,7 @@
 
 /* White cards */
 [data-theme="light"][data-template="marquee"] .home-pair .qp:not(.current),
-[data-theme="light"] :is(.sd-home, .sd-tiles button, .sd-tabs button):not(.on), [data-theme="light"][data-template] :is(.topbar, .set-top) .search,
+[data-theme="light"] :is(.sd-home, .sd-tiles button, .sd-tabs button):not(.on), [data-theme="light"][data-template] :is(.topbar, .set-nav) .search,
 [data-theme="light"] .next-up, [data-theme="light"][data-template] .main :is(.btn:not(.primary, .ghost, .dark), .chip:not(.on), .pill:not(.on), .select, .text-input) { background-color: rgb(255 255 255 / 0.85); border-color: transparent; box-shadow: var(--raise); }
 [data-theme="light"][data-template="marquee"] .home-pair .qp:not(.current):hover,
 [data-theme="light"] :is(.sd-home, .sd-tiles button, .sd-tabs button):not(.on):hover,

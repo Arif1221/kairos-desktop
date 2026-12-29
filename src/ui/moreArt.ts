@@ -309,4 +309,3 @@ vec4 spot(float f, out vec4 v) { // sparks
 vec4 bit(float f, vec4 v, vec2 p) { return mouth(p) > 0. ? vec4(0) : vec4(vec3(1., .55, .16) * v.z * v.w * smoothstep(.0032, .0, length(p - v.xy)) * 1.2, 0.); }`,
   },
 };
-export const MORE_NAMES: Record<keyof typeof MORE, string> = { rails: "Window seat", loft: "Record night", cascade: "Hidden falls", reef: "Lantern jellies", hearth: "By the fireplace" };

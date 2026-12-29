@@ -4,7 +4,7 @@
 import { motionOf, useSettings } from "../theme/settings";
 
 // Not a record: that one is turning. The 3D ones swing in by themselves. A video or the edge-to-edge cover has none of these, and fades as before.
-const BIG = ".nowplaying :is(.cover-cover, .cover-framed) .up .np-art, .nowplaying .deck-item.cover .art";
+const BIG = ".nowplaying :is(.cover-cover, .cover-framed) .half .np-art, .nowplaying .deck-item.cover .art";
 const TIME = { open: 620, close: 460 };
 let stop = () => {};
 let settle = 0;

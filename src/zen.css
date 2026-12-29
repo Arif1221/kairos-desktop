@@ -46,9 +46,9 @@
 .zen.bye > :is(.zen-mid, .zen-top, .zen-dock, .zen-title) { visibility: hidden; }
 [data-motion="off"] :is(.zen, .zen > *, .zen-mist i, .zen-title) { animation: none; }
 /* What Zen covers isn't painted. */
-.app:has(> .zen.over) > :not(.zen, .titlebar, .toasts, .menu, dialog) { visibility: hidden; }
+.zen-over .app > :not(.zen, .titlebar, .toasts, .menu, dialog) { visibility: hidden; }
 .app:has(> .zen) > .titlebar { z-index: 94; color: #fff; --text: 255 255 255; --bg: 20 20 24; --hover: 255 255 255 / 0.18; transition: opacity 0.6s ease; }
-.app:has(> .zen) > .titlebar > :is([aria-label="Background"], .cube) { display: none; }
+.app:has(> .zen) > .titlebar > :is([aria-label="Background"], .dye) { display: none; }
 .app:not(.fs):has(> .zen.quiet) > .titlebar:not(:hover, :focus-within) { opacity: 0; }
 .app.fs:has(> .zen) > .titlebar { background: rgb(20 20 24); }
 .app:has(> .zen) > .loose-pet { visibility: hidden; }
@@ -129,8 +129,8 @@
 .zen :is(.zen-tray, .zen-bar, .zen-task, .zen-ways button) { background-color: rgb(20 23 32 / 0.46); backdrop-filter: var(--frost); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.16), inset 0 1px 0 rgb(255 255 255 / 0.22), 0 18px 50px rgb(0 0 0 / 0.28); }
 [data-lite] .zen :is(.zen-tray, .zen-bar, .zen-ways button) { background-color: rgb(20 23 32 / 0.88); }
 .zen :is(.zen-top, .zen-dock) > * { transition: opacity 0.5s ease, transform 0.6s var(--out), visibility 0.5s; }
-.zen.quiet .zen-top:not(:has(:focus-visible)) > * { opacity: 0; transform: translateY(-14px); visibility: hidden; }
-.zen.quiet .zen-dock:not(:has(:focus-visible)) > * { opacity: 0; transform: translateY(18px); visibility: hidden; }
+.zen.quiet .zen-top > * { opacity: 0; transform: translateY(-14px); visibility: hidden; }
+.zen.quiet .zen-dock > * { opacity: 0; transform: translateY(18px); visibility: hidden; }
 .zen-tray { grid-column: 1 / -1; width: min(1060px, 100%); max-height: min(640px, calc(100vh - 232px)); overflow-y: auto; padding: 18px; border-radius: 26px; animation: zen-tray 0.35s var(--out); }
 @keyframes zen-tray { from { opacity: 0; transform: translateY(18px); } }
 .zen-tray.right { justify-self: end; width: min(800px, 100%); padding: 20px 24px 24px; }
@@ -166,7 +166,7 @@
 @media (max-width: 1080px) { .zen-bar .s-slide { width: 116px; } }
 
 /* The tour of a new Kairos (ui/welcome.tsx). Its scenes are Zen's. */
-.app:has(> .tour, > .tour-look) > .titlebar .zen-switch, .app:has(> .tour-look) > .titlebar > :is([aria-label="Background"], .cube) { display: none; }
+.app:has(> .tour, > .tour-look) > .titlebar .zen-switch, .app:has(> .tour-look) > .titlebar > :is([aria-label="Background"], .dye) { display: none; }
 .zen.tour::after { background: linear-gradient(90deg, rgb(4 6 12 / 0.55), transparent 70%), linear-gradient(transparent 40%, rgb(4 6 12 / 0.7)); }
 .tour-say { position: absolute; z-index: 1; left: clamp(32px, 6vw, 110px); right: 6vw; bottom: 150px; }
 .tour-say img { display: block; margin-bottom: 26px; border-radius: 24px; animation: hello-in 0.9s var(--out) backwards; }

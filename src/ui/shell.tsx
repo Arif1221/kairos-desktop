@@ -8,7 +8,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { usePlayer } from "../player/store";
 import { next, prev, retryVideo, setVideoMode, shownVideo, toggle, useVideo } from "../player/engine";
 import { useLibrary } from "../library/store";
-import { motionOf, layoutOf, useSettings } from "../theme/settings";
+import { lite, motionOf, layoutOf, useSettings } from "../theme/settings";
 import { time } from "../lib/format";
 import { picture } from "../lib/picture";
 import { yt } from "../yt/client";
@@ -28,6 +28,8 @@ import { NetPill, NextUp, SongTrouble } from "./states";
 import { ZenSwitch } from "./zen";
 import { PanelButton as Panel, showBoard } from "./board";
 import { openSettings, UpdateSteps } from "./settings";
+import { drawnOf } from "./backdrop";
+import { isPic } from "./picArt";
 import { pickVideo } from "./sheets";
 import { VideoView } from "./video";
 import {
@@ -88,7 +90,10 @@ function useRest() {
 export function TitleBar() {
   const full = useFull((f) => f.on);
   const album = useSettings((s) => s.albumBack);
-  const silk = useSettings((s) => s.theme !== "black" && s.back !== "cover" && s.back !== "mine");
+  const back = useSettings((s) => s.backOn);
+  const black = useSettings((s) => s.theme === "black");
+  const silk = useSettings((s) => s.backOn && s.theme !== "black" && s.back !== "cover" && s.back !== "mine");
+  const easy = useSettings(lite);
   return (
     <div className="titlebar">
       <span className="titlebar-name" {...useGrip()}>
@@ -98,8 +103,14 @@ export function TitleBar() {
       <button className="wbtn theme-btn" aria-label="Light or dark" title="Light or dark" onDoubleClick={(e) => e.stopPropagation()} onClick={turnTheme}>
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path className="moon" d="M20.500 14.200A8.700 8.700 0 1 1 9.800 3.500a7 7 0 0 0 10.700 10.700z" /><g className="sun"><circle cx="12" cy="12" r="4.200" /><path d="M12 2.500v2M12 19.500v2M2.500 12h2M19.500 12h2M5.300 5.300l1.400 1.400M17.300 17.300l1.400 1.400M5.300 18.700l1.400-1.400M17.300 6.700l1.400-1.400" /></g></svg>
       </button>
-      <button className={`wbtn dye ${album && silk ? "on" : ""}`} aria-label="Album colours in the background" aria-pressed={album} disabled={!silk} title={!silk ? "Album colours are for the Silk backgrounds" : album ? "The background has the album's colours" : "The background has your own colour"} onDoubleClick={(e) => e.stopPropagation()} onClick={() => useSettings.getState().set({ albumBack: !album })}>
+      <button className={`wbtn dye ${back && !black ? "on" : ""}`} aria-label="Background" aria-pressed={back} disabled={black} title={black ? "The Pure black theme has no background" : back ? "Turn the background off" : "Turn the background on"} onDoubleClick={(e) => e.stopPropagation()} onClick={() => useSettings.getState().set({ backOn: !back })}>
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="4.500" width="18" height="15" rx="3" /><path d="m3.500 16.500 5-5 4.500 4.500 2.500-2.500 5 4.500" />{!back && <path d="M3 2.500 21 21.500" />}</svg>
+      </button>
+      <button className={`wbtn dye ${album && silk ? "on" : ""}`} aria-label="Album colours in the background" aria-pressed={album} disabled={!silk} title={!back ? "Turn the background on first" : !silk ? "Album colours are for the Silk backgrounds" : album ? "The background has the album's colours" : "The background has its own colours"} onDoubleClick={(e) => e.stopPropagation()} onClick={() => useSettings.getState().set({ albumBack: !album })}>
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true"><path d="M12 2.500c3.800 4.500 6.500 7.900 6.500 11.700a6.500 6.500 0 0 1-13 0c0-3.800 2.700-7.200 6.500-11.700z" /></svg>
+      </button>
+      <button className={`wbtn dye ${easy ? "on" : ""}`} aria-label="Performance mode" aria-pressed={easy} title={easy ? "Performance mode is on: nothing moves by itself" : "Performance mode: a lighter app, with nothing moving by itself"} onDoubleClick={(e) => e.stopPropagation()} onClick={() => useSettings.getState().set({ perf: easy ? "off" : "on" })}>
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true"><path d="M13 2.500 5 13.500h6l-1 8 8-11h-6z" /></svg>
       </button>
       <button className="wbtn" aria-label={full ? "Leave full screen" : "Full screen"} title={full ? "Leave full screen (F11)" : "Full screen (F11)"} onDoubleClick={(e) => e.stopPropagation()} onClick={(e) => (e.currentTarget.blur(), useFull.setState({ on: !full }))}>
         <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.2" aria-hidden="true">
@@ -559,6 +570,7 @@ export function NowPlaying({ wide }: { wide: boolean }) {
   const theater = useVideo((s) => s.theater) && video;
   const picked = useSettings(layoutOf);
   const look = useSettings((s) => s.template);
+  const pic = useSettings((s) => s.backOn && s.theme !== "black" && isPic(drawnOf(s.back, track?.id, null) ?? "")); // seen as it is, without the cover over it
   const shown = usePanel((s) => s.shown);
   useRest();
   if (!track) return null;
@@ -632,8 +644,8 @@ export function NowPlaying({ wide }: { wide: boolean }) {
       </div>
     );
   return (
-    <div className={`nowplaying ${lyricsFocus ? "focus" : watch ? "watch" : video ? "film" : ""} ${beside ? "lay-side" : record ? "lay-record" : layout ? `lay-${layout}` : ""} ${deck ? "decked" : ""}`} role="dialog" aria-label="Now Playing">
-      {layout && layout !== "cover" && track.thumb && <Soft key={track.thumb} src={picture(track.thumb, 96, undefined, 1)!} />}
+    <div className={`nowplaying ${pic && !watch ? "on-pic" : ""} ${lyricsFocus ? "focus" : watch ? "watch" : video ? "film" : ""} ${beside ? "lay-side" : record ? "lay-record" : layout ? `lay-${layout}` : ""} ${deck ? "decked" : ""}`} role="dialog" aria-label="Now Playing">
+      {layout && layout !== "cover" && !pic && track.thumb && <Soft key={track.thumb} src={picture(track.thumb, 96, undefined, 1)!} />}
       <Visualiser />
       {video && <Film track={track} bare={!watch} subs={watch || (panel === "queue" && !deck)} chip={layout !== "cover"} />}
       <Drag />

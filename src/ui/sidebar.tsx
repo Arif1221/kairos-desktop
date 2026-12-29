@@ -2,7 +2,7 @@
 // that floats over the page, or big words with a wall of covers. The rail is the first one, narrowed down to its icons and covers.
 // Sleeve has its own menu, a row along the top.
 
-import { Fragment, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from "react";
+import { memo, Fragment, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { usePlayer } from "../player/store";
 import { toggle } from "../player/engine";
 import { useOffline } from "../library/offline";
@@ -349,7 +349,7 @@ function useDraw(nav: RefObject<HTMLElement | null>, rail: boolean) {
 }
 
 /** `rail`: collapsed, a small window, or the design you chose. */
-export function Sidebar({ rail, wide }: { rail: boolean; wide: boolean }) {
+export const Sidebar = memo(function Sidebar({ rail, wide }: { rail: boolean; wide: boolean }) {
   const m = useMenuData();
   const grip = useGrip();
   const sleeve = useSettings((s) => s.template === "sleeve");
@@ -369,7 +369,7 @@ export function Sidebar({ rail, wide }: { rail: boolean; wide: boolean }) {
       {kind === "rail" && open && <Fly m={m} />}
     </>
   );
-}
+});
 
 /**
  * The edge of the menu: pull it to change the width, double-click it for the usual one.

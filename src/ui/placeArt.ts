@@ -2,7 +2,7 @@
 // What stands still in a moving one (grass, leaves, houses) is painted once, with great care, on up to two sheets (A and B). Wind and light then move over it cheaply.
 // Small things that fly (petals, leaves, a mill's vanes) are the `bits`: spot() says where each one is (its middle and half its size; v is passed on), bit() draws it there.
 
-import { MORE, MORE_NAMES } from "./moreArt.ts";
+import { MORE } from "./moreArt.ts";
 
 type Colour = readonly [light: number, rich: number, turn: number];
 type Place = { colours: readonly Colour[]; code: string; sheets?: number; bits?: number };
@@ -750,4 +750,3 @@ vec4 bit(float f, vec4 v, vec2 p) {
 } as const satisfies Record<string, Place>;
 
 export type PlaceId = keyof typeof PLACES;
-export const PLACE_NAMES: Record<PlaceId, string> = { meadow: "Petal gramophone", grove: "Lantern stag", farm: "Record mill", above: "Cloud whales", cliff: "Balloon cliff", ribbon: "Endless story", cafe: "Carp café", dandelion: "Dandelion moon", study: "Desk by the window", camp: "Tent in the rain", thunder: "Distant thunder", ...MORE_NAMES };

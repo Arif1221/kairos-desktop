@@ -1,26 +1,24 @@
-// A drawn scene to watch: when a song has no words, instead of the lyrics, and behind an empty player.
+// A picture to watch: the backgrounds of Zen, also when a song has no words, instead of the lyrics.
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { feel, follower, pulse, STILL } from "../player/pulse";
 import { usePlayer } from "../player/store";
 import { useOwnPics } from "../library/ownPics";
-import { useSettings, type Values } from "../theme/settings";
+import { lite, useSettings, type Values } from "../theme/settings";
 import { IBack, IForward } from "./icons";
 import { makeScene, pickFor, SCENE_NAMES, type SceneId } from "./sceneArt";
 import { Sheet, useMine, useSpeed, type BackId } from "./backdrop";
-import { LIVE_NAMES } from "./liveArt";
+import { VIEWS } from "./sound";
 
 export type ViewId = SceneId | BackId;
-type NamedId = Exclude<ViewId, `own:${number}`>;
-/** Everything that can be behind the lyrics: the scenes, and the app's backgrounds. */
-export const VIEW_NAMES: Record<NamedId, string> = { ...SCENE_NAMES, ...LIVE_NAMES };
-const VIEW_IDS = Object.keys(VIEW_NAMES) as NamedId[];
+/** What plays where a song has no words: the backgrounds of Zen. */
+const VIEW_IDS = Object.values(VIEWS);
 const viewOf = (song: string): ViewId => pickFor(song, VIEW_IDS);
-const nameOf = (id: ViewId) => (id in VIEW_NAMES ? VIEW_NAMES[id as NamedId] : "Your own");
+const nameOf = (id: ViewId) => Object.keys(VIEWS).find((name) => VIEWS[name] === id) ?? "Your own";
 /** Those, and your own GIFs once you have some. */
 export const useViews = () => {
   const own = useOwnPics((o) => o.list.length > 0);
-  return [["auto", "By song"], ...(own ? [["mine", "Your GIFs"]] : []), ...Object.entries(VIEW_NAMES)] as [Values["scene"], string][];
+  return [["auto", "By song"], ...(own ? [["mine", "Your GIFs"]] : []), ...VIEW_IDS.map((id) => [id, nameOf(id)])] as [Values["scene"], string][];
 };
 
 const MOST = 2.1e6; // dots in one frame; past that a scene is drawn a little smaller and stretched
@@ -59,7 +57,7 @@ function Drawing({ id, idle = false, behind = false }: { id: SceneId; idle?: boo
     const stop = moves ? feel() : () => {};
     const draw = (at: number) => {
       asked = 0;
-      if (last && at - last < LEAST) return wake(); // every second frame of a fast screen is plenty here, for half the work
+      if (last && at - last < (behind ? 30 : LEAST)) return wake(); // every second frame of a fast screen is plenty here, for half the work; behind the words, some 30 a second
       const dt = last ? Math.min(0.05, (at - last) / 1000) : 0.016;
       last = at;
       const { clientWidth: cw, clientHeight: ch } = el;
@@ -121,6 +119,7 @@ function Drawing({ id, idle = false, behind = false }: { id: SceneId; idle?: boo
 export function SceneView({ song, menu, back, children }: { song: string; menu?: ReactNode; back?: () => void; children?: ReactNode }) {
   const set = useSettings((s) => s.set);
   const auto = useSettings((s) => s.scene === "auto");
+  const easy = useSettings(lite); // the picture is the scene, standing still, as in Zen
   const own = viewOf(song);
   const id = useSceneOf(song);
   // The arrows look around without changing the setting; the next song has its own scene again.
@@ -128,15 +127,15 @@ export function SceneView({ song, menu, back, children }: { song: string; menu?:
   useEffect(() => setOther(null), [song]);
   const shown = (auto && other) || id;
   const go = (by: number) => {
-    const next = VIEW_IDS[(VIEW_IDS.indexOf(shown as NamedId) + by + VIEW_IDS.length) % VIEW_IDS.length];
+    const next = VIEW_IDS[(VIEW_IDS.indexOf(shown) + by + VIEW_IDS.length) % VIEW_IDS.length];
     if (auto) setOther(next === own ? null : next);
-    else set({ scene: next });
+    else set({ scene: next as Values["scene"] });
   };
   return (
     <div className="lyr-wrap scene-wrap">
       {menu}
-      <div className="scene-box">
-        <Scene id={shown} />
+      <div className="scene-box" style={shown.startsWith("own:") ? undefined : { backgroundImage: `url(/pics/zen/${shown}.webp)` }}>
+        {(!easy || shown.startsWith("own:")) && <Scene id={shown} />}
         {children}
         <div className="scene-bar">
           <button className="icon-btn" title="Previous scene" aria-label="Previous scene" onClick={() => go(-1)}><IBack size={18} /></button>

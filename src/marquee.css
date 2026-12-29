@@ -9,17 +9,16 @@
 [data-template="marquee"] .app { --rail: 94px; }
 [data-template="marquee"] .app.rail { --menu: var(--rail); }
 /* The page is one sheet over the whole window. The menu and the player bar float over it, and it dissolves under the header and above the bar. */
-[data-template="marquee"] { --gap: 10px; --round: 30px; --head: 62px; --lead: 66px; /* the header, and where a page begins under it */ --winbtns: 352px; --paper: linear-gradient(155deg, rgb(48 48 54 / 0.5), rgb(24 24 28 / 0.58)); --night: linear-gradient(178deg, rgb(48 48 54 / 0.56), rgb(26 26 30 / 0.7)); }
+[data-template="marquee"] { --gap: 10px; --round: 30px; --head: 62px; --lead: 66px; /* the header, and where a page begins under it */ --winbtns: 420px; --paper: linear-gradient(155deg, rgb(48 48 54 / 0.5), rgb(24 24 28 / 0.58)); --night: linear-gradient(178deg, rgb(48 48 54 / 0.56), rgb(26 26 30 / 0.7)); }
 [data-theme="black"][data-template="marquee"] { --paper: linear-gradient(rgb(12 12 13 / 0.9) 0 0); --night: linear-gradient(rgb(20 20 22 / 0.94) 0 0); }
 [data-theme="light"][data-template="marquee"] { --paper: linear-gradient(155deg, rgb(246 245 247 / 0.14), rgb(255 255 255 / 0.18)); --night: linear-gradient(178deg, rgb(255 255 255 / 0.58), rgb(255 255 255 / 0.7)); }
 [data-template="marquee"] .app::before { content: ""; grid-area: 1 / 1 / -1 / -1; background: var(--paper); transition: opacity 0.2s ease; }
 [data-template="marquee"] .app.now::before { opacity: 0; }
 [data-template="marquee"] .sidebar { grid-row: 1 / 3; z-index: 24; margin: var(--gap) 0 var(--gap) var(--gap); padding: 0 14px; border: 0; border-radius: var(--round); background: var(--night); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.12), 0 14px 44px rgb(0 0 0 / 0.3); }
 [data-template="marquee"] .mq-hero .btn.primary { transition: transform 0.12s var(--out), background-color 0.8s ease; }
-/* A picture can start at the very top, behind the header and the menu. Once the page scrolls it fades out under the header instead. */
-[data-template="marquee"] .main { --fade: #000 0; grid-area: 1 / 1 / 3 / -1; padding-left: var(--menu); mask-image: linear-gradient(var(--fade), #000 calc(100% - 16px), transparent); }
-[data-template="marquee"] .app[data-under] > .main { --fade: transparent calc(var(--head) - 14px), #000 calc(var(--head) + 24px); }
-[data-template="marquee"] .app.now > .main { mask-image: none; } /* it is fading out already */
+/* A picture can start at the very top, behind the header and the menu. Once the page scrolls it ends under the header instead. */
+[data-template="marquee"] .main { grid-area: 1 / 1 / 3 / -1; padding-left: var(--menu); }
+[data-template="marquee"] .app[data-under] > .main { clip-path: inset(var(--head) 0 0); } /* a straight cut under the header: a soft one cost a graphics chip 10 to 20 frames a second */
 [data-template="marquee"] .page { padding-top: var(--lead); gap: 34px; }
 [data-template="marquee"] .topbar { position: relative; align-self: start; height: var(--head); }
 [data-template="marquee"] .brand { font-size: 21px; font-weight: 800; letter-spacing: -0.01em; }
@@ -64,10 +63,10 @@
 .mq-hero :is(h1, .mq-words p) { animation: mq-up 0.6s var(--out) backwards; }
 .mq-hero .mq-words p { animation-delay: 0.07s; }
 @keyframes mq-up { from { opacity: 0; transform: translateY(14px); } }
-.mq-pick .clock { stroke-dasharray: 1; animation: mq-clock 8s steps(150) both; /* a step is one pixel of the ring */ }
+.mq-pick .clock { stroke-dasharray: 1; animation: mq-clock 8s steps(75) both; /* a step is two pixels of the ring */ }
 @keyframes mq-clock { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
 /* It waits while you're about to press something, have scrolled on, or the player is open. */
-:is(.mq-hero:has(.mq-row :hover, h1 :hover, :focus-visible), .app[data-under] .mq-hero, .app.now .mq-hero) .mq-pick .clock { animation-play-state: paused; }
+:is(.mq-hero:has(.mq-row :hover, h1 :hover, :focus-visible), .app[data-under] .mq-hero, .app.now .mq-hero, .away .mq-hero) .mq-pick .clock { animation-play-state: paused; }
 .mq-hero .mq-pic { mask-image: linear-gradient(#000 73%, rgb(0 0 0 / 0.6) 85%, transparent 98%); }
 .mq-hero .mq-pic::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, rgb(10 6 14 / 0.66), rgb(10 6 14 / 0.4) 40%, transparent 68%), linear-gradient(rgb(10 6 14 / 0.66), transparent 24%), linear-gradient(transparent 46%, rgb(10 6 14 / 0.5) 74%); }
 .mq-words { position: relative; width: 100%; display: flex; flex-direction: column; gap: 12px; }

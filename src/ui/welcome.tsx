@@ -8,6 +8,7 @@ import { showBoard, useBoard } from "./board";
 import { backPic, Part, Pick } from "./controls";
 import { IClose, IForward, IMini, IPalette, IPeople, IRain, ISearch } from "./icons";
 import { useNav, useSide, type Route } from "./nav";
+import { PIC_NAMES } from "./picArt";
 import { SILK_NAMES } from "./silkArt";
 import { LOOK_INFO, THEMES } from "./settings";
 import { useAlone, View } from "./zen";
@@ -95,7 +96,7 @@ export function Tour() {
     </section>
   );
 }
-const BACK_NAMES: Partial<Record<Values["back"], string>> = { ...SILK_NAMES, song: "By song", cover: "Album cover" };
+const BACK_NAMES: Partial<Record<Values["back"], string>> = { ...SILK_NAMES, ...PIC_NAMES, song: "By song", cover: "Album cover" };
 
 // ---- what's new ----
 
@@ -121,11 +122,11 @@ export function News() {
   }, []);
   return (
     <dialog ref={box} tabIndex={-1} className="ask sheet news" aria-label="What's new in Kairos" onCancel={(e) => (e.preventDefault(), close())} onKeyDown={(e) => e.stopPropagation()} onPointerDown={(e) => e.target === box.current && close()}>
-      <header><h2>New backgrounds, in your album's colours</h2><button className="icon-btn" aria-label="Close" onClick={close}><IClose size={20} /></button></header>
+      <header><h2>Eight new backgrounds, and a smoother app</h2><button className="icon-btn" aria-label="Close" onClick={close}><IClose size={20} /></button></header>
       <div className="news-grid">
-        <Tile className="big" art={<img src="/pics/drape.webp" alt="" />} title="Silk, satin and northern lights" text="Nine glossy backgrounds, dyed in the colours of the cover. Each song gets its own, or pick one." go="Choose one" run={() => (useBoard.setState((d) => ({ page: { ...d.page, look: "Background" } })), showBoard("look"))} />
+        <Tile className="big" art={<img src="/pics/ember.webp" alt="" />} title="Ink, foil and light that move" text="Eight new backgrounds, in the colours of the cover or their own. Each song gets one, or pick your favourite." go="Choose one" run={() => (useBoard.setState((d) => ({ page: { ...d.page, look: "Background" } })), showBoard("look"))} />
         <Tile className="wide" art={<img src="/pics/flow.webp" alt="" />} title="Lyrics beside the page" text="Lyrics, Up next and Info open in a panel on the right, in every layout." go="Open lyrics" run={() => useSide.setState({ open: "lyrics" })} />
-        <Tile className="wide" art={<img src="/pics/north.webp" alt="" />} title="A new Settings page" text="Sections as records along the top, and everything closer together." go="Take a look" run={() => useNav.getState().go({ name: "settings" })} />
+        <Tile className="wide" art={<img src="/pics/tunnel.webp" alt="" />} title="Performance mode, one click away" text="The lightning at the top keeps everything still, for a lighter app." go="Turn it on" run={() => useSettings.getState().set({ perf: "on" })} />
       </div>
       <ul className="news-more">
         <li><button onClick={then(() => together("With friends"))}><IPeople size={22} /><span><b>Listen together</b>Send a friend a link and hear the same song</span></button></li>

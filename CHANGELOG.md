@@ -3,6 +3,26 @@
 Each version's notes are also on its [release page](https://github.com/Arif1221/kairos-desktop/releases).
 The release workflow takes them from this file.
 
+## 0.16.0
+
+**New**
+- **Eight new backgrounds that move.** Hologram, Light sweep, Butterfly, Ember, Blue pour, Tunnel, Pink silk and Coils, each drawn for Kairos. With By song, they take turns with the silks.
+- They take the colours of the cover too. Turn Album colours off with the button in the title bar to see their own.
+- **A background button** in the title bar turns the background off, and on again as you had it.
+- **A performance mode button** in the title bar: nothing moves by itself and panels are solid, until you press it again.
+
+**Better**
+- **Smoother scrolling**, most of all in long lists in Studio and Sleeve.
+- **Less work for your PC.** Turning records, the seek bar, the sound bars and the backgrounds draw only as often as you can see.
+- **Settings on one sheet.** Every section and its pages in one list at the left, and each topic with its settings beside it.
+- **The background shows in Studio too**, behind the page, the menu and the right panel.
+- The silk backgrounds move a little more.
+- A song without lyrics gets one of the 21 scenes of Zen in their place.
+
+**Fixed**
+- **Jump back in** glides from record to record. It used to jump a little with every notch of the wheel.
+- The cover flies to its place again when you open and close the player.
+
 ## 0.15.0
 
 **New**

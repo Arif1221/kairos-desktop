@@ -1,4 +1,4 @@
-// The background behind every page when it's one of the silks (silkArt.ts) or your own GIF (library/ownPics.ts), and the pictures of Zen (liveArt.ts). Settings, Appearance, Background.
+// The background behind every page when it's one of the silks (silkArt.ts), a moving picture (picArt.ts) or your own GIF (library/ownPics.ts), and the pictures of Zen (liveArt.ts). Settings, Appearance, Background.
 
 import { useEffect, useRef, useState } from "react";
 import { feel, follower, pulse, STILL } from "../player/pulse";
@@ -7,6 +7,7 @@ import { usePlayer } from "../player/store";
 import { motionOf, useSettings, type Values } from "../theme/settings";
 import type { Tick, Want } from "./crayon.worker";
 import { comesPainted, type LiveId } from "./liveArt";
+import { isPic, PIC_IDS } from "./picArt";
 import { isSilk, SILK_IDS } from "./silkArt";
 import { pickFor, SCENE_NAMES } from "./sceneArt";
 import { Scene } from "./scene";
@@ -28,24 +29,27 @@ export function useMine(song = ""): OwnId | null {
   return useOwnPics(({ list }) => (list.length ? (`own:${list.some((p) => p.id === mine) ? mine : pickFor(song, list).id}` as const) : null));
 }
 
-const drawnOf = (back: Values["back"], song = "", mine: OwnId | null): BackId | null => (back === "cover" ? null : back === "song" ? pickFor(song, SILK_IDS) : back === "mine" ? mine : back);
+const ALL = [...SILK_IDS, ...PIC_IDS];
+/** What is behind the app for this song. */
+export const drawnOf = (back: Values["back"], song = "", mine: OwnId | null): BackId | null => (back === "cover" ? null : back === "song" ? pickFor(song, ALL) : back === "mine" ? mine : back);
 
 /** The picture of the scene you hear, for behind the app; null when that's off, or you hear none. */
 export function useSceneBack() {
   const mood = useSound((s) => hearing(s).scene);
-  return useSettings((s) => (s.sceneBack && s.theme !== "black" && mood && VIEWS[mood]) || null);
+  return useSettings((s) => (s.backOn && s.sceneBack && s.theme !== "black" && mood && VIEWS[mood]) || null);
 }
 
 export function Drawn() {
   const scene = useSceneBack();
   const under = useZen((z) => z.on); // Zen covers it: it rests
-  const back = useSettings((s) => (s.theme === "black" ? "cover" : s.back)); // pure black has nothing behind it
+  const back = useSettings((s) => (s.theme === "black" || !s.backOn ? "cover" : s.back)); // pure black has nothing behind it
   const song = usePlayer((s) => s.queue[s.index]?.id);
   const id = drawnOf(back, song, useMine(song));
   if (scene && scene in SCENE_NAMES) return <div className="drawn dark-scene"><Scene id={scene} behind /></div>;
   return (scene || id) && <Sheet id={(scene ?? id) as BackId} rest={under} />;
 }
 
+const solid = (id: string) => !id.startsWith("own:"); // a GIF of yours is painted only when it changes
 type OwnId = `own:${number}`;
 export type BackId = LiveId | OwnId;
 /** One of the backgrounds. With the lyrics (`view`) it's the dark one, sharp to watch or dimmed `behind` the words. */
@@ -61,9 +65,9 @@ export function Sheet({ id, view, idle = false, rest = false }: { id: BackId; vi
     const t = setTimeout(setBlur, 150, picked); // not a new painting for every step of the slider
     return () => clearTimeout(t);
   }, [picked]);
-  const live = useRef({ id, blur, going, speed, idle, wake: () => {} });
-  Object.assign(live.current, { id, blur, going, speed, idle });
-  useEffect(() => live.current.wake(), [id, blur, going, speed]);
+  const live = useRef({ id, blur, going, speed, idle, dim, wake: () => {} });
+  Object.assign(live.current, { id, blur, going, speed, idle, dim });
+  useEffect(() => live.current.wake(), [id, blur, going, speed, dim]);
   useEffect(() => {
     const el = box.current!;
     const now = live.current;
@@ -74,14 +78,17 @@ export function Sheet({ id, view, idle = false, rest = false }: { id: BackId; vi
     const over = canvas.transferControlToOffscreen();
     const worker = new Worker(new URL("./crayon.worker.ts", import.meta.url), { type: "module" });
     worker.postMessage({ canvas: over }, [over]);
-    let made = "", asked = 0, last = 0, held = Infinity;
+    let made = "", asked = 0, last = 0, held = Infinity, accent = "", fade = "", stale = true;
     const step = () => {
       asked = 0;
       if (!el.clientWidth || !el.clientHeight || document.hidden) return void (last = 0);
       // A place is always 16 by 9, and the window shows as much of it as fits (object-fit).
       const wide = comesPainted(now.id) ? Math.max(el.clientWidth, (el.clientHeight * 16) / 9) : 0, cw = wide || el.clientWidth, ch = wide ? (wide * 9) / 16 : el.clientHeight;
       const root = document.documentElement;
-      const accent = (getComputedStyle(el).getPropertyValue("--scene") || (isSilk(now.id) && root.style.getPropertyValue("--album")) || getComputedStyle(root).getPropertyValue("--accent-fill")).trim() || "240 177 60";
+      if (stale) accent = (getComputedStyle(el).getPropertyValue("--scene") || (isPic(now.id) && !useSettings.getState().albumBack && "0 0 0") || ((isSilk(now.id) || isPic(now.id)) && root.style.getPropertyValue("--album")) || getComputedStyle(root).getPropertyValue("--accent-fill")).trim() || "240 177 60"; // the page has to be up to date for this, so not at every step
+      // The page's colour over it is painted in, so that nothing under the picture has to be drawn: a fifth more frames while a page scrolls.
+      fade = solid(now.id) && !view ? `rgb(${root.style.getPropertyValue("--bg")} / ${(now.dim / 100) * (Number(getComputedStyle(root).getPropertyValue("--fade")) || 1)})` : "";
+      stale = false;
       const day = !view && root.dataset.theme === "light";
       const own = now.id.startsWith("own:") ? useOwnPics.getState().list.find((p) => `own:${p.id}` === now.id) : undefined;
       if (now.id.startsWith("own:") && !own) return void (last = 0); // just removed
@@ -89,7 +96,7 @@ export function Sheet({ id, view, idle = false, rest = false }: { id: BackId; vi
       if (key !== made) {
         const screen = devicePixelRatio || 1;
         // A blurred picture needs fewer dots: the blur covers at least two of them, or stretching it would show squares. A silk is soft all over, so stretching a small one is all the blur it needs.
-        const silk = isSilk(now.id) && now.blur > 0, most = Math.min(Math.sqrt(MOST / (cw * ch)), screen);
+        const silk = (isSilk(now.id) || isPic(now.id)) && now.blur > 0, most = Math.min(Math.sqrt(MOST / (cw * ch)), screen);
         const scale = own ? Math.min(most, now.blur ? 3 / now.blur : 9, Math.max(own.w / cw, own.h / ch)) : silk ? Math.min(0.5, Math.max(0.2, 1.2 / now.blur)) : Math.min(most, now.blur ? 2 / now.blur : 9);
         made = key;
         const want: Want = { id: own ? "own" : (now.id as Exclude<BackId, OwnId>), file: own?.file, w: Math.round(cw * scale), h: Math.round(ch * scale), accent: accent.split(/\s+/).map(Number), day, blur: silk && now.blur <= 6 ? 0 : now.blur * scale };
@@ -101,9 +108,9 @@ export function Sheet({ id, view, idle = false, rest = false }: { id: BackId; vi
       const moving = now.going && now.speed > 0;
       const { level, kick } = follow(moving && beat !== "off" ? pulse : STILL, dt);
       // Every new frame also frosts the panels over it again. To look at, it runs at full rate; behind the app, soft and slow, half of that shows no difference.
-      const rate = now.idle || view === "watch" ? 61 : document.hasFocus() && !isSilk(now.id) ? 37 : 25;
+      const rate = now.idle || view === "watch" ? 61 : !document.hasFocus() ? 12 : now.id === "tunnel" ? 30 : isSilk(now.id) || isPic(now.id) ? 20 : 37;
       const rests = !!document.querySelector(".main.scrolling"); // it drifts on once the page stands still: both at once is more than a built-in graphics chip keeps up with
-      const tick: Tick = { speed: moving && !rests && at > held ? now.speed : 0, level, kick, rate: rests ? 12 : rate }; // its first frame is what Zen shows before it (public/pics/zen), so it moves once it has taken over
+      const tick: Tick = { speed: moving && !rests && at > held ? now.speed : 0, level, kick, rate: rests ? 12 : rate, fade }; // its first frame is what Zen shows before it (public/pics/zen), so it moves once it has taken over
       worker.postMessage({ tick });
       if (moving) asked = window.setTimeout(step, EVERY);
       else last = 0;
@@ -112,11 +119,12 @@ export function Sheet({ id, view, idle = false, rest = false }: { id: BackId; vi
       if (!asked) asked = window.setTimeout(step);
     };
     worker.onmessage = () => ((canvas.style.opacity = ""), (el.dataset.on = ""), (held = Math.min(held, performance.now() + 600)), wake());
-    now.wake = wake;
+    const anew = () => ((stale = true), wake());
+    now.wake = anew;
     wake();
     const room = new ResizeObserver(wake);
     room.observe(el);
-    const colours = new MutationObserver(wake); // useTheme writes them on <html>
+    const colours = new MutationObserver(anew); // useTheme writes them on <html>
     colours.observe(document.documentElement, { attributes: true, attributeFilter: ["style", "data-theme"] });
     document.addEventListener("visibilitychange", wake);
     return () => {
@@ -130,5 +138,5 @@ export function Sheet({ id, view, idle = false, rest = false }: { id: BackId; vi
       stop();
     };
   }, [beat, view]);
-  return <div ref={box} className="drawn" style={{ opacity: view === "watch" ? 1 : view ? 0.56 : `calc(1 - ${dim / 100} * var(--fade, 1))` }} />;
+  return <div ref={box} className="drawn" style={{ opacity: view === "watch" || (!view && solid(id)) ? 1 : view ? 0.56 : `calc(1 - ${dim / 100} * var(--fade, 1))` }} />;
 }

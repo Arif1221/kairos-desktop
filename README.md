@@ -63,8 +63,8 @@ The songs, artists and covers in these pictures are made up.
 
 **Lyrics**
 - Synced lyrics from LRCLIB, KuGou, NetEase and YouTube Music, word by word where available
-- Soft moving backgrounds behind the app and the player, in the colours of the cover: silk, satin, velvet, drape, swirl, smoke, flow, northern lights and liquid, with speed, blur and fade to choose. Or the blurred cover, or a GIF of your own
-- A song without lyrics gets one of them in their place, or a village under sky lanterns that move with the music
+- Soft moving backgrounds behind the app and the player, in the colours of the cover: silk, satin, velvet, drape, swirl, smoke, flow, northern lights and liquid, or ink, foil, paint and light: hologram, light sweep, butterfly, ember, blue pour, tunnel, pink silk and coils. With speed, blur and fade to choose. Or the blurred cover, or a GIF of your own
+- A song without lyrics gets one of the 21 Zen scenes in their place
 - 7 styles, from a scrolling list to karaoke, with a live preview in Settings
 - Translation, your own edits, and a timing offset for each song
 
@@ -81,7 +81,7 @@ Spotify's web player, without an account. That way isn't official: if Spotify ch
 select the songs in Spotify's desktop app (Ctrl+A), copy them (Ctrl+C) and paste them into the importer.
 
 **Your look**
-- Performance mode for older PCs: backgrounds hold still, effects rest and pages open at once, and it comes on by itself on a weak PC
+- Performance mode for older PCs: backgrounds hold still, effects rest and pages open at once, with a button in the title bar, and it comes on by itself on a weak PC
 - Three looks (Marquee, Studio and Sleeve) in light, dark, black or whatever Windows uses, coloured by the album art
 - Four player layouts: Marquee, Stage, Big cover and Centre
 - The blurred cover behind the app, as strong and as soft as you like
@@ -215,6 +215,7 @@ linked to a Vercel project from the old web version.
 | `src/player/sounds.ts` | The rain, waves and other sounds, and the few that are made in the app |
 | `src/ui/sceneArt.ts` | The sky lanterns, drawn on a canvas |
 | `src/ui/silkArt.ts` | The silk backgrounds behind the app and the player |
+| `src/ui/picArt.ts`, `art/moving` | The drawn backgrounds that move, and the scripts that draw them |
 | `src/ui/liveArt.ts` | Draws those, and the scenes of Zen |
 | `src-tauri/src/stream.rs` | The `stream://` audio protocol |
 

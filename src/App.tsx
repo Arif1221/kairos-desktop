@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
+import { memo, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { useOwnPics } from "./library/ownPics";
 import { usePlayer } from "./player/store";
 import { Board, openInvite, showBoard, useBoard } from "./ui/board";
@@ -34,7 +34,8 @@ import { NowPlaying, PlayerBar, TitleBar, Toasts, TopBar } from "./ui/shell";
 import { Sidebar, SideGrip } from "./ui/sidebar";
 
 
-function Page({ route }: { route: Route }) {
+// The player opens over it: that's no reason to work it all out again.
+const Page = memo(function Page({ route }: { route: Route }) {
   switch (route.name) {
     case "home": return <Home />;
     case "search": return <Search q={route.q} />;
@@ -53,7 +54,7 @@ function Page({ route }: { route: Route }) {
     case "import": return <Import />;
     case "localfiles": return <LocalFiles />;
   }
-}
+});
 
 const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)) as RGB;
 // Light enough by default that you can still make out the artwork. In pixels of a 256px copy.
@@ -96,11 +97,11 @@ function meltOver() {
  * and --panel, the player's plain colour when there is no picture.
  */
 function useTheme() {
-  const { template, motion, perf, theme: chosen, followArt, accent, albumBack, back, blur, blurDepth, font, corners } = useSettings();
+  const { template, motion, perf, theme: chosen, followArt, accent, albumBack, back, backOn, blur, blurDepth, font, corners } = useSettings();
   const easy = lite({ perf });
   const none = useOwnPics((o) => !o.list.length);
   const scene = useSceneBack();
-  const behindIs = scene ? "scene" : back === "mine" && none ? "cover" : back;
+  const behindIs = !backOn ? "none" : scene ? "scene" : back === "mine" && none ? "cover" : back;
   const playing = usePlayer((s) => s.queue[s.index]?.thumb);
   // One picture per song: read, blurred and melted in once, whatever page or slide is up.
   // Marquee's pages lend theirs only until something plays.
@@ -111,7 +112,7 @@ function useTheme() {
   useEffect(() => {
     const root = document.documentElement;
     const black = theme === "black"; // nothing behind the app but black
-    const drawn = behindIs !== "cover" && !black; // the cover then only gives its colours
+    const drawn = behindIs !== "cover" && behindIs !== "none" && !black; // the cover then only gives its colours
     Object.assign(root.dataset, { theme, template, motion: motionOf({ perf, motion }), blur, font, corners, back: drawn ? "drawn" : "cover" });
     root.toggleAttribute("data-lite", easy);
     let live = true;
@@ -119,7 +120,7 @@ function useTheme() {
     const apply = (c: Cover | null) => {
       if (!live) return;
       const dark = c && blur !== "off" && !black; // behind videos
-      const showing = dark && !drawn;
+      const showing = dark && behindIs === "cover";
       const colour = followArt && c && !colourless(c.accent) ? c.accent : rgb(accent);
       const pale = c && (theme === "light" ? c.pale ?? c.deep : c.deep);
       const spot = pale?.spot;
@@ -316,6 +317,16 @@ function useShortcuts() {
 let toldFull = false; // how to leave full screen, said once
 
 /** True for `ms` after `open` turns false. */
+/** You are in another program, and may still see Kairos: what moves on its own rests (home.css, marquee.css), and the background slows down (backdrop.tsx). */
+function useAway() {
+  useEffect(() => {
+    const look = () => document.documentElement.classList.toggle("away", !document.hasFocus());
+    window.addEventListener("focus", look);
+    window.addEventListener("blur", look);
+    return () => (window.removeEventListener("focus", look), window.removeEventListener("blur", look));
+  }, []);
+}
+
 function useLeaving(open: boolean, ms: number): boolean {
   const [was, setWas] = useState(open);
   useEffect(() => {
@@ -392,6 +403,7 @@ export default function App() {
   }, []);
   useTheme();
   useWindow();
+  useAway();
   useShortcuts();
   useEffect(() => {
     // Look for a newer release a little after start, so it doesn't slow the first page.

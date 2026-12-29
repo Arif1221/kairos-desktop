@@ -34,8 +34,8 @@
 .sd-tabs button.on { background: rgb(var(--ink)); color: rgb(var(--ink-on)); }
 .app.slim .sidebar .sd-tabs { padding: 0; gap: 3px; }
 .app.slim .sidebar .sd-tabs button { padding: 0 7px; font-size: 12px; }
-.sd-list { flex: 1; min-height: 0; margin: 0 -6px; padding: 0 6px 22px; overflow-y: auto; scrollbar-width: none; mask-image: linear-gradient(transparent, #000 10px, #000 calc(100% - 30px), transparent); will-change: transform; animation: label 0.2s ease; }
-/* A layer of its own, as the page has (styles.css), and edges that stay as they are: a fade that followed the scrolling was painted anew on every step. */
+.sd-list { flex: 1; min-height: 0; margin: 0 -6px; padding: 0 6px 22px; overflow-y: auto; scrollbar-width: none; will-change: transform; animation: label 0.2s ease; }
+/* A layer of its own, as the page has (styles.css). */
 .sd-list::-webkit-scrollbar { display: none; }
 @keyframes label { from { opacity: 0; } }
 .sd-list h3 { margin: 0; padding: 22px 8px 8px; font-size: 13px; font-weight: 650; color: rgb(var(--muted)); }
@@ -82,7 +82,7 @@
 .sd-label { flex: none; display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 22px 0 9px; }
 .sd-label b { font-size: 16px; font-weight: 700; }
 .sd-label span { font-size: 14px; color: rgb(var(--muted)); }
-.sd-wall { flex: 1; min-height: 76px; display: grid; grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); align-content: start; gap: 9px; margin: 0 -4px; padding: 4px 4px 20px; overflow-y: auto; scrollbar-width: none; mask-image: linear-gradient(#000 calc(100% - 24px), transparent); }
+.sd-wall { flex: 1; min-height: 76px; display: grid; grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); align-content: start; gap: 9px; margin: 0 -4px; padding: 4px 4px 20px; overflow-y: auto; scrollbar-width: none; }
 .sd-wall::-webkit-scrollbar { display: none; }
 .sd-wall button { aspect-ratio: 1; border-radius: 16px; transition: transform 0.2s var(--out); }
 .sd-wall button:hover { transform: scale(1.05); }

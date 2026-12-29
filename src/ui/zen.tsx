@@ -196,13 +196,20 @@ export function Zen() {
     return () => clearInterval(t);
   }, []);
 
+  // Zen covers the app, which then needn't be drawn. Not by :has(), see the test about it.
+  const over = on && here > 0;
+  useEffect(() => {
+    document.documentElement.classList.toggle("zen-over", over);
+    return () => document.documentElement.classList.remove("zen-over");
+  }, [over]);
+
   useEffect(() => {
     let t = 0;
     const stir = () => {
       setQuiet(false);
       setAsleep(false);
       clearTimeout(t);
-      t = window.setTimeout(setQuiet, REST, true);
+      t = window.setTimeout(() => setQuiet(!box.current?.querySelector(":is(.zen-top, .zen-dock) :focus-visible")), REST); // not while the keyboard is on one of them
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "F11") return;
@@ -247,7 +254,7 @@ export function Zen() {
   const title = mine?.name ?? named ?? "Your mix";
   const names = Object.fromEntries(own.map((p) => [`own:${p.id}`, p]));
   return (
-    <section ref={box} className={`zen ${hello ? "hello" : tray ? "open" : quiet ? "quiet" : ""} ${asleep ? "asleep" : ""} ${on ? `${here ? "over" : ""} ${here > 1 ? "here" : ""}` : "bye"}`} aria-label="Zen mode">
+    <section ref={box} className={`zen ${hello ? "hello" : tray ? "open" : quiet ? "quiet" : ""} ${asleep ? "asleep" : ""} ${on ? `${here > 1 ? "here" : ""}` : "bye"}`} aria-label="Zen mode">
       <View id={mine ? `own:${mine.id}` : VIEWS[mood] ?? "glass"} going={going && on} still={here < 3 && on} title={hello ? undefined : (mine?.name ?? mood)} />
       <div className="zen-mist" aria-hidden="true"><i /><i /></div>
       {!hello && mode === "rest" && <p key={title} className="zen-title" aria-hidden="true">{title}</p>}

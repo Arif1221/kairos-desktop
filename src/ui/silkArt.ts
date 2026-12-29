@@ -3,6 +3,7 @@
 
 type Colour = readonly [light: number, rich: number, turn: number];
 
+/** `pace`: how fast its time goes, so that all of them move about as much. */
 export const SILKS = {
   silk: {
     colours: [[7, 55, -26], [17, 60, -16], [32, 64, 0], [48, 68, 16], [62, 66, 30], [90, 40, 16], [40, 66, -50]],
@@ -45,7 +46,7 @@ vec3 scene(vec2 uv, vec2 p) {
 }`,
   },
   velvet: {
-    colours: [[4, 60, -22], [13, 64, -14], [30, 68, 0], [46, 70, 12], [62, 70, 26], [90, 42, 16], [40, 68, -46]],
+    colours: [[4, 60, -22], [13, 64, -14], [30, 68, 0], [46, 70, 12], [62, 70, 26], [90, 42, 16], [40, 68, -46]], pace: 2.4,
     code: `
 float pile(vec2 p) { // few, deep folds, falling from the left
   float a = clouds(p * .55 + vec2(T * .025, 5.), 3), s = p.x * 1.05 - p.y * .6 + a * 1.7;
@@ -63,7 +64,7 @@ vec3 scene(vec2 uv, vec2 p) {
 }`,
   },
   drape: {
-    colours: [[5, 58, -20], [15, 60, -12], [33, 64, 0], [50, 68, 12], [66, 68, 24], [94, 44, 14], [42, 64, -48]],
+    colours: [[5, 58, -20], [15, 60, -12], [33, 64, 0], [50, 68, 12], [66, 68, 24], [94, 44, 14], [42, 64, -48]], pace: 2.7,
     code: `
 float swag(vec2 p) { // cloth hung from both sides: its folds sag between, closer at the ends
   vec2 q = p + .22 * (vec2(clouds(p * .8 + T * .025, 3), clouds(p * .8 + 13. - T * .02, 3)) - .5);
@@ -82,7 +83,7 @@ vec3 scene(vec2 uv, vec2 p) {
 }`,
   },
   swirl: {
-    colours: [[5, 58, -20], [14, 60, -12], [32, 64, 0], [50, 68, 12], [66, 68, 24], [94, 44, 14], [42, 64, -50]],
+    colours: [[5, 58, -20], [14, 60, -12], [32, 64, 0], [50, 68, 12], [66, 68, 24], [94, 44, 14], [42, 64, -50]], pace: 2.8,
     code: `
 float twist(vec2 p) { // satin turned round a point, low on the right
   vec2 q = p + .2 * (vec2(clouds(p * .8 + T * .025, 3), clouds(p * .8 + 21. - T * .02, 3)) - .5), d = q - vec2(.62, .16);
@@ -118,7 +119,7 @@ vec3 scene(vec2 uv, vec2 p) {
 }`,
   },
   flow: {
-    colours: [[4, 58, -20], [14, 62, -12], [33, 66, 0], [50, 70, 12], [66, 70, 24], [94, 44, 14], [42, 68, -52]],
+    colours: [[4, 58, -20], [14, 62, -12], [33, 66, 0], [50, 70, 12], [66, 70, 24], [94, 44, 14], [42, 68, -52]], pace: 1.3,
     code: `
 float sweep(vec2 p) { // long folds in an S, each lapping over the next: they rise slowly and drop at once
   float a = clouds(p * .6 + vec2(T * .02, 40.), 3), u = (p.y * 1.15 - p.x * .5 + .3 * sin(p.x * 1.7 + .9 + T * .05) + a * .55) * 11. - T * .08;
@@ -136,7 +137,7 @@ vec3 scene(vec2 uv, vec2 p) {
 }`,
   },
   north: {
-    colours: [[3, 58, -20], [9, 60, -12], [28, 72, -4], [50, 82, 8], [66, 84, 26], [94, 52, 16], [46, 78, -62]],
+    colours: [[3, 58, -20], [9, 60, -12], [28, 72, -4], [50, 82, 8], [66, 84, 26], [94, 52, 16], [46, 78, -62]], pace: 2.4,
     code: `
 vec3 scene(vec2 uv, vec2 p) {
   vec3 c = mix(C[1], C[0], smoothstep(-.1, .9, p.y)); c = lay(c, C[2], .28 * exp(-pow((p.y - .3) * 2.2, 2.)));
@@ -171,7 +172,7 @@ vec3 scene(vec2 uv, vec2 p) {
   return lay(c, vec3(1), pow(a, 90.) * (.42 + K * .1));
 }`,
   },
-} as const satisfies Record<string, { colours: readonly Colour[]; code: string }>;
+} as const satisfies Record<string, { colours: readonly Colour[]; code: string; pace?: number }>;
 
 export type SilkId = keyof typeof SILKS;
 export const SILK_NAMES: Record<SilkId, string> = { silk: "Silk", satin: "Satin", velvet: "Velvet", drape: "Drape", swirl: "Swirl", smoke: "Smoke", flow: "Flow", north: "Northern lights", liquid: "Liquid" };

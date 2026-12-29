@@ -5,7 +5,7 @@ import { live, ready, rested as chipRested, type LiveId } from "./liveArt";
 /** The background that's wanted. `accent`: its colour, or up to three for a silk, one after the other. Your own GIF comes as a `file`. */
 export type Want = { id: LiveId | "own"; file?: Blob; w: number; h: number; accent: number[]; day: boolean; blur: number };
 /** The music, and how fast it moves now: 0 is still. While it moves, one comes at least every second. */
-export type Tick = { speed: number; level: number; kick: number; rate: number }; // rate: the most frames a second
+export type Tick = { speed: number; level: number; kick: number; rate: number; fade?: string }; // rate: the most frames a second; fade: a colour to lay over it
 
 const FADE = 0.9;
 let g: OffscreenCanvasRenderingContext2D;
@@ -53,6 +53,7 @@ function show(dt: number) {
     g.drawImage(g.canvas, -over, -over, w + over * 2, h + over * 2);
     g.filter = "none";
   }
+  if (now.fade) (g.fillStyle = now.fade), g.fillRect(0, 0, g.canvas.width, g.canvas.height);
   if (!old) return;
   left -= dt / FADE;
   g.globalAlpha = Math.max(0, left);

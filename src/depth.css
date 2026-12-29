@@ -29,7 +29,7 @@
 .cover:is(.cover-case, .cover-vinyl) { position: relative; }
 
 .disc { position: absolute; inset: 3%; border-radius: 50%; backface-visibility: visible !important; background: conic-gradient(from 40deg, transparent, rgb(255 255 255 / 0.2) 8%, transparent 17% 50%, rgb(255 255 255 / 0.2) 58%, transparent 67%), repeating-radial-gradient(#131316 0 0.5cqw, #242429 0.7cqw 0.9cqw); transition: transform 0.7s var(--out); }
-.disc .art { position: absolute; inset: 31%; width: auto; border-radius: 50%; animation: spin calc(6s * var(--spd, 1)) linear infinite; animation-play-state: paused; }
+.disc .art { position: absolute; inset: 31%; width: auto; border-radius: 50%; animation: spin calc(6s * var(--spd, 1)) steps(360) infinite; animation-play-state: paused; }
 .disc::after { content: ""; position: absolute; inset: 48.4%; border-radius: 50%; background: #0c0c0e; }
 .cover-vinyl:not(.still) .disc { transform: translateX(37%); transition-delay: 0.35s; }
 .cover-vinyl:not(.still) .disc .art { animation-play-state: running; }

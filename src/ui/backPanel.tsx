@@ -4,9 +4,10 @@ import { lite, useSettings, type Values } from "../theme/settings";
 import { pickOwnPics, removeOwnPic, useOwnPics } from "../library/ownPics";
 import { backPic, named, Part, Pick, Segs, Slider, Switch } from "./controls";
 import { IPlus, ITrash } from "./icons";
+import { isPic, PIC_NAMES } from "./picArt";
 import { SILK_NAMES } from "./silkArt";
 
-type Kind = "song" | "cover" | "mine"; // each is also a setting; "song" stands for all the silks
+type Kind = "song" | "cover" | "mine"; // each is also a setting; "song" stands for all the silks and pictures
 const kindOf = (back: Values["back"]): Kind => (back === "cover" || back === "mine" ? back : "song");
 
 /** Your own GIFs: pick one, add some, take one out. */
@@ -42,8 +43,11 @@ export function BackPanel() {
   const album = useSettings((s) => s.albumBack);
   const accent = useSettings((s) => s.accent);
   const kind = kindOf(back);
+  const shown = <Switch of="backOn" title="Show a background" note="Off: only the page's own colour" />;
+  if (!useSettings((s) => s.backOn)) return shown;
   return (
     <>
+      {shown}
       <Part title="Background">
         <Segs label="Kind of background" list={[["song", "Silk"], ["cover", "Cover"], ["mine", "Yours"]]} value={kind} set={(k: Kind) => set({ back: k })} />
       </Part>
@@ -56,9 +60,9 @@ export function BackPanel() {
         </>
       ) : (
         <>
-          {kind === "mine" ? <OwnPics /> : <Segs label="Background" list={[["song", "By song"], ...named(SILK_NAMES)]} value={back} set={(v) => set({ back: v })} pic={backPic} />}
+          {kind === "mine" ? <OwnPics /> : <Segs label="Background" list={[["song", "By song"], ...named(SILK_NAMES), ...named(PIC_NAMES)]} value={back} set={(v) => set({ back: v })} pic={backPic} />}
           {kind === "song" && <Switch of="albumBack" title="Album colours" note="The background is dyed in the colours of the cover" />}
-          {kind === "song" && !album && <label className="swatch-own"><input type="color" value={accent} onChange={(e) => set({ accent: e.target.value })} />Your own</label>}
+          {kind === "song" && !isPic(back) && !album && <label className="swatch-own"><input type="color" value={accent} onChange={(e) => set({ accent: e.target.value })} />Your own</label>}
           <div className="back-sliders">
             {!easy && <Slider of="backSpeed" title="Speed" min={0} max={300} unit="%" />}
             <Slider of="backBlur" title="Blur" min={0} max={30} unit=" px" />

@@ -159,9 +159,11 @@ function Spectrum() {
     const ear = listen();
     const data = new Uint8Array(ear.frequencyBinCount);
     const bars = 50;
-    let raf = 0;
-    const paint = () => {
+    let raf = 0, last = 0;
+    const paint = (at: number) => {
       raf = requestAnimationFrame(paint);
+      if (at - last < 30) return; // some 30 a second, whatever the screen has
+      last = at;
       ear.getByteFrequencyData(data);
       g.clearRect(0, 0, el.width, el.height);
       g.fillStyle = getComputedStyle(el).color;
@@ -174,7 +176,7 @@ function Spectrum() {
         g.fillRect((i / bars) * el.width + 1, el.height - tall, el.width / bars - 2, tall);
       }
     };
-    paint();
+    paint(performance.now());
     return () => cancelAnimationFrame(raf);
   }, [playing]);
   return <canvas ref={ref} className="eq-live" width={500} height={TALL} aria-hidden="true" />;

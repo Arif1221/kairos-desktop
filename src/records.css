@@ -12,8 +12,8 @@
 .rc-one > i { left: auto; width: calc(var(--c) * 0.03); transform-origin: 100% 50%; transform: rotateY(-90deg); background: linear-gradient(90deg, #d8d4cc, #77736d); will-change: opacity; }
 .rc-one > .rc-disc { inset: 2.5%; will-change: transform, opacity; }
 .rc-one .hm-disc { box-shadow: none; }
-.rc-one .hm-disc.on { animation: hm-turn 3.2s linear infinite; }
-.app:is(.now, [data-under]) .rc-stage .hm-disc.on, .app.now .rc .hm-disc.on { animation-play-state: paused; }
+.rc-one .hm-disc.on { animation: hm-turn 3.2s steps(192) infinite; }
+.app:is(.now, [data-under]) .rc-stage .hm-disc.on, :is(.app.now, .away) .rc .hm-disc.on { animation-play-state: paused; }
 .rc-one:focus-visible { outline: none; }
 .rc-one:focus-visible > .art { outline: 3px solid rgb(var(--text)); outline-offset: 4px; }
 
@@ -30,9 +30,10 @@
 .rc-words { position: absolute; z-index: 3; left: 26px; bottom: 100px; width: 27%; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
 .rc-facts { display: flex; flex-wrap: wrap; gap: 3px 14px; font: 550 12.5px/1.3 ui-monospace, "Cascadia Mono", Consolas, monospace; color: rgb(var(--muted)); }
 .rc-facts b { color: rgb(var(--text)); }
-.rc :is(h1, h3) { max-width: 100%; margin: 0; padding-bottom: 0.08em; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: clamp(24px, 2.7cqi, 38px); font-weight: 780; letter-spacing: -0.035em; line-height: 1.04; overflow-wrap: anywhere; animation: rc-say 0.42s var(--out); }
+.rc :is(h1, h3) { max-width: 100%; margin: 0; padding-bottom: 0.08em; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: clamp(24px, 2.7cqi, 38px); font-weight: 780; letter-spacing: -0.035em; line-height: 1.04; overflow-wrap: anywhere; animation: rc-name 0.3s var(--out); }
 .rc h3.xs { font-size: clamp(20px, 1.9cqi, 27px); }
 @keyframes rc-say { from { opacity: 0; transform: translateY(10px); } }
+@keyframes rc-name { from { opacity: 0.35; } } /* it starts anew with every record that passes, so nothing jumps */
 [data-motion="off"] .rc :is(h1, h3) { animation: none; }
 .rc-words .artists { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: rgb(var(--muted)); font-weight: 550; }
 .rc-go { position: absolute; z-index: 3; left: 26px; bottom: 38px; display: flex; align-items: center; gap: 8px; }

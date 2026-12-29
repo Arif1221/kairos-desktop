@@ -30,15 +30,14 @@ function loudness(from: number, to: number): number {
 
 function soon(wait: number) {
   nap = window.setTimeout(() => {
-    // A window nobody sees gets no frames, but the widget dances on.
-    if (document.hidden && useSettings.getState().widget) look(performance.now());
-    else raf = requestAnimationFrame(look);
+    // Not by asking for a frame: that wakes the whole page, 60 times a second. Only a window nobody sees waits for one, which it gets when it is seen again (lib/unseen.ts); with the widget it dances on.
+    if (document.hidden && !useSettings.getState().widget) raf = requestAnimationFrame(look);
+    else look(performance.now());
   }, wait);
 }
 
 function look(now: number) {
-  // Sleeps in between: asking for every frame keeps the whole window redrawing, 144 times a second on a fast screen.
-  soon(STEP - 3);
+  soon(STEP);
   const node = listen();
   if (levels.length !== node.frequencyBinCount) {
     levels = new Float32Array(node.frequencyBinCount);

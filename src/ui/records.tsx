@@ -33,15 +33,16 @@ function stand(d: number, u: Unit) {
  */
 function useSweep(on: number, tracks: Track[], spots: number[], up: boolean) {
   const view = useRef<HTMLDivElement>(null), dial = useRef<HTMLDivElement>(null);
-  const at = useRef({ path: [[Math.min(6, tracks.length - 1), 0]], since: 0, first: true, was: tracks, disc: null as Element | null, out: (_: number) => 0 }); // it begins further back and comes to the newest
+  const at = useRef({ path: [[Math.min(6, tracks.length - 1), 0]], been: 0, first: true, was: tracks, disc: null as Element | null, out: (_: number) => 0 }); // it begins further back and comes to the newest
   const still = useSettings((s) => motionOf(s) === "off") || matchMedia("(prefers-reduced-motion: reduce)").matches;
   useLayoutEffect(() => {
     const s = at.current, box = view.current;
     if (!box) return; // the list is up
     const all = [...box.children] as HTMLElement[], c = all[0].offsetWidth, stage = !!box.closest(".rc-stage");
     const [before, after] = stage ? [4, 6.5] : [5, 9]; // how many show: large ones, slanted, are what a built-in graphics chip is slowest at
-    const been = Math.max(0, Math.floor((performance.now() - s.since) / STEP_MS));
-    let [p, v] = s.path[Math.min(s.path.length - 1, been)];
+    // It goes on from exactly where the screen shows it, between two steps too: anything else is a jump on every notch.
+    const been = Math.min(s.path.length - 1, s.been), a = s.path[Math.floor(been)], b = s.path[Math.ceil(been)];
+    let [p, v] = a.map((n, i) => n + (b[i] - n) * (been % 1));
     // A song you play goes to the front of the list: whatever stood in front stays there, and the row moves on from it.
     if (s.was !== tracks) {
       const from = Math.round(p), now = tracks.indexOf(tracks.find((t) => t.id === s.was[from]?.id) ?? tracks[from]);
@@ -101,11 +102,18 @@ function useSweep(on: number, tracks: Track[], spots: number[], up: boolean) {
     // Which lies over which changes on the way too, halfway between two records.
     order(ps[0]);
     const wait = s.first && !still ? 260 : 0;
-    Object.assign(s, { path, since: performance.now() + wait });
-    for (const m of moves) if (wait) m.effect!.updateTiming({ delay: wait });
+    Object.assign(s, { path, been: path.length });
+    for (const m of moves) {
+      if (wait) m.effect!.updateTiming({ delay: wait });
+      m.startTime = document.timeline.currentTime; // the frame that's on the screen now: left to itself it starts a few later, and the row stops for those
+    }
     const timers = ps.flatMap((p, k) => (k && Math.round(p) !== Math.round(ps[k - 1]) ? [setTimeout(order, wait + k * STEP_MS, Math.round(p))] : []));
     timers.push(setTimeout(() => (s.first = false), wait), setTimeout(() => box.toggleAttribute("data-past", on > 0), wait + ps.length * STEP_MS));
-    return () => (timers.forEach(clearTimeout), moves.forEach((m) => m.cancel()));
+    return () => {
+      if (moves[0]) s.been = Math.max(0, (Number(moves[0].currentTime) - wait) / STEP_MS);
+      timers.forEach(clearTimeout);
+      moves.forEach((m) => m.cancel());
+    };
   }, [on, tracks, spots, still, up]);
   return { view, dial };
 }
@@ -211,7 +219,7 @@ export function Records({ tracks, stage = false }: { tracks: Track[]; stage?: bo
       {stage && wash && <Soft key={wash} src={picture(wash, 96, undefined, 1)!} fade />}
       {swap}
       <div className="rc-view" ref={view} onContextMenu={(e) => useMenu.getState().show(e, trackMenu(now))} onPointerDown={(e) => e.button === 0 && (held.current = { x: e.clientX, on })} onPointerMove={drag}>
-        {tracks.map((t, i) => <One key={t.id} t={t} i={i} front={i === on} spins={moves && sounding === t.id} size={stage ? 420 : 240} press={press} />)}
+        {tracks.map((t, i) => <One key={t.id} t={t} i={i} front={i === on} spins={moves && i === on && sounding === t.id} size={stage ? 420 : 240} press={press} />)}
       </div>
       <div className="rc-dial" aria-hidden="true">
         <div>

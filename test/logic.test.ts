@@ -12,10 +12,11 @@ import { picture } from "../src/lib/picture.ts";
 import { newestOf } from "../src/lib/newest.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { bestFirst, mine } from "../src/lib/find.ts";
 import { PLACES } from "../src/ui/placeArt.ts";
 import { dye, palette, SILKS } from "../src/ui/silkArt.ts";
+import { PICS } from "../src/ui/picArt.ts";
 import { beatFinder } from "../src/player/beatFinder.ts";
 import { clean, DEFAULTS, motionOf, weak } from "../src/theme/settings.ts";
 
@@ -68,7 +69,7 @@ test("another upload of a song: same song, right length, the artist's own first"
 });
 
 test("long lists draw the rows on screen, at the start, middle and end", () => {
-  assert.deepEqual(rowsNear(-200, 800, 50, 1000), { from: 0, to: 32 });
+  assert.deepEqual(rowsNear(-200, 800, 50, 1000), { from: 0, to: 24 });
   const mid = rowsNear(20_000, 800, 50, 1000);
   assert.ok(mid.from <= 400 && mid.to >= 416 && mid.to - mid.from < 80);
   assert.equal(rowsNear(49_200, 800, 50, 1000).to, 1000);
@@ -316,6 +317,7 @@ test("every sound to mix in has its files", () => {
 
 test("every place has its painted sheets", () => {
   for (const id of Object.keys(SILKS)) assert.ok(existsSync(`public/pics/${id}.webp`), id); // the small picture you pick it by
+  for (const id of Object.keys(PICS)) for (const f of [id, `layers/${id}0`, `layers/${id}1`]) assert.ok(existsSync(`public/pics/${f}.webp`), f);
   for (const id of ["snow0", "snowday0"]) assert.ok(existsSync(`public/pics/layers/${id}.webp`), id);
   for (const [id, { sheets = 0 }] of Object.entries(PLACES)) for (let n = 0; n < sheets; n++) assert.ok(existsSync(`public/pics/layers/${id}${n}.webp`), `${id} ${n}`);
 });
@@ -492,4 +494,18 @@ test("a silk takes the real colours of the cover", () => {
   const hues = (album: number[]) => dye(SILKS.silk.colours, album, false).map((c) => c.match(/[\d.]+/g)!.map(Number));
   assert.ok(hues([90, 90, 90]).every(([, rich]) => rich === 0));
   assert.ok(Math.abs(hues([200, 40, 40, 30, 90, 200])[4][0] - 219) < 12); // its second colour is in there
+});
+
+test("the cover that flies when the player opens is one the player has", () => {
+  const seen = readFileSync("src/ui/coverFlight.ts", "utf8").match(/const BIG = "(.+)"/)![1].match(/\.[a-z][\w-]*/g)!;
+  const drawn = ["effects", "shell", "centre", "common", "deck"].map((f) => `src/ui/${f}.tsx`).filter((f) => existsSync(f)).map((f) => readFileSync(f, "utf8")).join("");
+  for (const c of seen) assert.ok(drawn.includes(c.slice(1).replace(/^cover-.+/, "cover-")), c);
+});
+
+test("no :has() rule makes every new row restyle the whole page", () => {
+  // Chromium does that for a :has() with nothing but a pseudo-class in it, and for one that then picks its children by :not() or *: 10 to 30 ms each time.
+  for (const f of readdirSync("src").filter((f) => f.endsWith(".css"))) {
+    const bad = readFileSync(`src/${f}`, "utf8").match(/:has\(:[a-z-]+\)\)? *> *\*|:has\([^{},]*\) *> *(\*|:not\()[^{]*/g);
+    assert.equal(bad, null, f);
+  }
 });

@@ -3,9 +3,9 @@
 
 [data-template="studio"] {
   --top-h: 64px; --bar-h: 0px; --pad: 32px; --h-page: 30px; --h-list: 28px; --h-sec: 18px; --ctl: 34px; --row: 46px;
-  --sheet: 0.94; --frame: 0.7; /* how solid the page is, and what lies around it */
+  --sheet: 0.5; --frame: 0.3; /* how solid the page is, and what lies around it */
 }
-[data-template="studio"][data-theme="light"] { --bg: 255 255 255; --frame: 0.78; }
+[data-template="studio"][data-theme="light"] { --bg: 255 255 255; --sheet: 0.6; --frame: 0.35; }
 [data-template="studio"] .app { --rail: 72px; grid-template: var(--top-h) auto minmax(0, 1fr) / var(--side-w) minmax(0, 1fr); }
 [data-template="studio"] .app > .sidebar { grid-row: 1 / -1; }
 [data-template="studio"] .app > .main { grid-row: 3; border-radius: 10px 0 0; background: rgb(var(--bg) / var(--sheet)); box-shadow: 0 0 0 1px rgb(var(--text) / 0.08); }

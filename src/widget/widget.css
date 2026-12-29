@@ -58,7 +58,7 @@ button:disabled { opacity: 0.4; cursor: default; }
 .plate text { font-size: 14px; font-weight: 650; fill: #fff; letter-spacing: 0.02em; }
 .plate .label { position: absolute; inset: 25%; display: grid; place-items: center; overflow: hidden; border-radius: 50%; background: rgb(var(--accent-fill) / 0.35); box-shadow: 0 0 0 4px #0c0b0f; }
 .plate .label img { width: 100%; height: 100%; object-fit: cover; }
-.plate, .reels svg { animation: spin 9s linear infinite paused; }
+.plate, .reels svg { animation: spin 9s steps(540) infinite paused; }
 .going :is(.plate, .reels svg) { animation-play-state: running; }
 @keyframes spin { to { transform: rotate(1turn); } }
 .record .w-buttons { z-index: 1; margin: 0; padding: 5px; border-radius: 24px; background: rgb(12 11 15 / 0.86); opacity: 0; transition: opacity 0.16s; }

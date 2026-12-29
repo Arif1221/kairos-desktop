@@ -29,6 +29,7 @@
 .aside > .lyr-wrap { --lz: 0.72; padding: 0 16px; }
 .aside .lyr-tools { position: static; justify-content: flex-end; margin-bottom: -10px; }
 .aside .lyr-tools .icon-btn { width: 32px; height: 32px; }
+.aside .lyrics { mask-image: none; }
 .aside .lyrics.synced { padding-right: 0; }
 .aside .lyr-sub { font-size: 14px; }
 .aside .lyrics.plain p { font-size: 16px; }

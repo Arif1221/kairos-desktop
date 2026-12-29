@@ -10,7 +10,7 @@ export const LOOKS = ["marquee", "studio", "sleeve"] as const;
 export const CHOICES = {
   theme: ["dark", "light", "black", "system"], // system: light or dark, whichever Windows uses
   template: LOOKS, // overall look: layout, corners, type
-  back: ["song", "silk", "satin", "velvet", "drape", "swirl", "smoke", "flow", "north", "liquid", "cover", "mine"], // what is behind the app: one of the silks (each song its own: "song"), the blurred cover or your own GIF
+  back: ["song", "silk", "satin", "velvet", "drape", "swirl", "smoke", "flow", "north", "liquid", "holo", "sweep", "morpho", "ember", "pour", "tunnel", "sash", "coils", "cover", "mine"], // what is behind the app: one of the silks (each song its own: "song"), a moving picture (picArt.ts), the blurred cover or your own GIF
   blur: ["soft", "strong", "off"], // how much of the blurred cover shows behind the app
   blurDepth: ["clear", "soft", "dreamy"], // how blurred it is
   font: ["look", "urbanist", "segoe", "serif", "mono"],
@@ -34,7 +34,7 @@ export const CHOICES = {
   motion: ["off", "slow", "normal", "fast"], // how fast scene animations run
   beat: ["off", "gentle", "normal", "strong"], // effects that follow the sound
   perf: ["auto", "on", "off"], // performance mode: nothing moves by itself and nothing is frosted; auto: on for a weak PC
-  scene: ["auto", "lanterns", "meadow", "grove", "farm", "above", "cliff", "ribbon", "cafe", "dandelion", "study", "camp", "thunder", "rails", "loft", "cascade", "reef", "hearth", "silk", "aurora", "ocean", "glass", "snow", "satin", "velvet", "drape", "swirl", "smoke", "flow", "north", "liquid", "mine"], // the picture to watch: a scene, or one of the backgrounds; auto: each song has its own
+  scene: ["auto", "lanterns", "meadow", "grove", "farm", "above", "cliff", "ribbon", "cafe", "dandelion", "study", "camp", "thunder", "rails", "loft", "cascade", "hearth", "aurora", "ocean", "glass", "snow", "reef", "mine"], // the picture to watch, one of Zen's; auto: each song has its own
 
   visual: ["off", "bars", "wave", "dots"], // moving picture of the sound behind the full player
   widgetLook: ["card", "slim", "cover", "record", "poster", "tape", "lyrics", "line", "scene", "breathe", "focus"], // the design of the desktop widget
@@ -69,6 +69,7 @@ export type Values = { [K in keyof typeof CHOICES]: Pick<K> } & {
   backDim: number; // how much of the page's own colour lies over it, in percent
   timeLeft: boolean; // seek bar shows time left instead of the length
   scenes: boolean; // a scene where a song has no lyrics
+  backOn: boolean; // off: only the page's own colour is behind the app
   albumBack: boolean; // the silks take the colours of the cover; otherwise your own accent
   sceneBack: boolean; // the picture of the scene you hear (player/sound.ts) is behind the app
   beatCover: boolean;
@@ -149,6 +150,7 @@ export const DEFAULTS: Values = {
   visual: "off",
   scene: "auto",
   scenes: true,
+  backOn: true,
   albumBack: true,
   sceneBack: false,
   pet: "off",
@@ -261,7 +263,7 @@ type Settings = Values & { set: (patch: Partial<Values>) => void };
 export const useSettings = create<Settings>()(
   persist((set) => ({ ...DEFAULTS, set: (patch) => set(patch) }), {
     name: "kairos.settings.v2",
-    version: 25,
+    version: 26,
     // Version 0 had other templates (Kairos, Meadow, Midnight, Mono). Midnight was always dark.
     // Version 4 took most animals out; clean() gives you another pet instead.
     // Version 5 centres the lyrics; before it "left" was only how they came.
@@ -277,6 +279,7 @@ export const useSettings = create<Settings>()(
     // Version 19: Studio starts its lyrics at the left, and the others in the middle; "center" was only how they came.
     // Version 20: videos come in 720p; 1080p was how they came, and 4K in 14, which was never out.
     // Version 21: only silks are behind the app; clean() lets go of the places, which are for Zen now. The scene you hear stays there too, unless you ask for it.
+    // Version 26: with no lyrics it's the pictures of Zen; clean() lets go of the silks there.
     migrate: (old, from) => {
       const s = (old ?? {}) as Record<string, unknown>;
       return { ...clean(s), ...(from < 21 && { sceneBack: false }), ...(from < 13 && s.back === "cover" && { back: "song" }), ...(s.template === "midnight" && { theme: "dark" }), ...((from < 20 && s.videoHeight === 1080 || from === 14 && s.videoHeight === 2160) && { videoHeight: 720 }), ...(from < 10 && s.playerLayout === "stage" && { playerLayout: "own" }), ...((from < 5 && s.lyricsAlign === "left" || from < 19 && s.lyricsAlign === "center") && { lyricsAlign: "look" }), ...(from < 7 && s.seekScene === "classic" && { seekScene: "glow" }), ...(from < 8 && { seekFx: "notes", seekFxAmount: "few", seekSmooth: "silky" }), ...(from < 9 && { sideWidth: SIDE.usual }), ...((from < 11 || from < 12 && s.backBlur === 2 || from === 16 && s.backBlur === 8) && { backBlur: 4 }), ...((from < 11 || from < 17 && s.backDim === 25) && { backDim: 15 }), ...(from < 18 && s.coverShape === "cover" && { coverShape: "sleeve" }) } as Settings;

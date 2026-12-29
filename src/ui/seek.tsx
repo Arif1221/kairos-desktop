@@ -74,7 +74,7 @@ export function SeekArt({ scene, id, share, big, live, peek = null, held = false
     const effects = new Effects(speed ? fx : "off", AMOUNT[amount]);
     const picture = isPicture(scene);
     const rest = scene === "aurora" ? 32 : 19; // the northern lights are many strips, and slow anyway
-    const every = picture && fx === "off" ? rest : big ? 16 : 26; // ms between drawings: every third one on a 144 Hz screen, all of them at 60 Hz; the small bar half of that
+    const every = picture && fx === "off" ? rest : big ? 20 : 31; // ms between drawings: some 48 a second, and 29 for the small bar, whatever the screen has. Only your finger and a jump get every frame
     // With an effect on top, a picture still redraws less often: the effect flies over a copy of it.
     const copy = picture && fx !== "off" && live ? document.createElement("canvas") : null;
     let painted = 0;
@@ -117,7 +117,7 @@ export function SeekArt({ scene, id, share, big, live, peek = null, held = false
       if (goes) t += since * speed;
       const settling = lift !== up || (x !== goal && !step);
       if (w <= 0 || h <= 0) return; // put away, as the bottom bar is under the open player
-      if (settling || !goes || effects.busy || stamp - drawn > every) {
+      if (settling || !goes && !effects.busy || stamp - drawn > every) {
         const dt = drawn ? Math.min(0.05, (stamp - drawn) / 1000) : 0;
         drawn = stamp;
         const dpr = window.devicePixelRatio || 1;

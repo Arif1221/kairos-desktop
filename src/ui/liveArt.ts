@@ -2,9 +2,10 @@
 
 import { DOWN, FINISH, FRONT, LENS, PAN, VEIL } from "./lensArt";
 import { RANGE } from "./moreArt";
-import { PLACE_HEAD, PLACE_NAMES, PLACES } from "./placeArt";
+import { isPic, PICS } from "./picArt";
+import { PLACE_HEAD, PLACES } from "./placeArt";
 import { paint } from "./sceneArt";
-import { dye, isSilk, SILK_NAMES, SILKS } from "./silkArt";
+import { dye, isSilk, SILKS } from "./silkArt";
 
 type G = OffscreenCanvasRenderingContext2D;
 type Music = { level: number; kick: number };
@@ -141,6 +142,7 @@ vec3 look(vec2 uv, vec2 p) {
 const LIVE = {
   ...PLACES,
   ...SILKS,
+  ...PICS,
   aurora: {
     colours: [[4, 60, -20], [11, 60, -10], [24, 56, 6], [58, 78, 46], [50, 76, -60], [92, 40, 10], [8, 46, -10]], sheets: 2,
     code: RANGE + `
@@ -361,11 +363,9 @@ vec4 spot(float n, out vec4 v) { // the snow, from far and small to near and sof
 }
 vec4 bit(float n, vec4 v, vec2 p) { return vec4(smoothstep(1., .4 - floor(n / 952.) * .1, length(p - v.xy) / v.z) * v.w * vec4(1., 1., 1., D)); }`,
   },
-} as const satisfies Record<string, { colours: readonly Colour[]; code: string; sheets?: number; bits?: number }>;
+} as const satisfies Record<string, { colours: readonly Colour[]; code: string; sheets?: number; bits?: number; pace?: number }>;
 
 export type LiveId = keyof typeof LIVE;
-export const LIVE_NAMES: Record<LiveId, string> = { ...PLACE_NAMES, ...SILK_NAMES, aurora: "Northern sky", ocean: "Moonlit sea", glass: "Rain on glass", snow: "Winter night" };
-
 /** "hsl(20 50% 40% / 1)" as red, green and blue from 0 to 1. */
 export function rgbOf(hsl: string): number[] {
   const [h, s, l] = hsl.match(/[\d.]+/g)!.map(Number), a = (s / 100) * Math.min(l / 100, 1 - l / 100);
@@ -379,7 +379,7 @@ const BITS = -2; // in the place of a sheet's number
 const SLICE = 6; // ms of the chip's time for each frame, about
 const BIG = 6e5; // dots; a scene of more is drawn a quarter at a time
 let gl: WebGL2RenderingContext | null = null;
-const shader = (id: LiveId): { colours: readonly Colour[]; code: string; sheets?: number; bits?: number } => LIVE[id];
+const shader = (id: LiveId): { colours: readonly Colour[]; code: string; sheets?: number; bits?: number; pace?: number } => LIVE[id];
 const made = new Map<string, WebGLProgram>();
 let sheets: WebGLTexture[] = [], owner: object | null = null; // the sheets of the scene that's shown
 let busy: WebGLSync[] = []; // the frames that the chip still works on
@@ -413,7 +413,7 @@ function program(gl: WebGL2RenderingContext, id: LiveId | "join" | "moved" | "sh
 
 let layers: { key: string; pics: ImageBitmap[] } | null = null;
 /** These have sheets that come painted (public/pics/layers), for painting them takes seconds. A place needs nothing of the song or the theme for them, and the cabin's snow is blue by any cover; it has one for day. They are 16 by 9, so backdrop.tsx draws these so. */
-export const comesPainted = (id: string) => id in PLACES || id === "snow";
+export const comesPainted = (id: string) => id in PLACES || id === "snow" || isPic(id);
 async function fetchLayers(id: LiveId, w: number, h: number, day: boolean) {
   const key = `${id} ${w} ${h} ${day}`, { sheets = 0 } = shader(id);
   if (layers?.key === key) return true;
@@ -503,9 +503,10 @@ function* lay(gl: WebGL2RenderingContext, id: LiveId, w: number, h: number, colo
 /** Starts a live wallpaper of `w` by `h` dots. `day`: for the light theme. */
 export function live(id: LiveId, w: number, h: number, accent: number[], day: boolean): Frame {
   const { c } = paint(w, h, accent.slice(0, 3) as [number, number, number]);
-  const inks = isSilk(id) ? dye(SILKS[id].colours, accent, day) : shader(id).colours.map(([l, s, turn]) => (day ? c(60 + l * 0.38, s * 1.1, turn) : c(l, s, turn)));
-  const colours = new Float32Array(inks.flatMap(rgbOf));
-  const me = {}, big = w * h > BIG, [pw, ph] = big ? [Math.ceil(w / 2), Math.ceil(h / 2)] : [w, h], { bits = 0 } = shader(id);
+  const inks = isSilk(id) ? dye(SILKS[id].colours, accent, day) : isPic(id) ? (accent.some(Boolean) ? dye(SILKS.satin.colours, accent, false) : []) : shader(id).colours.map(([l, s, turn]) => (day ? c(60 + l * 0.38, s * 1.1, turn) : c(l, s, turn)));
+  const colours = new Float32Array(21);
+  colours.set(inks.flatMap(rgbOf));
+  const me = {}, big = w * h > BIG, [pw, ph] = big ? [Math.ceil(w / 2), Math.ceil(h / 2)] : [w, h], { bits = 0, pace = 1 } = shader(id);
   const lens = LENS[id], [sw, sh] = [Math.ceil(w / 4), Math.ceil(h / 4)];
   const layers = [0, 1, 2, 3]; // where each quarter is
   let spare = 4, n = 0, old = 0;
@@ -515,7 +516,7 @@ export function live(id: LiveId, w: number, h: number, accent: number[], day: bo
     const all = program(gl, id, sheet), at = (name: string) => gl.getUniformLocation(all, name);
     gl.useProgram(all);
     gl.uniform2f(at("R"), w, h);
-    gl.uniform1f(at("T"), t);
+    gl.uniform1f(at("T"), t * pace);
     gl.uniform1f(at("L"), level);
     gl.uniform1f(at("K"), kick);
     gl.uniform1f(at("D"), Number(day));
