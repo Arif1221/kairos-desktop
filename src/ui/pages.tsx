@@ -13,15 +13,19 @@ import { remembered, useAsync } from "../lib/useAsync";
 import { useCutOff } from "../lib/online";
 import { totalTime } from "../lib/format";
 import { usePlayer } from "../player/store";
+import { mine } from "../lib/find";
+import { motionOf, useSettings } from "../theme/settings";
 import { useLibrary, type SavedItem, type SortBy } from "../library/store";
-import { AUTO_LISTS, autoPlaylist, blend, stats, taste, type AutoId, type MixId } from "../library/insights";
+import { AUTO_LISTS, autoPlaylist, blend, lastWeek, stats, taste, type AutoId, type MixId } from "../library/insights";
 import { useNav } from "./nav";
 import { toast } from "./toast";
 import { deleteList, inOrder, ManagedList, playlistMenu, renameList, thisHour, useAuto, useMixes } from "./lists";
-import { Art, Artists, confirmed, CardTile, Carousel, QuickPicks, Spinner, TrackList, useMenu } from "./common";
-import { HERO, Soft, StarHero, nameSize, useColoursOf, useMarquee, Wide, type Star } from "./marquee";
+import { Art, Artists, confirmed, CardTile, Carousel, Made, QuickPicks, Spinner, TrackList, useMenu } from "./common";
+import { HERO, Soft, nameSize, useColoursOf, useMarquee, Wide } from "./marquee";
+import { Clock, Crate, hourName, Room, Starts, Summary, Today, type Star, type Start } from "./home";
+import { setZen } from "./zen";
 import { AddSongs, Empty, Unreachable } from "./states";
-import { IClock, IDownload, IEdit, IFolder, IStats, IPlus, IHeart, IHeartFill, IMore, IPlay, IRadio, ISearch, IShuffle, ITrash, IWave } from "./icons";
+import { IClock, IDownload, IEdit, IFolder, IStats, IPlus, IHeart, IHeartFill, IMore, IPlay, IRadio, ISearch, IShuffle, ITrash, IWave, IZen } from "./icons";
 
 /** Long album and artist texts start folded to four lines. */
 function Description({ text, long = 320 }: { text: string; long?: number }) {
@@ -51,7 +55,6 @@ function useForYou() {
   const { last } = t;
   const auto = useAuto();
   const mixes = useMixes();
-  const marquee = useMarquee();
   const [fan, other, ...more] = t.artists;
   // The keys change with your taste, so each shelf loads again when that moves. The old one stays up until then.
   const mix = useAsync(t.songs.length ? `mix:${t.songs.map((s) => s.id)}` : null, async () => {
@@ -66,8 +69,7 @@ function useForYou() {
   const artist = (a: { id: string }) => remembered(`artist:${a.id}`, async () => music.artist(await yt(), a.id));
   const one = useAsync(fan ? `fan:${fan.id}` : null, () => artist(fan));
   const two = useAsync(other ? `fan:${other.id}` : null, () => artist(other));
-  // Marquee's slideshow has room for a few more.
-  const rest = useAsync(marquee && more.length ? `fans:${more.map((a) => a.id)}` : null, async () => (await Promise.allSettled(more.map(artist))).map((p) => (p.status === "fulfilled" ? p.value : undefined)));
+  const rest = useAsync(more.length ? `fans:${more.map((a) => a.id)}` : null, async () => (await Promise.allSettled(more.map(artist))).map((p) => (p.status === "fulfilled" ? p.value : undefined)));
   const pages = [one.data, two.data, ...(rest.data ?? [])];
   const inMix = new Set(mix.data?.map((x) => x.id));
   return {
@@ -99,7 +101,7 @@ export function Home() {
   const [picked, setPicked] = useState(lastTab);
   const [shelves, setShelves] = useState(SHELVES);
   const top = useRef<HTMLDivElement>(null);
-  const marquee = useMarquee();
+  const { liked, known, plays } = useLibrary();
   const cut = useCutOff();
   const kept = useOffline((s) => s.saved);
   const here = useMemo(() => Object.values(kept).sort((a, b) => Number(b.kind === "download") - Number(a.kind === "download") || b.at - a.at).map((x) => x.track), [kept]);
@@ -108,7 +110,7 @@ export function Home() {
     if (res.error) return <Unreachable message={res.error} retry={res.reload} />;
   }
   const hour = new Date().getHours();
-  const part = hour < 12 ? "morning" : hour < 17 ? "afternoon" : "evening";
+  const part = hour < 5 ? "night" : hour < 12 ? "morning" : hour < 17 ? "afternoon" : hour < 22 ? "evening" : "night";
   const once = (list: Card[]) => list.filter((c, i) => list.findIndex((x) => x.id === c.id) === i);
   const byArtist = you.artists.map((a) => ({ ...a, albums: once(a.shelves.flatMap((s) => s.cards.filter((c) => c.kind === "album"))) })).filter((a) => a.albums.length);
   const similar = once(you.artists.flatMap((a) => a.shelves.flatMap((s) => s.cards.filter((c) => c.kind === "artist"))));
@@ -123,20 +125,33 @@ export function Home() {
     lastTab = id;
     setPicked(id);
     setShelves(SHELVES);
-    top.current?.closest(".main")?.scrollTo(0, 0);
   };
+  const { playList } = usePlayer.getState();
+  const mixed = you.mix.length ? you.mix : history;
+  const [daily] = you.mixes;
+  const all = Object.values(known);
+  const covers = new Set<string | undefined>(); // a different one on each record
+  const cover = (list: Track[]) => {
+    const thumb = list.find((t) => t.thumb && !covers.has(t.thumb))?.thumb ?? list[0].thumb;
+    covers.add(thumb);
+    return thumb;
+  };
+  const starts: Start[] = [
+    ...(liked.length ? [{ label: "Liked", thumb: cover(liked), go: () => playList(liked, 0) }] : []),
+    ...(daily ? [{ label: "Daily mix", thumb: cover(daily.yours), go: () => playList(daily.yours, 0, { radio: true }) }] : []),
+    ...(you.repeat.length ? [{ label: "On repeat", thumb: cover(you.repeat), go: () => playList(you.repeat, 0) }] : []),
+    ...(all.length > 1 ? [{ label: "Shuffle", thumb: cover(all), go: () => playList(all, Math.floor(Math.random() * all.length), { shuffle: true }) }] : []),
+    { label: "Zen", icon: <IZen size={20} />, go: () => setZen(true) },
+    ...(all.length ? [] : [{ label: "Import", icon: <IPlus size={20} />, go: () => nav({ name: "import" }) }, { label: "This PC", icon: <IFolder size={20} />, go: () => nav({ name: "localfiles" }) }]),
+  ];
   return (
-    <div className={`page ${marquee ? "mq-home" : ""}`} ref={top}>
-      {marquee && <StarHero stars={you.stars} greeting={<h1>Good {part}</h1>} />}
+    <div className="page home" ref={top}>
+      <Room stars={you.stars} part={part}>
+        {plays.length > 0 && <Today play={mixed.length ? () => playList(mixed, 0, { radio: true }) : undefined} />}
+        <Starts list={starts} />
+      </Room>
       <div className="home-head">
-        {marquee ? <h2>{tab === "explore" ? "From YouTube Music" : tab === "artists" ? "From the artists you play most" : "Jump back in"}</h2> : (
-        <div className="greeting-box">
-          <h1 className="greeting">
-            Good <b>{part}</b>
-          </h1>
-          <p className="muted">{tab === "explore" ? "From YouTube Music" : tab === "artists" ? "From the artists you play most" : "Picked from what you play"}</p>
-        </div>
-        )}
+        <h2>{tab === "explore" ? "From YouTube Music" : tab === "artists" ? "From the artists you play most" : "Jump back in"}</h2>
         {open.length > 1 && (
           <div className="seg" role="tablist" aria-label="Home">
             {open.map(([id, label]) => (
@@ -147,13 +162,13 @@ export function Home() {
       </div>
       {tab === "you" && (
         <>
-          {marquee && history.length > 0 && <Carousel title="">{cards(history.slice(0, 12).map(songCard))}</Carousel>}
+          {history.length > 0 && <Crate tracks={history.slice(0, 14)} />}
+          {plays.length > 0 && <Summary />}
           {cut && here.length > 0 && <QuickPicks title="On this PC" tracks={here} short={8} />}
-          {!marquee && history.length > 0 && <div className="recent"><QuickPicks title="Jump back in" tracks={history.slice(0, 8)} /></div>}
           {you.mixes.length + you.auto.length > 0 && (
             <Carousel title="Your auto playlists">
-              {you.mixes.map((m) => <CardTile key={m.id} card={{ kind: "playlist", id: m.id, title: m.title, subtitle: `${m.artist} and more`, thumb: m.seed.thumb }} onOpen={() => nav({ name: "mix", id: m.id })} />)}
-              {you.auto.map((a) => <CardTile key={a.id} card={{ kind: "playlist", id: a.id, title: a.title, subtitle: `${a.tracks.length} songs`, thumb: a.tracks[0].thumb }} onOpen={() => nav({ name: "auto", id: a.id })} />)}
+              {you.mixes.map((m) => <CardTile key={m.id} card={{ kind: "playlist", id: m.id, title: m.title, subtitle: `${m.artist} and more`, thumb: m.seed.thumb }} cover={<Made pics={[m.seed.thumb]} mark={m.title} />} onOpen={() => nav({ name: "mix", id: m.id })} />)}
+              {you.auto.map((a) => <CardTile key={a.id} card={{ kind: "playlist", id: a.id, title: a.title, subtitle: `${a.tracks.length} songs`, thumb: a.tracks[0].thumb }} cover={<Made pics={a.tracks.map((t) => t.thumb)} />} onOpen={() => nav({ name: "auto", id: a.id })} />)}
             </Carousel>
           )}
           <div className="home-pair">
@@ -230,6 +245,7 @@ export function Search({ q }: { q: string }) {
 function SearchResultsPage({ q }: { q: string }) {
   const [tab, setTab] = useState<Tab>("top");
   const [extra, setExtra] = useState<Record<string, (Track | Card)[]>>({});
+  const [all, setAll] = useState(false);
   const res = useAsync(q ? `search:${q}` : null, async () => music.search(await yt(), q));
   const kindOf: Record<string, "song" | "video" | "album" | "artist" | "playlist"> = {
     songs: "song", videos: "video", albums: "album", artists: "artist", playlists: "playlist",
@@ -243,9 +259,18 @@ function SearchResultsPage({ q }: { q: string }) {
     return true;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [q, tab]);
+  const lib = useLibrary(), files = useLocalFiles((s) => s.songs);
+  const own = useMemo(() => mine(q, [...files, ...lib.liked, ...lib.playlists.flatMap((p) => p.tracks), ...lib.history]), [q, files, lib]);
+  const yours = own.length > 0 && (
+    <section className="shelf">
+      <h2>In your library</h2>
+      <TrackList tracks={own.slice(0, all ? undefined : 4)} onPlay={(i) => usePlayer.getState().playList(own, i)} />
+      {own.length > 4 && !all && <button className="link more-link" onClick={() => setAll(true)}>Show all {own.length}</button>}
+    </section>
+  );
   if (!q) return <div className="page"><Empty icon={ISearch} title="Search YouTube Music" text="Songs, albums, artists and playlists." /></div>;
-  if (res.loading && !res.data) return <Spinner />;
-  if (res.error) return <Unreachable message={res.error} retry={res.reload} />;
+  if (res.loading && !res.data) return yours ? <div className="page"><h1 className="greeting">Results for <b>{q}</b></h1>{yours}<Spinner /></div> : <Spinner />;
+  if (res.error) return yours ? <div className="page">{yours}<Unreachable message={res.error} retry={res.reload} /></div> : <Unreachable message={res.error} retry={res.reload} />;
   const base = res.data!;
   const r = {
     songs: [...base.songs, ...((extra.songs ?? []) as Track[])],
@@ -254,7 +279,7 @@ function SearchResultsPage({ q }: { q: string }) {
     artists: [...base.artists, ...((extra.artists ?? []) as Card[])],
     playlists: [...base.playlists, ...((extra.playlists ?? []) as Card[])],
   };
-  const nothing = !r.songs.length && !r.videos.length && !r.albums.length && !r.artists.length && !r.playlists.length;
+  const nothing = !own.length && !r.songs.length && !r.videos.length && !r.albums.length && !r.artists.length && !r.playlists.length;
   if (nothing && base.missing) return <Unreachable message="Part of this search didn't load." retry={res.reload} />;
   if (nothing) return <div className="page"><Empty icon={ISearch} title={`Nothing found for “${q}”`} text="Check the spelling, or try just the artist or the song's name." /></div>;
   const tabs: [Tab, string, number][] = [
@@ -274,7 +299,7 @@ function SearchResultsPage({ q }: { q: string }) {
   );
   return (
     <div className="page">
-      <h1>Results for “{q}”</h1>
+      <h1 className="greeting">Results for <b>{q}</b></h1>
       {base.missing && <p className="muted">Some results didn't load. <button className="link more-link" onClick={res.reload}>Try again</button></p>}
       <div className="tabs" role="tablist">
         {tabs
@@ -287,18 +312,16 @@ function SearchResultsPage({ q }: { q: string }) {
       </div>
       {tab === "top" && (
         <>
-          {r.songs.length > 0 && (
-            <section className="shelf">
-              <h2>Songs</h2>
-              <TrackList tracks={r.songs.slice(0, 6)} onPlay={(i) => usePlayer.getState().playList(r.songs, i, { radio: true })} />
-            </section>
-          )}
-          {r.videos.length > 0 && (
-            <section className="shelf">
-              <h2>Videos</h2>
-              <TrackList tracks={r.videos.slice(0, 5)} showAlbum={false} onPlay={(i) => usePlayer.getState().playList(r.videos, i, { radio: true })} />
-            </section>
-          )}
+          <div className="find-top">
+            {base.lead && <section className="shelf find-lead"><h2>Top result</h2><CardTile card={base.lead} /></section>}
+            {base.top.length > 0 && (
+              <section className="shelf">
+                <h2>Best matches</h2>
+                <TrackList tracks={base.top} showAlbum={!base.lead} onPlay={(i) => usePlayer.getState().playList(base.top, i, { radio: true })} />
+              </section>
+            )}
+          </div>
+          {yours}
           {r.artists.length > 0 && (
             <Carousel title="Artists">
               {r.artists.map((c) => (
@@ -332,15 +355,22 @@ function SearchResultsPage({ q }: { q: string }) {
   );
 }
 
-export function Hero({ thumb, kind, title, meta, children, round }: { thumb?: string; kind: string; title: string; meta: ReactNode; children?: ReactNode; round?: boolean }) {
+/** The top of a list: its sleeve with the record half out, which turns while one of its songs plays. The icon stands in for a cover. */
+export function Hero({ thumb, kind, title, meta, children, songs, icon }: { thumb?: string; kind: string; title: string; meta: ReactNode; children?: ReactNode; songs: Track[]; icon?: ReactNode }) {
   useColoursOf(thumb);
+  const now = usePlayer((s) => (s.playing ? s.queue[s.index]?.id : undefined));
+  const on = useMemo(() => !!now && songs.some((t) => t.id === now), [now, songs]);
+  const moves = useSettings((s) => motionOf(s) !== "off");
   return (
     <header className="hero">
       {thumb && <Soft src={picture(thumb, 96, undefined, 1)!} />}
-      <Art src={thumb} size={300} className="hero-art" round={round} />
+      <div className="hr-set">
+        <div className={`hm-out ${on && moves ? "on" : ""}`} aria-hidden="true"><span className="hm-disc">{icon ? <i /> : <Art small round src={thumb} size={120} />}</span></div>
+        {thumb || !icon ? <Art src={thumb} size={300} className="hero-art" /> : <div className="art hero-art blank">{icon}</div>}
+      </div>
       <div className="hero-text">
         <div className="eyebrow">{kind}</div>
-        <h1 title={title}>{title}</h1>
+        <h1 title={title} className={nameSize(title)}>{title}</h1>
         <div className="hero-meta">{meta}</div>
         <div className="hero-actions">{children}</div>
       </div>
@@ -382,7 +412,7 @@ export function LocalFiles() {
     : songs;
   return (
     <div className="page">
-      <Hero thumb={songs.find((t) => t.thumb)?.thumb} kind="On this PC" title="Music on this PC" meta={<span>{songs.length === 1 ? "1 song" : `${songs.length} songs`} in {folders.length === 1 ? "1 folder" : `${folders.length} folders`}</span>}>
+      <Hero songs={songs} icon={<IFolder size={24} />} thumb={songs.find((t) => t.thumb)?.thumb} kind="On this PC" title="Music on this PC" meta={<span>{songs.length === 1 ? "1 song" : `${songs.length} songs`} in {folders.length === 1 ? "1 folder" : `${folders.length} folders`}</span>}>
         <PlayButtons tracks={shown} />
         <button className="btn" onClick={() => void addFolder().catch((e) => toast(`Couldn't read that folder: ${e}`))}>
           <IPlus size={16} /> Add a folder
@@ -451,6 +481,7 @@ export function Collection({ kind, id }: { kind: "album" | "playlist"; id: strin
   return (
     <div className="page">
       <Hero
+        songs={c.tracks}
         thumb={c.thumb}
         kind={kind === "album" ? "Album" : "Playlist"}
         title={c.title}
@@ -584,7 +615,7 @@ export function Liked() {
   const liked = useLibrary((s) => s.liked);
   return (
     <div className="page">
-      <Hero thumb={liked[0]?.thumb} kind="Your library" title="Liked songs" meta={<span>{liked.length} songs · {totalTime(liked.map((t) => t.duration))}</span>}>
+      <Hero songs={liked} icon={<IHeartFill size={24} />} thumb={liked[0]?.thumb} kind="Your library" title="Liked songs" meta={<span>{liked.length} songs · {totalTime(liked.map((t) => t.duration))}</span>}>
         <PlayButtons tracks={liked} />
         <DownloadButton tracks={liked} />
       </Hero>
@@ -598,7 +629,7 @@ export function History() {
   const clear = useLibrary((s) => s.clearHistory);
   return (
     <div className="page">
-      <Hero thumb={history[0]?.thumb} kind="Your library" title="Recently played" meta={<span>{history.length} songs</span>}>
+      <Hero songs={history} icon={<IClock size={24} />} thumb={history[0]?.thumb} kind="Your library" title="Recently played" meta={<span>{history.length} songs</span>}>
         <PlayButtons tracks={history} />
         {history.length > 0 && (
           <button className="btn ghost" onClick={async () => (await confirmed("Clear your listening history?", "This empties Recently played. Your stats stay.", "Clear")) && clear()}>
@@ -625,6 +656,7 @@ export function LocalPlaylist({ id }: { id: string }) {
   return (
     <div className="page">
       <Hero
+        songs={pl.tracks}
         thumb={pl.tracks[0]?.thumb}
         kind="Your playlist"
         title={pl.name}
@@ -694,8 +726,7 @@ export function LocalPlaylist({ id }: { id: string }) {
 
 /** Your Library: liked songs, auto playlists, what you saved and your own playlists. */
 export function Library() {
-  const { liked, history, saved, playlists, plays, known } = useLibrary();
-  const downloadCount = useOffline((s) => Object.values(s.saved).filter((x) => x.kind === "download").length);
+  const { liked, saved, playlists, plays, known } = useLibrary();
   const go = useNav((s) => s.go);
   const [find, setFind] = useState("");
   const [sort, setSort] = useState<"added" | "name" | "size">("added");
@@ -712,15 +743,6 @@ export function Library() {
   const mine = inOrder(
     playlists.filter((p) => has(p.name)).sort((a, b) => (sort === "name" ? byName(a.name, b.name) : sort === "size" ? b.tracks.length - a.tracks.length : b.created - a.created)),
   );
-  const tile = (title: string, sub: string, onClick: () => void, icon: ReactNode) => (
-    <button className="lib-tile" onClick={onClick} key={title + sub}>
-      <span className="lib-icon">{icon}</span>
-      <span className="t-text">
-        <span className="t-title">{title}</span>
-        <span className="t-artists">{sub}</span>
-      </span>
-    </button>
-  );
   const kinds: [SavedItem["kind"], string][] = [
     ["album", "Saved albums"],
     ["playlist", "Saved playlists"],
@@ -728,13 +750,8 @@ export function Library() {
   ];
   return (
     <div className="page">
-      <h1 className="greeting">
-        Your <b>library</b>
-      </h1>
-      <div className="tabs lib-actions">
-        <button className="btn" onClick={() => go({ name: "import" })}>
-          <IPlus size={16} /> Import a playlist
-        </button>
+      <div className="pg-head">
+        <h1 className="greeting">Your library</h1>
         <input className="text-input" type="search" placeholder="Find in your library" aria-label="Find in your library" value={find} onChange={(e) => setFind(e.target.value)} />
         <select className="select" aria-label="Sort" value={sort} onChange={(e) => setSort(e.target.value as typeof sort)}>
           <option value="added">Newest first</option>
@@ -742,13 +759,14 @@ export function Library() {
           <option value="size">Most songs first</option>
         </select>
       </div>
-      {!find.trim() && <div className="lib-grid">
-        {tile("Liked songs", `${liked.length} songs`, () => go({ name: "liked" }), <IHeartFill size={24} />)}
-        {tile("Recently played", `${history.length} songs`, () => go({ name: "history" }), <IClock size={24} />)}
-        {tile("Downloads", `${downloadCount === 1 ? "1 song" : `${downloadCount} songs`} on this PC`, () => go({ name: "downloads" }), <IDownload size={24} />)}
-        {tile("Music on this PC", "Folders you added", () => go({ name: "localfiles" }), <IFolder size={24} />)}
-        {tile("Stats", "What you listen to", () => go({ name: "stats" }), <IStats size={24} />)}
-      </div>}
+      {!find.trim() && <Starts list={[
+        { label: "Liked songs", icon: <IHeartFill size={26} />, go: () => go({ name: "liked" }) },
+        { label: "Recent", icon: <IClock size={26} />, go: () => go({ name: "history" }) },
+        { label: "Downloads", icon: <IDownload size={26} />, go: () => go({ name: "downloads" }) },
+        { label: "This PC", icon: <IFolder size={26} />, go: () => go({ name: "localfiles" }) },
+        { label: "Stats", icon: <IStats size={26} />, go: () => go({ name: "stats" }) },
+        { label: "Import", icon: <IPlus size={26} />, go: () => go({ name: "import" }) },
+      ]} />}
       {!find.trim() && made.length > 0 && (
         <Carousel title="Made for you">
           {made.map((m) => <CardTile key={m.id} card={{ kind: "playlist", ...m }} onOpen={m.open} />)}
@@ -794,7 +812,7 @@ export function Mix({ id }: { id: MixId }) {
   const tracks = blend([m.yours, more.data ?? []], new Set(), 40);
   return (
     <div className="page">
-      <Hero thumb={m.seed.thumb} kind="Made from your listening" title={m.title} meta={<span>{m.artist} and more, new every day · {tracks.length === 1 ? "1 song" : `${tracks.length} songs`}</span>}>
+      <Hero songs={tracks} thumb={m.seed.thumb} kind="Made from your listening" title={m.title} meta={<span>{m.artist} and more, new every day · {tracks.length === 1 ? "1 song" : `${tracks.length} songs`}</span>}>
         <PlayButtons tracks={tracks} />
         <button className="btn" onClick={() => (useLibrary.getState().saveAsPlaylist(m.title, tracks), toast("Saved as one of your playlists"))}>
           Save as playlist
@@ -813,7 +831,7 @@ export function AutoList({ id }: { id: AutoId }) {
   const tracks = autoPlaylist(id, plays, known, liked);
   return (
     <div className="page">
-      <Hero thumb={tracks[0]?.thumb} kind="Made from your listening" title={meta.title} meta={<span>{meta.about} · {tracks.length} songs</span>}>
+      <Hero songs={tracks} thumb={tracks[0]?.thumb} kind="Made from your listening" title={meta.title} meta={<span>{meta.about} · {tracks.length} songs</span>}>
         <PlayButtons tracks={tracks} />
         {tracks.length > 0 && (
           <button className="btn" onClick={() => (useLibrary.getState().saveAsPlaylist(meta.title, tracks), toast("Saved as one of your playlists"))}>
@@ -831,51 +849,48 @@ export function Stats() {
   const { plays, known } = useLibrary();
   const go = useNav((s) => s.go);
   const st = stats(plays, known);
+  if (!st.plays) return <div className="page"><h1 className="greeting">Your stats</h1><Empty icon={IWave} title="No stats yet" text="Play some music and they start here. Everything stays on this PC."><button className="btn primary" onClick={() => go({ name: "home" })}>Find something to play</button></Empty></div>;
+  const { hours, minutes } = lastWeek(plays, known);
   const max = Math.max(1, ...st.week.map((d) => d.minutes));
-  const hours = Math.floor(st.minutes / 60);
+  const h = Math.floor(st.minutes / 60);
+  const songs = Object.values(known);
+  const played = new Map(st.topSongs.map((x) => [x.track.id, x.plays]));
   return (
     <div className="page">
-      <h1 className="greeting">
-        Your <b>stats</b>
-      </h1>
-      {!st.plays ? <Empty icon={IWave} title="No stats yet" text="Play some music and they start here. Everything stays on this PC."><button className="btn primary" onClick={() => go({ name: "home" })}>Find something to play</button></Empty> : (<>
-      <div className="stat-row">
-        <div className="stat"><b>{hours ? `${hours} h ${st.minutes % 60} min` : `${st.minutes} min`}</b><span>listened</span></div>
-        <div className="stat"><b>{st.plays}</b><span>plays</span></div>
-        <div className="stat"><b>{st.songs}</b><span>different songs</span></div>
-        <div className="stat"><b>{st.streak} {st.streak === 1 ? "day" : "days"}</b><span>listening streak</span></div>
-      </div>
-      <section className="shelf">
-        <h2>The last 7 days</h2>
-        <div className="week" role="img" aria-label={st.week.map((d) => `${d.label} ${d.minutes} minutes`).join(", ")}>
-          {st.week.map((d, i) => (
-            <div key={i} className="week-day">
-              <div className="week-bar" style={{ height: `${Math.max(3, (d.minutes / max) * 100)}%` }} title={`${d.minutes} min`} />
-              <span>{d.label}</span>
-            </div>
-          ))}
-        </div>
-      </section>
-      {st.topSongs.length > 0 && (
+      <h1 className="greeting">You've played <b>{(h ? `${h} h ${st.minutes % 60} min` : `${st.minutes} min`).replaceAll(" ", "\u00a0")}</b> of music</h1>
+      <p className="st-facts"><span><b>{st.plays}</b> plays</span><span><b>{st.songs}</b> different songs</span>{st.streak > 1 && <span><b>{st.streak} days</b> in a row</span>}</p>
+      <div className="st-week">
         <section className="shelf">
-          <h2>Top songs</h2>
-          <TrackList tracks={st.topSongs.map((x) => x.track)} showArt />
-        </section>
-      )}
-      {st.topArtists.length > 0 && (
-        <section className="shelf">
-          <h2>Top artists</h2>
-          <div className="chips-wrap">
-            {st.topArtists.map((a) => (
-              <button key={a.name} className="chip" disabled={!a.id} onClick={() => a.id && go({ name: "artist", id: a.id })}>
-                {a.name} · {a.plays}
-              </button>
+          <h2>The last 7 days</h2>
+          <div className="week" role="img" aria-label={st.week.map((d) => `${d.label} ${d.minutes} minutes`).join(", ")}>
+            {st.week.map((d, i) => (
+              <div key={i} className="week-day">
+                <b>{d.minutes || ""}</b>
+                <div className="week-bar" style={{ flexGrow: d.minutes / max }} />
+                <span>{d.label}</span>
+              </div>
             ))}
           </div>
         </section>
+        {minutes > 0 && (
+          <section className="shelf st-clock">
+            <h2>Mostly around {hourName(hours.indexOf(Math.max(...hours)))}</h2>
+            <Clock hours={hours} />
+          </section>
+        )}
+      </div>
+      {st.topArtists.length > 0 && (
+        <section className="shelf">
+          <h2>Top artists</h2>
+          <Starts list={st.topArtists.map((a) => ({ label: a.name, note: `${a.plays} plays`, thumb: songs.find((t) => t.thumb && t.artists.some((x) => (a.id ? x.id === a.id : x.name === a.name)))?.thumb, go: () => go(a.id ? { name: "artist", id: a.id } : { name: "search", q: a.name }) }))} />
+        </section>
       )}
-      </>)}
-      
+      {st.topSongs.length > 0 && (
+        <section className="shelf">
+          <h2>Top songs</h2>
+          <TrackList tracks={st.topSongs.map((x) => x.track)} showArt note={(t) => `${played.get(t.id)} plays`} />
+        </section>
+      )}
     </div>
   );
 }

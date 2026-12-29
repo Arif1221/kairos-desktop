@@ -2,6 +2,8 @@
 // What stands still in a moving one (grass, leaves, houses) is painted once, with great care, on up to two sheets (A and B). Wind and light then move over it cheaply.
 // Small things that fly (petals, leaves, a mill's vanes) are the `bits`: spot() says where each one is (its middle and half its size; v is passed on), bit() draws it there.
 
+import { MORE, MORE_NAMES } from "./moreArt.ts";
+
 type Colour = readonly [light: number, rich: number, turn: number];
 type Place = { colours: readonly Colour[]; code: string; sheets?: number; bits?: number };
 
@@ -40,6 +42,8 @@ vec3 grass(float x, float d, float size, float grow) {
   }
   return g;
 }
+// The grass that stands in front of whatever is on it: how high it comes. Nothing meets the ground in a straight line.
+float tuft(float x, float size) { float v = 0.; for (int i = 0; i < 2; i++) { float w = x / size * (3.2 + float(i) * 1.7) + float(i) * 5.3, k = floor(w); v = max(v, size * (.25 + .75 * hash(vec2(k, 60.))) * pow(1. - abs(fract(w) * 2. - 1.), .7)); } return v; }
 // Flower heads in that grass: how round (x), which one (y), is there one (z).
 vec3 heads(float x, float d, float size, float grow, float few) {
   vec3 g = vec3(0); float step_ = grow * .9 * size, first = max(floor(log(1. + grow * max(d - size, 0.)) / step_), 0.);
@@ -248,6 +252,7 @@ vec4 sheet(int n, vec2 uv, vec2 p) {
   vec2 m = p - vec2(MILL.x, SKYLINE - .02); float up = m.y / (MILL.y - SKYLINE + .02); // the mill's tower
   if (up > 0. && up < 1.) { float wide = mix(.062, .012, up), t = abs(abs(m.x) - wide) - .0022; float rung = fract(up * 6.), z = abs(abs(m.x) - wide * abs(rung * 2. - 1.)) - .0012; t = min(t, min(z, abs(rung - .5) * .055 - .001 + step(wide, abs(m.x)))); t = min(t, abs(m.x) - .0012); float on = ink(t); if (on > 0.) c = vec4(mix(c.rgb, vec3(.09, .03, .025), c.a > 0. ? on : 1.), max(c.a, on)); }
   vec3 g = grass(p.x, d, .013, 9.); if (g.z > 0.) c = vec4(mix(vec3(.045, .02, .018), vec3(.4, .16, .06), g.x * (.3 + .55 * exp(-d * 9.) + .35 * clouds(vec2(p.x * 4., d * 14.), 3)) + (g.y - .5) * .12) + vec3(.62, .25, .06) * smoothstep(.55, 1., g.x) * (.12 + .7 * exp(-d * 11.)) * g.y, 1.);
+  c.rgb *= 1. - .6 * exp(-max(HUT.y - p.y, 0.) * 55.) * smoothstep(.36, .2, abs(p.x - HUT.x - .07)); vec4 turf = c;
   vec2 q = (p - HUT) / .3; // the house: a gable towards us, its long side to the right
   float side = box(q - vec2(.44, .27), vec2(.3, .27)), front = max(max(abs(q.x + .17) - .31, -q.y), q.y - .54), gable = max(dot(vec2(abs(q.x + .17), q.y - 1.02), normalize(vec2(.5, .36))), .5 - q.y);
   float sag = .03 * sin((q.x - .1) * 3.4), roof = max(max(q.y - (1.02 - sag - .07 * smoothstep(-.17, .8, q.x)), .5 - q.y), max(-(q.x + .17 - (1.02 - q.y) * .72 * .98), q.x - (.8 + (1. - q.y) * .06)));
@@ -262,6 +267,7 @@ vec4 sheet(int n, vec2 uv, vec2 p) {
   float lorry = min(min(box(k - vec2(.0, .42), vec2(.26, .2)), box(k - vec2(-.06, .74), vec2(.17, .14))), min(box(k - vec2(.62, .36), vec2(.36, .16)), box(k - vec2(-.34, .36), vec2(.12, .13)) - .02)); if (lorry < 0.) c = vec4(mix(vec3(.17, .07, .045), vec3(.72, .33, .13), .25 * step(.55, k.y) + smoothstep(.022, .0, -lorry) * smoothstep(.2, .5, k.y) + .3 * smoothstep(.2, .55, k.y) * step(.3, k.x)), 1.);
   if (box(k - vec2(-.06, .75), vec2(.12, .085)) < 0.) c = vec4(.75, .33, .1, 1.);
   float wheel = min(length(k - vec2(-.24, .14)), length(k - vec2(.72, .14))); if (wheel < .16) c = vec4(vec3(.03, .018, .016) + .1 * step(wheel, .06), 1.);
+  if (p.y < HUT.y + tuft(p.x, .017) && k.y > 1. || p.y < .205 + tuft(p.x, .02) || p.y < HUT.y + tuft(p.x, .017) && abs(k.x) > 1.05) c = turf;
   return c;
 }
 vec3 sky(vec2 p) {
@@ -403,7 +409,7 @@ vec4 sheet(int n, vec2 uv, vec2 p) {
   return c;
 }
 vec3 scene(vec2 uv, vec2 p) {
-  vec3 c = mix(vec3(.42, .64, 1.), vec3(.1, .32, .9), smoothstep(.0, .9, p.y)); vec2 roll = vec2(clouds(p * 3.4 + T * .04, 2), clouds(p * 3.4 + 9. - T * .03, 2)) - .5;
+  vec3 c = mix(vec3(.72, .83, .93), vec3(.2, .43, .72), smoothstep(.1, 1., p.y)); vec2 roll = vec2(clouds(p * 3.4 + T * .04, 2), clouds(p * 3.4 + 9. - T * .03, 2)) - .5;
   vec2 far = p - vec2(HALF * .2, .82); float r = length(far), disc = smoothstep(.1505, .1495, r); vec2 tilt = spin(-.42) * far; // another world, there by day too
   float lit = smoothstep(-.11, .13, dot(far, vec2(-.6, .75))), bands = 0., storm = 0.; if (r < .152) { vec2 z = tilt / .15; z.x = asin(clamp(z.x / sqrt(max(1. - z.y * z.y, .02)), -1., 1.)) + T * .01; float curl = clouds(z * vec2(2.2, 9.), 4); bands = clouds(vec2(z.x * .9 + curl * 1.6, z.y * 7. + curl * 1.5 + 4.), 4); storm = smoothstep(.16, .05, length((z - vec2(.34 + T * .01, -.34)) * vec2(1., 2.1)) + .04 * curl); }
   vec3 world = mix(c, mix(mix(mix(vec3(.56, .5, .66), vec3(.96, .8, .68), smoothstep(.34, .5, bands)), vec3(1., .96, .9), smoothstep(.5, .68, bands)), mix(C[4], vec3(1., .72, .56), .5), storm * .8) * (.62 + .45 * smoothstep(-.08, .13, dot(far, vec2(-.6, .75)))), .16 + .66 * lit); float ringR = length(tilt * vec2(1., 4.6)), ring = smoothstep(.2, .204, ringR) * smoothstep(.285, .28, ringR) * (.12 + .88 * noise(vec2(ringR * 120., 1.)) * (.6 + .4 * noise(vec2(ringR * 420., 4.)))) * smoothstep(.0015, .004, abs(ringR - .257));
@@ -704,11 +710,13 @@ vec4 sheet(int n, vec2 uv, vec2 p) { // B: a tower of cloud. A: the country unde
   if (d > -.02 && g.z > 0.) { c = vec4(mix(vec3(.02, .03, .03), vec3(.32, .35, .23), g.x * (.4 + .8 * exp(-d * 8.) + .4 * clouds(vec2(p.x * 5., d * 18.), 3))) + .05 * (g.y - .5) * g.x, 1.);
     float lane = abs(p.x - .16 + d * .9 + .09 * sin(d * 11.)) - .004 - d * .13; if (lane < .012 * (noise(p * 50.) - .3)) { float rut = smoothstep(1., .0, abs(abs(lane / (.004 + d * .13) + 1.) - .5) * 3.4); c = vec4(mix(mix(vec3(.07, .06, .055), vec3(.24, .2, .17), clouds(p * vec2(60., 130.), 4)), mix(vec3(.3, .33, .4), vec3(.62, .5, .42), exp(-d * 14.)), rut * smoothstep(.3, .75, clouds(vec2(p.x * 8., d * 26.), 3)) * .6), 1.); } }
   for (int i = 0; i < UPTO(7); i++) { float f = float(i), at = i < 4 ? -.62 + f * .052 : .5 + (f - 4.) * .085, high = (.15 + .1 * hash(vec2(f, 5.))) * (i < 4 ? .8 : 1.); vec2 t = fir((p - vec2(at, EDGE - .035)) / high, f * 5.3); if (t.x > 0.) c = vec4(mix(vec3(.01, .014, .018), vec3(.1, .13, .14), t.y * t.y), 1.); }
+  c.rgb *= 1. - .55 * exp(-max(EDGE - .035 - p.y, 0.) * 70.) * smoothstep(.16, .08, abs(p.x + .32)) * step(p.y, EDGE - .03); vec4 turf = c;
   vec2 q = (p - vec2(-.33, EDGE - .035)) / .11; // a farmhouse, someone's up
   float gable = max(abs(q.x + .42) - .4, max(-q.y, q.y - 1.05 + abs(q.x + .42) * 1.1)), side = box(q - vec2(.45, .3), vec2(.48, .3)), roof = max(max(.56 - q.y, q.y - 1.05), max(-.42 + (1.05 - q.y) * .9 - q.x, q.x - .98));
   float board = .8 + .25 * step(.14, fract(q.y * 15.)) - .25 * noise(vec2(q.x * 4., floor(q.y * 15.))); if (side < 0.) c = vec4(vec3(.2, .19, .2) * board, 1.); if (gable < 0.) c = vec4(vec3(.36, .33, .32) * board, 1.);
   if (roof < 0.) c = vec4(vec3(.15, .14, .17) * (.7 + .5 * hash(floor(vec2(q.x * 15. + .5 * mod(floor(q.y * 22.), 2.), q.y * 22.)))), 1.); if (box(q - vec2(.6, 1.12), vec2(.07, .17)) < 0.) c = vec4(.09, .08, .09, 1.);
   if (q.y > .5 && q.y < 1.1 && abs(q.y - 1.08 + abs(q.x + .42) * 1.1) < .035) c = vec4(.5, .45, .42, 1.);
+  if (p.y < EDGE - .035 + tuft(p.x, .012)) c = turf;
   float post = abs(fract(p.x * 13.) - .5) / 13.; if (p.y < EDGE - .02 && p.y > EDGE - .075 && abs(p.x - .13) > .07 && abs(p.x + .33) > .13) if (post < .0018 || abs(p.y - EDGE + .036) < .0013 || abs(p.y - EDGE + .053) < .0013) c = vec4(vec3(.24, .22, .21) * (.6 + .7 * noise(p * vec2(200., 60.))), 1.); // a fence
   return c;
 }
@@ -738,10 +746,11 @@ vec4 bit(float f, vec4 v, vec2 p) {
   vec2 q = (p - v.xy) / vec2(.0007 + .0011 * v.z, .012 + .034 * v.z); return put(vec4(0), LIT, smoothstep(1., .2, abs(q.x)) * smoothstep(1., -.8, q.y) * smoothstep(-1., -.9, q.y) * (.07 + .17 * v.z));
 }`,
   },
+  ...MORE,
 } as const satisfies Record<string, Place>;
 
 export type PlaceId = keyof typeof PLACES;
-export const PLACE_NAMES: Record<PlaceId, string> = { meadow: "Petal gramophone", grove: "Lantern stag", farm: "Record mill", above: "Cloud whales", cliff: "Balloon cliff", ribbon: "Endless story", cafe: "Carp café", dandelion: "Dandelion moon", study: "Desk by the window", camp: "Tent in the rain", thunder: "Distant thunder" };
+export const PLACE_NAMES: Record<PlaceId, string> = { meadow: "Petal gramophone", grove: "Lantern stag", farm: "Record mill", above: "Cloud whales", cliff: "Balloon cliff", ribbon: "Endless story", cafe: "Carp café", dandelion: "Dandelion moon", study: "Desk by the window", camp: "Tent in the rain", thunder: "Distant thunder", ...MORE_NAMES };
 
 /** The ones that stay still. */
 export const PLACE_STILLS = {

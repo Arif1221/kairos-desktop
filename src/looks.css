@@ -15,10 +15,6 @@
 [data-template="studio"] .search:focus-within { border-color: rgb(var(--accent)); }
 [data-template="studio"] .greeting { font-size: 36px; font-weight: 750; letter-spacing: -0.025em; }
 [data-template="studio"] :is(.shelf, .page) h2 { font-weight: 700; letter-spacing: -0.012em; }
-[data-template="studio"] .recent .quickpicks { gap: 12px; }
-[data-template="studio"] .recent .qp { background: rgb(var(--text) / calc(0.09 * var(--up))); border-radius: 12px; }
-[data-template="studio"] .recent .qp:hover { background: rgb(var(--text) / calc(0.16 * var(--up))); }
-[data-template="studio"] .recent .qp-art { width: 62px; }
 [data-template="studio"] .home-pair > .shelf { margin: 0; padding: 18px 18px 12px; border-radius: 16px; background: rgb(var(--text) / calc(0.055 * var(--up))); }
 [data-template="studio"] .carousel { grid-auto-columns: 164px; }
 [data-template="studio"] .track { min-height: 52px; }
@@ -60,9 +56,6 @@
 [data-template="sleeve"] .brand { gap: 8px; }
 [data-template="sleeve"] .brand .side-toggle { order: -1; margin: 0; }
 [data-template="sleeve"] .narrow .side-toggle { display: none; }
-[data-template="sleeve"] .recent .quickpicks { grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; }
-[data-template="sleeve"] .recent .qp { border-radius: 14px; }
-[data-template="sleeve"] .recent .qp-art { width: 60px; }
 [data-template="sleeve"] .carousel { grid-auto-columns: 176px; }
 
 /* The next song, in one line under Sleeve's controls */

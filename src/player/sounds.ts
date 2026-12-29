@@ -1,12 +1,11 @@
-// Sounds to mix with the music: real recordings (RECORDED), and the rest made here from noise and sine waves.
-// Each is one or more stereo loops: beds of noise fade over their own seam, and single sounds run on past the end into the start.
-// The loops of one sound have different lengths, so that together they hardly ever repeat.
+// Sounds to mix with the music, the moods they make, and the spaces a song can ring in.
+// Each sound is one or more stereo loops of different lengths, so that together they hardly ever repeat.
 
 export const SOUNDS = { rain: "Rain", thunder: "Thunder", waves: "Waves", wind: "Wind", fire: "Fire", night: "Crickets", train: "Train", vinyl: "Vinyl crackle", hum: "Brown noise", forest: "Forest rain", storm: "Storm", stream: "Stream", birds: "Birds", drizzle: "Light rain", window: "Window rain", tent: "Tent rain", white: "White noise", green: "Green noise", piano: "Soft piano", guitar: "Soft guitar", pad: "Warm pads", lofi: "Lofi beats", pines: "Wind in pines", woods: "Woodland", murmur: "Café", boat: "Boat ropes", plane: "Plane cabin" };
 export type SoundId = keyof typeof SOUNDS;
 export const SOUND_IDS = Object.keys(SOUNDS) as SoundId[];
-/** Real recordings (public/sounds, credits in the settings), with the seconds of each that go round; the second one of a sound is `<id>1`. A file starts LEAD earlier and runs on past the end, so it loops without a gap. */
-export const RECORDED: Partial<Record<SoundId, number[]>> = { rain: [50], thunder: [75, 50], waves: [50], wind: [14.839938], fire: [25.537583, 26.496875], night: [49.320625], train: [7.23975], hum: [19.678], storm: [25.663667], stream: [50], birds: [50], drizzle: [26], window: [50], tent: [50], green: [8.971042], piano: [132.413792], guitar: [124.041], pad: [157.607583], lofi: [120.001], pines: [51.935771], woods: [50], murmur: [12.820771], boat: [40.602771], plane: [54.840833] };
+/** The files (public/sounds): recordings, credited in the settings, and three made from noise. With the seconds of each that go round; the second one of a sound is `<id>1`. A file starts LEAD earlier and runs on past the end, so it loops without a gap. */
+export const RECORDED: Record<SoundId, number[]> = { white: [30], vinyl: [18, 29], forest: [32, 39, 27, 43], rain: [50], thunder: [75, 50], waves: [50], wind: [14.839938], fire: [25.537583, 26.496875], night: [49.320625], train: [7.23975], hum: [19.678], storm: [25.663667], stream: [50], birds: [50], drizzle: [26], window: [50], tent: [50], green: [8.971042], piano: [132.413792], guitar: [124.041], pad: [157.607583], lofi: [120.001], pines: [51.935771], woods: [50], murmur: [12.820771], boat: [40.602771], plane: [54.840833] };
 export const LEAD = 0.3;
 /** How loud each one is by itself (LUFS), between how big and small speakers play it; wind and waves by their gusts. */
 const LOUD: Record<SoundId, number> = { rain: -18.5, thunder: -19.1, waves: -12.0, wind: -17.5, fire: -20.7, night: -24.1, train: -19.9, vinyl: -25.6, hum: -21.9, forest: -16.8, storm: -19.1, stream: -19.2, birds: -21.9, drizzle: -22.4, window: -23.1, tent: -20.4, white: -21.6, green: -20.9, piano: -22.9, guitar: -24.3, pad: -23.8, lofi: -22.8, pines: -18.7, woods: -24.1, murmur: -25.2, boat: -22.6, plane: -20.6 };
@@ -26,7 +25,7 @@ export const SPACES = {
   room: { name: "Room", secs: 0.75, size: [5.2, 6.8, 2.9], soft: 0.32, air: 0.5, gain: 0.95 },
   plate: { name: "Plate", secs: 2.1, size: null, soft: 0, air: 0.72, gain: 0.92 },
   hall: { name: "Concert hall", secs: 2.7, size: [24, 41, 17], soft: 0.2, air: 0.42, gain: 0.88 },
-  church: { name: "Church", secs: 5.8, size: [19, 58, 24], soft: 0.09, air: 0.3, gain: 0.72 },
+  church: { name: "Church", secs: 5.8, size: [19, 58, 24], soft: 0.09, air: 0.3, gain: 0.85 },
   stadium: { name: "Stadium", secs: 3.6, size: [96, 128, 38], soft: 0.26, air: 0.34, gain: 0.76 },
   woods: { name: "Forest", secs: 1.3, size: null, soft: 0, air: 0.3, gain: 0.9 },
   valley: { name: "Valley", secs: 4.4, size: [64, 118, 52], soft: 0.42, air: 0.24, gain: 0.7 },
@@ -39,7 +38,7 @@ export type Mood = { mix: Mix };
 /** You hear what you see: a stream where there's water, rain where it falls. No two have the same two loudest sounds, or they can't be told apart, and every sound is in one (test/logic.test.ts). */
 export const MOODS: Record<string, Mood> = {
   Off: { mix: {} },
-  "Rainy day": { mix: { window: 60 } },
+  "Rainy day": { mix: { rain: 60 } },
   Study: { mix: { window: 45, piano: 40 } },
   "Late café": { mix: { drizzle: 50, piano: 40, murmur: 20 } },
   Lofi: { mix: { vinyl: 45, lofi: 40, rain: 25 } },
@@ -63,8 +62,10 @@ export const MOODS: Record<string, Mood> = {
 };
 /** The scenes that are different beside a song: sounds in place of the music that leads them, or softer ones. */
 const INSTEAD: Record<string, Mix> = { "Late café": { drizzle: 35, murmur: 10 }, "Night train": { train: 35, rain: 40 }, Hilltop: { woods: 50, wind: 20 }, "Story hill": { green: 45, pines: 25 }, "Farm at dusk": { night: 45, wind: 25 }, "Above the clouds": { plane: 50, wind: 25 }, "River of lanterns": { stream: 45, night: 20 } };
+/** Without its music. */
+const aside = (mix: Mix): Mix => Object.fromEntries(Object.entries(mix).filter(([id]) => !TUNES.includes(id as SoundId)));
 /** The moods as they are beside a song: all of them, without their music. */
-export const ASIDE: Record<string, Mood> = Object.fromEntries(Object.entries(MOODS).map(([k, { mix }]) => [k, { mix: INSTEAD[k] ?? Object.fromEntries(Object.entries(mix).filter(([id]) => !TUNES.includes(id as SoundId))) }]));
+export const ASIDE: Record<string, Mood> = Object.fromEntries(Object.entries(MOODS).map(([k, { mix }]) => [k, { mix: INSTEAD[k] ?? aside(mix) }]));
 /** How the song itself sounds: its tone, and the space it rings in. */
 export type Air = { tone: Tone; space: Space; wet: number };
 const air = (tone: Tone, space: Space = "off", wet = 40): Air => ({ tone, space, wet });
@@ -80,6 +81,16 @@ export function wear(s: Air & { feel: boolean; own: Air | null }, name: string) 
   const now = s.feel ? AIRS[name] : undefined;
   return { ...ASIDE[name], ...(now ? { ...now, own } : { ...own, own: null }) };
 }
+/** A mix you saved by name, and the scene that goes with it. */
+export type Saved = Record<string, { mix: Mix; scene: string }>;
+/** Your mixes as they are beside a song: without their music, and without those that have nothing else. */
+export const savedAside = (mixes: Saved): Saved => Object.fromEntries(Object.entries(mixes).map(([k, m]) => [k, { ...m, mix: aside(m.mix) }] as const).filter(([, m]) => Object.keys(m.mix).length));
+/** The scene that sounds most like this mix. */
+export const likest = (mix: Mix) => {
+  const sum = (of: (id: SoundId) => number) => SOUND_IDS.reduce((n, id) => n + of(id), 0);
+  const near = (k: string) => sum((id) => Math.min(mix[id] ?? 0, MOODS[k].mix[id] ?? 0)) / sum((id) => Math.max(mix[id] ?? 0, MOODS[k].mix[id] ?? 0));
+  return Object.keys(MOODS).slice(1).reduce((best, k) => (near(k) > near(best) ? k : best));
+};
 /** The two loudest sounds of a mix, as words. */
 export const heard = (mix: Mix) => (Object.entries(mix) as [SoundId, number][]).sort((a, b) => b[1] - a[1]).slice(0, 2).map(([id]) => SOUNDS[id]).join(" · ");
 /** The mixes that changed after 0.11, as they were. */
@@ -91,7 +102,7 @@ const OLD: Record<string, Mix> = {
 const same = (a: Mix, b: Mix) => SOUND_IDS.every((id) => a[id] === b[id]);
 /** A saved mix that was a mood's becomes what that mood is now. One you changed yourself stays. */
 export function renew(mix: Mix, scene?: string): Mix {
-  const name = Object.keys(OLD).find((k) => same(OLD[k], mix)) ?? (same(mix, { drizzle: 50, murmur: 20 }) ? "Late café" : same(mix, { train: 55, rain: 30 }) ? "Night train" : undefined); // these two as 0.12 had them beside a song
+  const name = Object.keys(OLD).find((k) => same(OLD[k], mix)) ?? (same(mix, { drizzle: 50, murmur: 20 }) ? "Late café" : same(mix, { train: 55, rain: 30 }) ? "Night train" : same(mix, { window: 60 }) ? "Rainy day" : undefined); // these as 0.12 had them
   const now = name && (scene ? MOODS : ASIDE)[name]; // music only in Zen mode
   if (now) return now.mix;
   return Object.keys(mix).every((id) => id in SOUNDS) ? mix : MOODS[scene ?? "Off"]?.mix ?? {}; // it had a sound that's gone
@@ -100,11 +111,17 @@ export function renew(mix: Mix, scene?: string): Mix {
 /** The name of this mix, or null for one of your own. */
 export const moodName = ({ mix }: Mood, among = MOODS) => Object.keys(among).find((k) => same(among[k].mix, mix)) ?? null;
 
+/** What you hear beside a song: its name, or null for a mix you haven't saved, and the scene that goes with it. */
+export function hearing({ mix, mixes }: { mix: Mix; mixes: Saved }): { name: string | null; scene: string | null } {
+  const mood = moodName({ mix }, ASIDE), all = savedAside(mixes), name = mood ?? Object.keys(all).find((k) => same(all[k].mix, mix)) ?? null;
+  return { name, scene: mood ?? (name && all[name].scene) };
+}
+
 /** An equaliser curve: ten bands of -12 to 12 dB. */
 export const isCurve = (g: unknown): g is number[] => Array.isArray(g) && g.length === 10 && g.every((v) => Number.isFinite(v) && Math.abs(v) <= 12);
 
 /** What a backup file says, with anything unknown left out. */
-export function cleanMood(x: { tone?: unknown; mix?: unknown; space?: unknown; wet?: unknown; mine?: unknown; blend?: unknown; feel?: unknown; own?: unknown }): Partial<Mood & Air & { mine: Record<string, number[]>; blend: number; feel: boolean; own: Air }> {
+export function cleanMood(x: { tone?: unknown; mix?: unknown; space?: unknown; wet?: unknown; mine?: unknown; blend?: unknown; feel?: unknown; own?: unknown; mixes?: unknown }): Partial<Mood & Air & { mine: Record<string, number[]>; mixes: Saved; blend: number; feel: boolean; own: Air }> {
   const mix = x.mix && typeof x.mix === "object" ? (x.mix as Record<string, unknown>) : null;
   return {
     ...(typeof x.tone === "string" && Object.hasOwn(TONES, x.tone) && { tone: x.tone as Tone }),
@@ -114,6 +131,10 @@ export function cleanMood(x: { tone?: unknown; mix?: unknown; space?: unknown; w
     ...(typeof x.feel === "boolean" && { feel: x.feel }),
     ...(!!x.own && typeof x.own === "object" && { own: (({ tone = "normal", space = "off", wet = 40 }) => ({ tone, space, wet }))(cleanMood({ ...x.own, own: null })) }),
     ...(!!x.mine && typeof x.mine === "object" && { mine: Object.fromEntries(Object.entries(x.mine).filter(([name, g]) => name.length <= 100 && isCurve(g)).slice(0, 50)) }),
+    ...(!!x.mixes && typeof x.mixes === "object" && { mixes: Object.fromEntries(Object.entries(x.mixes).flatMap(([name, m]) => {
+      const { mix } = cleanMood({ mix: m?.mix });
+      return name.length <= 100 && !Object.hasOwn(MOODS, name) && mix && Object.keys(mix).length ? [[name, { mix, scene: Object.hasOwn(MOODS, m.scene) ? m.scene : likest(mix) }] as const] : [];
+    }).slice(0, 50)) }),
     ...(mix && { mix: Object.fromEntries(SOUND_IDS.filter((id) => Number.isFinite(mix[id]) && (mix[id] as number) > 0).map((id) => [id, Math.min(100, Math.round(mix[id] as number))])) }),
   };
 }
@@ -150,17 +171,15 @@ export function ring(space: keyof typeof SPACES, rate: number): Pair {
     const x = new Float32Array(c.length), drop = Math.exp(-6.91 / (secs * rate)), slow = Math.exp(-6.91 / (secs * 1.2 * rate));
     for (let i = from; i < x.length; i++) if (i - from > full || r() < 0.04 + 0.96 * ((i - from) / full) ** 2) x[i] = r() * 2 - 1;
     // The air takes ever more of the highs, and the lows ring longest.
-    const deep = pass(x, "low", 220, 0.5, rate), rest = pass(pass(x, "high", 220, 0.5, rate), "low", (t) => 14000 * (air * 0.3) ** (t / secs), 0.55, rate);
+    const deep = pass(x, "low", 220, 0.5, rate), rest = pass(pass(x, "high", 220, 0.5, rate), "low", (t) => 10000 * (air * 0.4) ** (t / secs), 0.55, rate);
     let sum = 0;
     for (let i = from, a = 1, b = 1; i < x.length; i++, a *= drop, b *= slow) sum += (x[i] = rest[i] * a + deep[i] * b) ** 2;
-    const loud = (early / Math.sqrt(sum)) * (size ? 1.5 : 1), end = 0.12 * c.length;
+    const loud = (early / Math.sqrt(sum)) * (size ? 2.4 : 1), end = 0.12 * c.length;
     for (let i = from; i < c.length; i++) c[i] = (c[i] + x[i] * loud * Math.min(1, (i - from) / full + (size ? 0 : 0.7))) * Math.min(1, (c.length - i) / end);
   }
   return out;
 }
 
-export const RATE = 32000;
-const SEAM = RATE; // a second
 
 type Rnd = () => number;
 const random = (seed: number): Rnd => () => {
@@ -169,9 +188,8 @@ const random = (seed: number): Rnd => () => {
   t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 };
-const noise = (n: number, r: Rnd) => new Float32Array(n).map(() => r() * 2 - 1);
 /** A filter of 12 dB an octave, whose pitch can move. "band" leaves its middle as loud as it was. */
-function pass(x: Float32Array, kind: "low" | "high" | "band", hz: number | ((t: number) => number), q = 0.7, rate = RATE) {
+function pass(x: Float32Array, kind: "low" | "high" | "band", hz: number | ((t: number) => number), q = 0.7, rate: number) {
   const out = new Float32Array(x.length), k = 1 / q;
   let a = 0, b = 0, a1 = 0, a2 = 0, a3 = 0;
   for (let i = 0; i < x.length; i++) {
@@ -185,203 +203,7 @@ function pass(x: Float32Array, kind: "low" | "high" | "band", hz: number | ((t: 
   }
   return out;
 }
-/** Turns a sound up and down by `f` of the time, which is asked 1000 times a second. */
-function fade(x: Float32Array, f: (t: number) => number) {
-  let now = f(0), step = 0;
-  return x.map((v, i) => {
-    if (!(i & 31)) step = (f((i + 32) / RATE) - now) / 32;
-    now += step;
-    return v * now;
-  });
-}
-/** White noise made pink: as strong in every octave, like most of nature. */
-function pink(x: Float32Array) {
-  let a = 0, b = 0, c = 0;
-  return x.map((v) => {
-    a = 0.99765 * a + v * 0.099046, b = 0.963 * b + v * 0.2965164, c = 0.57 * c + v * 1.0526913;
-    return a + b + c + v * 0.1848;
-  });
-}
-const power = (sides: Float32Array[]) => Math.sqrt(sides.reduce((n, x) => n + x.reduce((m, v) => m + v * v, 0) / x.length, 0) / sides.length);
-/** The same sound at a loudness of `to`, so that layers can be weighed against each other. */
-function even<T extends Float32Array[]>(to: number, ...sides: T): T {
-  const by = to / (power(sides) || 1);
-  return sides.map((x) => x.map((v) => v * by)) as T;
-}
-/** A bed of `secs`, made a second longer so that its end can fade into its start. */
-function bed(secs: number, r: Rnd, shape: (x: Float32Array) => Float32Array, colour: (x: Float32Array) => Float32Array = pink) {
-  const n = secs * RATE;
-  const x = shape(colour(noise(n + SEAM, r)));
-  for (let i = 0; i < SEAM; i++) x[i] = x[i] * Math.sqrt(i / SEAM) + x[n + i] * Math.sqrt(1 - i / SEAM);
-  return x.slice(0, n);
-}
 type Pair = [Float32Array, Float32Array];
-const empty = (secs: number): Pair => [new Float32Array(secs * RATE), new Float32Array(secs * RATE)];
-/** Lays a sound over the loop at `at` seconds; `pan` is 0 (left) to 1. */
-function put(out: Pair, at: number, x: Float32Array, gain: number, pan: number) {
-  const n = out[0].length;
-  const from = Math.floor(at * RATE), left = gain * Math.sqrt(1 - pan), right = gain * Math.sqrt(pan);
-  for (let i = 0; i < x.length; i++) {
-    out[0][(from + i) % n] += x[i] * left;
-    out[1][(from + i) % n] += x[i] * right;
-  }
-}
-function add(...layers: Float32Array[]) {
-  const sum = layers[0].slice();
-  for (const x of layers.slice(1)) for (let i = 0; i < sum.length; i++) sum[i] += x[i];
-  return sum;
-}
-const mix = (...layers: Pair[]): Pair => [add(...layers.map((l) => l[0])), add(...layers.map((l) => l[1]))];
-/** A short sound of `secs`: `f` gets the time and how much of it has passed (0 to 1). */
-const blip = (secs: number, f: (t: number, k: number) => number) => new Float32Array(Math.ceil(secs * RATE)).map((_, i) => f(i / RATE, i / (secs * RATE)));
-const TAU = Math.PI * 2;
-/** Wanders between 0 and 1 with no pattern, and is back where it began after `secs`. */
-function drift(secs: number, steps: number, r: Rnd) {
-  const v = Array.from({ length: steps }, r);
-  return (t: number) => {
-    const p = ((t / secs) % 1) * steps, i = Math.floor(p), k = (1 - Math.cos(Math.PI * (p - i))) / 2;
-    return v[i] * (1 - k) + v[(i + 1) % steps] * k;
-  };
-}
-/** Many of a sound at random, from a few different ones. Most are far and faint, few are near: `rare` says how few. */
-function scatter(secs: number, each: number, r: Rnd, one: () => Float32Array, rare: number, when = (_: number) => 1) {
-  const out = empty(secs), some = Array.from({ length: 160 }, one);
-  for (let i = 0; i < secs * each; i++) {
-    const at = r() * secs;
-    if (r() < when(at)) put(out, at, some[Math.floor(r() * some.length)], Math.min(6, (1 - r()) ** -rare), 0.08 + 0.84 * r());
-  }
-  return out;
-}
-/** Puts a sound in a place: `secs` until its echo has died, `wet`: how loud that is beside the sound, `hz`: what the air and leaves leave of the highs, `size` 1 is a room.
- *  Eight echoes feed each other (Jot 1991). It goes round once before it counts, so the loop closes. */
-function place(x: Pair, secs: number, wet: number, hz: number, size = 1): Pair {
-  const n = x[0].length, long = [0.0297, 0.0371, 0.0411, 0.0437, 0.0533, 0.0617, 0.0683, 0.0791].map((v) => Math.floor(v * size * RATE));
-  const lines = long.map((d) => new Float32Array(d)), keep = long.map((d) => Math.exp((-6.91 * d) / RATE / secs)), dull = new Float32Array(8), open = 1 - Math.exp((-TAU * hz) / RATE), out = empty(n / RATE);
-  const thick = [0, 1].map((s) => [0.0051, 0.0083, 0.0127].map((v) => new Float32Array(Math.floor(v * Math.sqrt(size) * RATE) + s * 13)));
-  const at = new Int32Array(8), on = [new Int32Array(3), new Int32Array(3)], dry = [0, 0];
-  for (let i = -Math.min(n, Math.ceil(secs * RATE)); i < n; i++) {
-    for (let s = 0; s < 2; s++) { // first it's smeared, or every click would come back as eight
-      let v = x[s][i < 0 ? i + n : i];
-      for (let k = 0; k < 3; k++) {
-        const y = thick[s][k], p = on[s][k], was = y[p], now = v + 0.6 * was;
-        y[p] = now, v = was - 0.6 * now;
-        on[s][k] = p + 1 === y.length ? 0 : p + 1;
-      }
-      dry[s] = v;
-    }
-    let sum = 0;
-    for (let k = 0; k < 8; k++) sum += dull[k] += open * (lines[k][at[k]] - dull[k]);
-    for (let k = 0; k < 8; k++) {
-      lines[k][at[k]] = dry[1 - (k & 1)] + (dull[k] - sum / 4) * keep[k];
-      if (++at[k] === long[k]) at[k] = 0;
-    }
-    if (i < 0) continue;
-    out[0][i] = dull[0] - dull[1] + dull[2] - dull[3] + dull[4] - dull[5] + dull[6] - dull[7];
-    out[1][i] = dull[0] + dull[1] - dull[2] - dull[3] + dull[4] + dull[5] - dull[6] - dull[7];
-  }
-  return mix(x, even(wet * power(x), ...out));
-}
-/** Rounds off what stands out more than `most` times above the rest. */
-const tame = (x: Pair, most: number): Pair => { const top = power(x) * most; return x.map((c) => c.map((v) => top * Math.tanh(v / top))) as Pair; };
-/** Deep sounds reach both ears alike: what is below `hz` comes from the middle, as loud as it was. */
-function together(x: Pair, hz: number): Pair {
-  const n = x[0].length, run = RATE >> 2; // a run-up, so the loop still closes
-  const low = x.map((c) => { const all = new Float32Array(n + run); all.set(c.subarray(n - run)), all.set(c, run); return pass(all, "low", hz, 0.5).subarray(run); }) as Pair;
-  const mid = low[0].map((v, i) => (v + low[1][i]) / 2), by = power(low) / (power([mid, mid]) || 1);
-  return x.map((c, s) => c.map((v, i) => v - low[s][i] + mid[i] * by)) as Pair;
-}
-/** Something small hitting something hard: a tick of noise around a pitch, gone in `ms`. */
-const tick = (r: Rnd, hz: number, ms: number, q = 0.8) => even(1, pass(blip((ms * 7) / 1000, (t) => (r() * 2 - 1) * Math.exp((-t * 1000) / ms)), "band", hz, q))[0].map((v) => v * 0.3);
-/** An air bubble closing in water. Its size, in metres, sets its pitch and how soon it's still (Minnaert; van den Doel 2005). */
-function bubble(size: number, rise: number) {
-  const hz = 3 / size, calm = 0.13 / size + 0.0072 * size ** -1.5;
-  return blip(6 / calm, (t) => Math.sin(TAU * hz * t * (1 + rise * calm * t)) * Math.exp(-calm * t) * Math.min(1, t * 3000));
-}
-
-function rainfall(secs: number, r: Rnd, [wash, drops, near, puddle]: number[], bright = 1): Pair[] {
-  const more = drift(secs, 11, r), busy = (t: number) => 0.4 + 0.6 * more(t);
-  const own = secs + 7, fits = drift(own, 40, r); // the near drops go round on their own
-  // Far away the drops melt into one sound; nearer ones are heard apart, on leaves, stone and now and then a puddle.
-  const far = () => bed(secs, r, (x) => fade(pass(pass(x, "high", 210), "low", 7500 * bright), (t) => 0.6 + 0.75 * more(t)));
-  return [mix(
-    even(wash, far(), far()),
-    even(drops, ...scatter(secs, 1700, r, () => tick(r, (1800 + 7500 * r()) * bright, (0.5 + 1.6 * r()) / bright), 0.42, busy)),
-  ), place(mix(
-    even(near, ...scatter(own, 38, r, () => tick(r, 500 + 1500 * r(), 2 + 5 * r(), 1.1), 0.35)),
-    even(puddle, ...scatter(own, 14, r, () => bubble(0.0009 + 0.0016 * r(), 0.05 * r()), 0.3, (t) => fits(t) ** 3)), // a gutter runs over now and then
-  ), 0.5, 0.35, 4000)];
-}
-/** A few birds, well away: each has a phrase of its own, sings it, and waits. The trees send it back. */
-function birds(secs: number, r: Rnd): Pair {
-  const out = empty(secs);
-  for (let who = 0; who < 5; who++) {
-    const home = 2300 + 2100 * r(), pan = 0.1 + 0.8 * r(), loud = 0.3 + 0.7 * r();
-    const song = Array.from({ length: 3 + Math.floor(4 * r()) }, () => [home * (0.8 + 0.45 * r()), 0.75 + 0.5 * r(), 0.06 + 0.13 * r()]);
-    for (let at = secs * r(), n = 0; n < 3; n++, at += 6 + 5 * r()) {
-      let t = at;
-      for (const [hz, bend, long] of song) {
-        let turn = 0;
-        const note = blip(long, (_, k) => ((turn += (TAU * hz * (1 + (bend - 1) * k + 0.02 * Math.sin(k * 25))) / RATE), Math.sin(turn) * Math.sin(Math.PI * k) ** 1.5));
-        put(out, t, note, loud, pan);
-        for (const late of [0.06, 0.13, 0.21, 0.34]) put(out, t + late, note, loud * 0.35 * (1 - late * 2), 1 - pan);
-        t += long + 0.03 + 0.05 * r();
-      }
-    }
-  }
-  return out;
-}
-
-const MAKE: Partial<Record<SoundId, { level: number; make: (r: Rnd) => Pair[] }>> = {
-  vinyl: {
-    level: 0.03,
-    make(r) {
-      const secs = 18, turns = 10; // 33 1/3 a minute
-      const side = () => {
-        const [hiss] = even(0.4, bed(secs, r, (x) => pass(pass(x, "high", 700), "low", 8500)));
-        const [rumble] = even(0.35, bed(secs, r, (x) => fade(pass(pass(x, "low", 55), "high", 22), (t) => 1 + 0.5 * Math.sin((TAU * turns * t) / secs))));
-        return add(hiss, rumble);
-      };
-      const speck = () => tick(r, 2200 + 6500 * r(), 0.12 + 0.35 * r(), 0.6);
-      const dust = scatter(secs, 16, r, speck, 0.34), more = scatter(29, 8, r, speck, 0.42);
-      // The same scratches come round with every turn.
-      for (let n = 0; n < 7; n++) {
-        const at = (r() * secs) / turns, mark = speck(), loud = 1 + 1.7 * r() ** 2, pan = 0.3 + 0.4 * r();
-        for (let turn = 0; turn < turns; turn++) if (r() < 0.8) put(dust, at + (turn * secs) / turns, mark, loud * (0.5 + 0.6 * r()), pan);
-      }
-      return [mix([side(), side()], even(0.46, ...tame(dust, 14))), even(0.24, ...tame(more, 14)) as Pair];
-    },
-  },
-  white: {
-    level: 0.045,
-    make(r) {
-      const side = () => bed(30, r, (x) => pass(x, "low", 7500, 0.5), (x) => x); // the very top would only hiss
-      return [[side(), side()]];
-    },
-  },
-  forest: {
-    level: 0.085,
-    make(r) {
-      const secs = 32, own = 43, up = 27, breeze = drift(up, 7, r);
-      // The rain itself is up in the crowns. Down here big drops fall off the leaves, on leaves and moss.
-      const drip = () => { const leaf = tick(r, 700 + 2300 * r(), 2.5 + 5 * r(), 1.4), thud = tick(r, 220 + 260 * r(), 9, 1); return thud.map((v, i) => v * 0.7 + (leaf[i] ?? 0)); };
-      const crowns = () => bed(up, r, (x) => fade(pass(pass(x, "high", 1100), "low", 5200), (t) => 0.35 + breeze(t) ** 2));
-      return [...rainfall(secs, r, [0.6, 0.34, 0.2, 0.04], 0.55), even(0.24, crowns(), crowns()), place(mix(even(0.3, ...scatter(own, 13, r, drip, 0.36)), even(0.045, ...birds(own, r))), 0.8, 0.22, 4500, 1.8)];
-    },
-  },
-};
-
-/** One sound as loops to play together at RATE, each left and right. */
-export function makeSound(id: SoundId): Pair[] {
-  const { level, make } = MAKE[id]!;
-  const all = make(random(SOUND_IDS.indexOf(id) + 1)).map((x) => together(x, 250));
-  for (const c of all.flat()) {
-    const mean = c.reduce((n, v) => n + v, 0) / c.length;
-    c.forEach((v, i) => (c[i] = v - mean));
-  }
-  const loud = Math.sqrt(all.reduce((n, x) => n + power(x) ** 2, 0));
-  for (const c of all.flat()) c.forEach((v, i) => (c[i] = Math.tanh((v / loud) * level))); // no click may jump out
-  return all;
-}
 
 /** How far down the sounds go to stay under a song, from the song's strength at full volume: a quiet piano would drown in rain that suits a loud song. */
 export const under = (strength: number) => 10 ** (Math.min(0, Math.max(-6, 0.4 * (10 * Math.log10(strength + 1e-9) + 9))) / 20);

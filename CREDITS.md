@@ -54,7 +54,13 @@ Vinyl crackle, forest rain and white noise are made by Kairos itself.
 
 [LRCLIB](https://lrclib.net), KuGou, NetEase and YouTube Music.
 
+## Listen together
+
+Messages between friends go, encrypted, through [ntfy.sh](https://ntfy.sh), a free public service by
+Philipp C. Heckel and the ntfy project.
+
 ## Built with
 
 [Tauri](https://tauri.app), [React](https://react.dev), [Vite](https://vite.dev), [zustand](https://github.com/pmndrs/zustand),
+[qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator),
 [youtubei.js](https://github.com/LuanRT/YouTube.js) and [Mediabunny](https://mediabunny.dev).

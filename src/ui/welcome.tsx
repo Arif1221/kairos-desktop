@@ -2,13 +2,15 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { NEWS, useSeen } from "../lib/seen";
-import { pickOwnPics } from "../library/ownPics";
+import { usePlayer } from "../player/store";
 import { LOOKS, useSettings, type Values } from "../theme/settings";
 import { type BackId } from "./backdrop";
-import { showBoard } from "./board";
+import { showBoard, useBoard } from "./board";
+import { Art } from "./common";
 import { backPic, Part, Pick } from "./controls";
-import { IPlus, IClose, IForward, IRain, ISearch } from "./icons";
+import { IClose, IForward, IHome, IPalette, IPeople, IRain, ISearch } from "./icons";
 import { useNav, type Route } from "./nav";
+import { LIVE_NAMES } from "./liveArt";
 import { LOOK_INFO, THEMES } from "./settings";
 import { setZen, useAlone, View } from "./zen";
 
@@ -17,13 +19,13 @@ import { setZen, useAlone, View } from "./zen";
 const CLAIMS: [BackId, string, string][] = [
   ["ocean", "Every song you can think of.", "Songs, albums and videos from YouTube Music, in an app made for your desktop."],
   ["aurora", "No ads. No\u00a0account.", "There's nothing to sign up for. What you play stays on this PC."],
-  ["room", "Lyrics made for singing.", "Word by word, in seven styles, with a translation if you want one."],
+  ["loft", "Lyrics made for singing.", "Word by word, in seven styles, with a translation if you want one."],
   ["glass", "Rain, whenever you like.", "Real recordings to mix with your music, and a Zen mode for when it should stop."],
-  ["coast", "Whole worlds behind it.", "They move with the music in the colours of the cover. Your own GIFs can too."],
+  ["cliff", "Whole worlds behind it.", "They move with the music in the colours of the cover. Your own GIFs can too."],
   ["silk", "Kairos.", "It's Greek for the right moment. This one is yours."],
 ];
 const EACH = 4200; // ms for one of them
-const PICKS: Values["back"][] = ["cover", "silk", "aurora", "ocean", "room", "coast", "town"];
+const PICKS: Values["back"][] = ["cover", "silk", "aurora", "ocean", "study", "cafe", "cliff"];
 
 export function Tour() {
   const [step, setStep] = useState<"show" | "look" | "start">("show");
@@ -95,13 +97,12 @@ export function Tour() {
     </section>
   );
 }
-const BACK_NAMES: Partial<Record<Values["back"], string>> = { cover: "Album cover", silk: "Silk", aurora: "Northern sky", ocean: "Moonlit sea", room: "Rainy room", coast: "Sunset coast", town: "Night town" };
+const BACK_NAMES: Partial<Record<Values["back"], string>> = { cover: "Album cover", silk: "Silk", aurora: "Northern sky", ocean: "Moonlit sea", study: LIVE_NAMES.study, cafe: LIVE_NAMES.cafe, cliff: LIVE_NAMES.cliff };
 
 // ---- what's new ----
 
 const close = () => useSeen.setState({ news: NEWS });
 const then = (run: () => void) => () => (close(), run());
-const set = (patch: Partial<Values>) => useSettings.getState().set(patch);
 
 const Tile = ({ className = "", art, title, text, go, run }: { className?: string; art: ReactNode; title: string; text: string; go: string; run: () => void }) => (
   <article className={`news-tile ${className}`}>
@@ -112,6 +113,19 @@ const Tile = ({ className = "", art, title, text, go, run }: { className?: strin
   </article>
 );
 
+/** The new player, with the song you're on. */
+function NewPlayer() {
+  const thumb = usePlayer((p) => p.queue[p.index]?.thumb) ?? "/pics/aurora.webp";
+  return <div className="news-player"><Art src={thumb} className="back" /><span><span className="hm-out on"><span className="hm-disc"><Art round src={thumb} size={160} /></span></span><Art src={thumb} size={400} className="t-art" /></span></div>;
+}
+
+/** This PC and a phone, with that song on both. */
+function TwoDevices() {
+  const art = <Art src={usePlayer((p) => p.queue[p.index]?.thumb) ?? "/pics/aurora.webp"} />;
+  return <div className="news-two">{["pc", "phone"].map((k) => <span key={k} className={`dv-pic ${k}`}><span>{art}</span></span>)}</div>;
+}
+const together = (page: string) => (useBoard.setState((d) => ({ page: { ...d.page, together: page } })), showBoard("together"));
+
 export function News() {
   const box = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -120,15 +134,17 @@ export function News() {
   }, []);
   return (
     <dialog ref={box} tabIndex={-1} className="ask sheet news" aria-label="What's new in Kairos" onCancel={(e) => (e.preventDefault(), close())} onKeyDown={(e) => e.stopPropagation()} onPointerDown={(e) => e.target === box.current && close()}>
-      <header><h2>Kairos has new tricks</h2><button className="icon-btn" aria-label="Close" onClick={close}><IClose size={20} /></button></header>
+      <header><h2>Kairos plays records now</h2><button className="icon-btn" aria-label="Close" onClick={close}><IClose size={20} /></button></header>
       <div className="news-grid">
-        <Tile className="big" art={<View id="study" going />} title="A Zen mode worth staying in" text="21 scenes that look and sound like the place they show, and a new layout that keeps out of their way." go="Enter Zen" run={() => setZen(true)} />
-        <Tile className="wide" art={<img src="/pics/thunder.webp" alt="" />} title="The sounds are real now" text="Rain, waves, thunder, a café and more, from real recordings. Mix them with your music." go="Pick a mood" run={() => showBoard("moods")} />
-        <Tile className="wide" art={<img src="/pics/camp.webp" alt="" />} title="Three new backgrounds" text="A desk by the window, a tent in the rain and distant thunder." go="Sit at the desk" run={() => set({ back: "study" })} />
+        <Tile className="big" art={<NewPlayer />} title="Your song, on a turntable" text="The record slides out of its sleeve and turns while it plays. The needle shows how far you are." go="See the player" run={() => usePlayer.getState().patch({ nowOpen: true })} />
+        <Tile className="wide two" art={<TwoDevices />} title="Your phone is the remote" text="Scan a code once. Then tap a device, and the music goes there at the same second." go="Pair your phone" run={() => together("My devices")} />
+        <Tile className="wide" art={<img src="/pics/grove.webp" alt="" />} title="A new way into Zen" text="Drift through the mist into the scene. Everything else waits outside." go="Drift in" run={() => setZen(true)} />
       </div>
       <ul className="news-more">
-        <li><button onClick={then(() => set({ back: "song" }))}><IRain size={22} /><span><b>A background for every song</b>By song gives each one a place of its own</span></button></li>
-        <li><button onClick={then(() => void pickOwnPics().then((p) => p && set({ back: "mine", mine: p.id })))}><IPlus size={22} /><span><b>Your own GIFs</b>Behind the app, the lyrics and Zen mode</span></button></li>
+        <li><button onClick={then(() => together("With friends"))}><IPeople size={22} /><span><b>Listen together</b>Send a friend a link and hear the same song</span></button></li>
+        <li><button onClick={then(() => (useBoard.setState((d) => ({ page: { ...d.page, moods: "Mix your own" } })), showBoard("moods")))}><IRain size={22} /><span><b>Mix your own sounds</b>Rain, fire and café together, saved under a name</span></button></li>
+        <li><button onClick={then(() => useNav.getState().go({ name: "home" }))}><IHome size={22} /><span><b>A new Home</b>Your week, your artists and where you left off</span></button></li>
+        <li><button onClick={then(() => showBoard("look"))}><IPalette size={22} /><span><b>Everything restyled</b>Pages, settings and panels, with calmer colours</span></button></li>
       </ul>
     </dialog>
   );

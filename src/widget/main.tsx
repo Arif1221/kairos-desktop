@@ -15,7 +15,7 @@ import "../pets.css";
 import "./widget.css";
 
 const send = (c: Command) => void (inTauri && emitTo("main", COMMAND, c).catch(() => undefined));
-const START: WidgetState = { song: null, playing: false, position: 0, duration: 0, rate: 1, lyrics: null, zen: { mood: "Deep forest", pic: "falls", going: false, breath: "calm", plan: "usual" }, top: true, design: "card", pet: "off", still: false, look: { cover: "none", shade: "0", fill: "255 255 255" } };
+const START: WidgetState = { song: null, playing: false, position: 0, duration: 0, rate: 1, lyrics: null, zen: { mood: "Deep forest", pic: "camp", going: false, breath: "calm", plan: "usual" }, top: true, design: "card", pet: "off", still: false, look: { cover: "none", shade: "0", fill: "255 255 255" } };
 
 /** Where the song is by now: the app only tells it now and then. */
 function useNow(s: WidgetState) {

@@ -1,11 +1,14 @@
 // Live wallpapers: smooth scenes that the graphics chip works out dot by dot, in the colours of the cover.
 
+import { DOWN, FINISH, FRONT, LENS, PAN, VEIL } from "./lensArt";
+import { RANGE } from "./moreArt";
 import { PLACE_HEAD, PLACE_NAMES, PLACE_STILLS, PLACES } from "./placeArt";
 import { paint } from "./sceneArt";
 import { isStill, STILLS, type StillId } from "./stillArt";
 
 type G = OffscreenCanvasRenderingContext2D;
-type Frame = (g: G, t: number, p: { level: number; kick: number }) => unknown; // false: not drawn
+type Music = { level: number; kick: number };
+type Frame = ((g: G, t: number, p: Music) => unknown) & { begin: (t: number, p: Music) => Iterable<void> }; // false: not drawn. begin: paints what it needs first, in small parts; the first frame does what is left of that
 type Colour = readonly [light: number, rich: number, turn: number];
 
 // R: the size, T: seconds, L and K: how loud, and the beat, D: 1 in the light theme, C: the scene's colours, dark to light.
@@ -13,6 +16,7 @@ const HEAD = `#version 300 es
 precision highp float;
 uniform vec2 R; uniform float T, L, K, D; uniform vec3 C[7]; out vec4 o;
 uniform sampler2D A, B;
+int AA = 0; // which of a dot's samples a sheet is at
 #define HALF (R.x / R.y * .5)
 // A loop whose length the driver can't know ahead isn't written out in full by it: that alone took seconds.
 #define UPTO(n) (R.x > 0. ? n : 0)
@@ -26,6 +30,8 @@ const mat2 TURN = mat2(.8, .6, -.6, .8);
 float clouds(vec2 p, int n) { float v = 0., a = .5; for (int i = 0; i < UPTO(n); i++) { v += a * noise(p); p = TURN * p * 2.03 + 17.; a *= .5; } return v; }
 // Light on dark adds up; on the pale paper of the light theme it has to tint instead.
 vec3 lay(vec3 under, vec3 c, float a) { return mix(under + c * a, mix(under, c, clamp(a, 0., 1.)), D); }
+// A place by day, for the light theme: brighter, but still itself. White alone would wash it out.
+vec3 dawn(vec3 c) { c = clamp(c, 0., 1.); float y = dot(c, vec3(.3, .59, .11)); return mix(clamp(mix(vec3(y), c, 1.18), 0., 1.) * (pow(y, .56) / max(y, .02)), vec3(1), .1 + .06 * y); }
 vec3 over(vec3 c, vec4 top) { return c * (1. - top.a) + top.rgb; }
 vec4 put(vec4 b, vec3 c, float a) { return b * (1. - a) + vec4(c, 1.) * a; }
 float stars(vec2 p, float size, float few) {
@@ -50,13 +56,14 @@ vec2 crags(vec2 q) {
   return vec2(v.x, clamp((v.x - v.y) * 4.5 + .45, 0., 1.));
 }
 // A fir with its branches and needles, q from its foot and 1 high. x: is it there, y: how high on its branch, which is where light and snow lie.
-vec2 fir(vec2 q, float seed) {
+vec2 fir(vec2 q, float seed) { // boughs that hang a little, with pointed twigs under them, and a thin top
   float x = abs(q.x); if (q.y < 0. || q.y > 1. || x > .3) return vec2(0);
-  vec2 v = vec2(step(x, .003 + .011 * (1. - q.y)), .1); float side = step(0., q.x), first = floor((1. - q.y) * 19.);
-  for (int j = -5; j < UPTO(2); j++) {
-    float k = first + float(j), h = hash(vec2(k * 2. + side, seed)), from = 1. - (k + .2 + .6 * h) / 19., len = (.012 + (1. - from) * .27) * (.6 + .55 * h), u = x / len; if (k < 0. || from < .05 || u > 1.) continue;
-    float d = q.y - from + x * (.5 + .3 * h) - .16 * x * u, up = .009 * (.3 + noise(vec2(x * 230., k + seed))), low = (.012 + .036 * (1. - u)) * (.35 + noise(vec2(x * 150. + d * 60., k * 5. + seed)));
-    if (d < up && d > -low) v = vec2(1., smoothstep(-low, up, d) * (.55 + .45 * u));
+  vec2 v = vec2(step(x, .001 + .012 * (1. - q.y)), .1); float side = step(0., q.x), first = floor((1. - q.y) * 27.);
+  for (int j = -6; j < UPTO(2); j++) {
+    float k = first + float(j), h = hash(vec2(k * 2. + side, seed)), from = 1. - (k + .5 + .6 * h) / 27., low_ = 1. - from, len = (.004 + low_ * .27) * (.5 + .65 * h) * (1. - .25 * smoothstep(.8, 1., low_)), u = x / len; if (k < 0. || from < .05 || u > 1.) continue;
+    float d = q.y - from + x * (.42 + .4 * h) - .3 * x * u, w = (x + d * .5) * 95. + k * 3.7, twig = (1. - abs(fract(w) * 2. - 1.)) * (.35 + .65 * hash(vec2(floor(w), k + seed))), thick = .25 + .75 * min(low_ * 2.6, 1.);
+    float up = (.003 + .006 * twig) * thick * (1. - u), low = (.005 + .055 * twig * (1. - u * .75)) * thick * (1. - .5 * u * u);
+    if (d < up && d > -low) v = vec2(1., smoothstep(-low * 1.1, up, d) * (.5 + .5 * u));
   }
   return v;
 }
@@ -80,19 +87,22 @@ void main() {
 // Once a picture is whole, the frames glide to it from the one before; what's small and quick (the bits, placeArt.ts) is drawn on each frame.
 const SHOW = `#version 300 es
 precision highp float;
-uniform sampler2D F, G; uniform float a; out vec4 o;
-void main() { ivec2 q = ivec2(gl_FragCoord.xy); o = mix(texelFetch(F, q, 0), texelFetch(G, q, 0), a); }`;
-const SPOT = `
-flat out vec4 V; flat out float N;
+uniform sampler2D F, G, H; uniform float a, front; uniform vec2 R; out vec4 o;` + PAN + `
 void main() {
-  N = float(gl_InstanceID); vec4 s = spot(N, V); vec2 p = s.xy + (vec2(gl_VertexID % 2, gl_VertexID / 2) * 2. - 1.) * s.zw;
+  vec2 uv = gl_FragCoord.xy / R, at = seen(uv, near(uv.y)); o = mix(texture(F, at), texture(G, at), a);
+  if (front > 0.) { vec4 f = texture(H, .5 + (uv - .5) * .92 + pan.xy * 2.6 + vec2(pan.w * (abs(uv.y - .5) + .2), 0.)) * front; o.rgb = o.rgb * (1. - f.a) + f.rgb; }
+}`;
+const SPOT = `
+flat out vec4 V; flat out float N, W;` + PAN + `
+void main() {
+  N = float(gl_InstanceID); vec4 s = spot(N, V); vec2 u = vec2(s.x * R.y / R.x + .5, s.y); W = near(u.y); u = (u - .5 - pan.xy * W) / pan.z + .5; vec2 p = vec2((u.x - .5) * R.x / R.y, u.y) + (vec2(gl_VertexID % 2, gl_VertexID / 2) * 2. - 1.) * s.zw / pan.z;
   gl_Position = vec4(p.x * R.y / R.x * 2., p.y * 2. - 1., 0, 1);
 }`;
 const BIT = `
-flat in vec4 V; flat in float N;
+flat in vec4 V; flat in float N, W;` + PAN + `
 void main() {
-  vec2 v = gl_FragCoord.xy / R - .5; vec4 b = bit(N, V, vec2(v.x * R.x / R.y, v.y + .5));
-  if (D > 0.) { if (b.a > .001) { vec3 c = clamp(b.rgb / b.a, 0., 1.); b.rgb = mix(sqrt(c), vec3(1), .28) * b.a; } else b.rgb = .72 * (sqrt(.06 + b.rgb) - .245); } // as in LOOK, over something dark
+  vec2 v = gl_FragCoord.xy / R - .5, u = seen(v + .5, W) - .5; vec4 b = bit(N, V, vec2(u.x * R.x / R.y, u.y + .5));
+  if (D > 0.) { if (b.a > .001) { b.rgb = dawn(b.rgb / b.a) * b.a; } else b.rgb = .86 * (sqrt(.06 + b.rgb) - .245); } // as in LOOK, over something dark
   o = vec4(b.rgb * (1. - (1. - D) * .55 * smoothstep(.12, .56, dot(v, v))), b.a);
 }`;
 // A big one is also only a quarter of the dots each time: one of each four, in turn. What rests is as sharp as the screen,
@@ -121,7 +131,8 @@ void main() {
 const SHEET = `
 void main() {
   vec4 all = vec4(0);
-  for (int i = 0; i < 4; i++) { vec2 uv = (gl_FragCoord.xy + vec2(i % 2, i / 2) * .5 - .25) / R; vec4 c = sheet(N, uv, vec2((uv.x - .5) * R.x / R.y, uv.y)); all += vec4(clamp(c.rgb, 0., 1.) * c.a, c.a) * .25; }
+  const int MANY = N == 1 ? 6 : 9;
+  for (int i = 0; i < MANY; i++) { AA = i; float f = float(i); vec2 uv = (gl_FragCoord.xy + sqrt((f + .5) / float(MANY)) * (N == 1 ? 1.5 : .85) * vec2(cos(f * 2.4), sin(f * 2.4))) / R; vec4 c = sheet(N, uv, vec2((uv.x - .5) * R.x / R.y, uv.y)); all += vec4(clamp(c.rgb, 0., 1.) * c.a, c.a) / float(MANY); } // round, so that no edge shows steps; what's further away has softer ones
   o = all;
 }`;
 // Places keep their own colours, so the light theme gets them paler.
@@ -129,7 +140,7 @@ const LOOK = `
 vec3 look(vec2 uv, vec2 p) {
   vec3 c = scene(uv, p);
 #ifdef PLACE
-  c = clamp(c, 0., 1.); c = mix(c, mix(sqrt(c), vec3(1), .28), D);
+  if (D > 0.) c = dawn(c);
 #endif
   return c;
 }`;
@@ -161,9 +172,8 @@ vec3 scene(vec2 uv, vec2 p) {
   },
   aurora: {
     colours: [[4, 60, -20], [11, 60, -10], [24, 56, 6], [58, 78, 46], [50, 76, -60], [92, 40, 10], [8, 46, -10]], sheets: 2,
-    code: `
+    code: RANGE + `
 const float SHORE = .25;
-float peaks(float x, float seed) { float v = 0., a = .5; for (int i = 0; i < 5; i++) { v += a * (1. - abs(noise(vec2(x, seed)) * 2. - 1.)); x = x * 2.1 + 3.7; a *= .46; } return v; }
 vec3 sky(vec2 p) {
   vec3 c = mix(C[2], C[1], smoothstep(SHORE, .6, p.y)); c = mix(c, C[0], smoothstep(.5, 1., p.y));
   c = lay(c, C[5], stars(p * 46., .11, .72) + stars(p * 24. + 7., .07, .8));
@@ -180,18 +190,17 @@ vec3 sky(vec2 p) {
 float bank(float x) { return .02 + .1 * smoothstep(.45, 1.05, abs(x) / HALF) + .02 * noise(vec2(x * 7., 3.)) + .006 * noise(vec2(x * 40., 5.)); }
 vec4 sheet(int n, vec2 uv, vec2 p) { // B: the mountains, which the water shows too. A: the trees close by
   vec4 c = vec4(0); vec3 green = mix(C[2], C[3], .4);
-  if (n == 1) for (int i = 0; i < UPTO(3); i++) { // each row darker than the one behind it, with mist at its feet
-    float f = float(i), top = SHORE + (.58 - f * .21) * pow(peaks(p.x * (1.5 + f * .7) + 4. + f * 9., 2. + f * 3.), 1.6) * (.35 + .8 * noise(vec2(p.x * 1.3 + f * 5., 9.))) - .02; if (p.y > top) continue;
-    float h = top - p.y; vec2 k = crags(vec2(p.x * (6. + f * 3.) + h * 2. + f * 5., p.y * (7. + f * 3.) - p.x * 1.5)); float snow = smoothstep(.5, .62, k.x + .55 * (p.y - SHORE) + .1 * noise(p * 90.) - f * .07) * smoothstep(.1, .5, k.y);
-    vec3 rock = mix(C[6], mix(C[1], C[2], .8), k.y * (.9 - f * .25)); rock = mix(rock, mix(green, C[5], .3 + .3 * k.y), snow * (.62 - f * .16));
-    c = vec4(mix(rock, mix(C[2], C[3], .2), smoothstep(.11, 0., p.y - SHORE) * (.6 - f * .22)), 1.);
+  if (n == 1) {
+    if (AA % 2 == 0) M = range(p - vec2(0., SHORE), 1.7, normalize(vec3(-.62, .5, -.42))); vec4 m = M; if (m.w > 0.) {
+      vec3 rock = mix(C[0], C[2], .25 + .9 * m.x), white = mix(mix(C[1], C[2], .85), mix(green, C[5], .62), smoothstep(.04, .85, m.x)); c = vec4(mix(rock, white, m.y), 1.);
+      c.rgb = mix(c.rgb, mix(C[2], C[3], .12), smoothstep(3., 11., m.z) * .42); c.rgb = mix(c.rgb, mix(C[2], C[3], .2), .8 * smoothstep(.1, .0, p.y - SHORE)); } // blue with distance, and mist at its feet
   } else { // stones and snow at the water
     float d = bank(p.x) - p.y; if (d > 0.) { vec2 k = crags(p * vec2(17., 30.)); float snow = smoothstep(.55, .7, k.x + .22 * exp(-d * 30.) + .12 * noise(p * 60.)); c = vec4(mix(mix(C[0] * mix(.6, 1., D), C[2], k.y * .55), mix(green, C[5], .22 + .2 * k.y), snow * (.25 + .5 * k.y) * exp(-d * 5.)), 1.); }
   }
-  for (int i = 0; i < UPTO(n == 1 ? 3 : 18); i++) {
+  for (int i = 0; i < UPTO(n == 1 ? 5 : 14); i++) {
     float f = float(i), at, high, foot, seed;
-    if (n == 1) { float id = floor(p.x * 95.) + f - 1.; seed = id; at = (id + .5 + .7 * (hash(vec2(id, 4.)) - .5)) / 95.; high = (.018 + .036 * hash(vec2(id, 6.))) * (.6 + .8 * noise(vec2(at * 3., 2.))); foot = SHORE - .001; }
-    else { seed = f; float side = mod(f, 2.) * 2. - 1., k = floor(f / 2.), h = hash(vec2(f, 3.)); at = side * (HALF * 1.02 - k * .062 - h * .035); high = (.66 - k * .058) * (.72 + .45 * hash(vec2(f, 8.))); foot = bank(at) - .012; }
+    if (n == 1) { float id = floor(p.x * 150.) + f - 2.; seed = id; at = (id + .5 + .7 * (hash(vec2(id, 4.)) - .5)) / 150.; high = (.02 + .03 * hash(vec2(id, 6.))) * (.5 + 1.1 * noise(vec2(at * 3., 2.))); foot = SHORE - .001; }
+    else { seed = f; float side = mod(f, 2.) * 2. - 1., k = floor(f / 2.), h = hash(vec2(f, 3.)); at = side * (HALF * 1.02 - k * .062 - h * .035); high = (.62 - k * .068) * (.72 + .45 * hash(vec2(f, 8.))); foot = bank(at) - .012; }
     vec2 k = fir((p - vec2(at, foot)) / high, seed * 3.7); if (k.x > 0.) c = vec4(mix(C[0] * mix(.45, .9, D), mix(green, C[5], .12 * k.y), k.y * k.y * (n == 1 ? .3 : .42)), 1.);
   }
   return c;
@@ -342,24 +351,22 @@ vec3 scene(vec2 uv, vec2 p) {
   vec3 w = runner(p, 7., 1.); if (w.z < .5) w += runner(p + 3.3, 11., 4.) * (1. - w.z); if (w.z < .5) w += beads(p, 15., 2.) * (1. - w.z); if (w.z < .5) w += beads(p + 1.7, 30., 8.) * (1. - w.z);
   float wet = clamp(w.z, 0., 1.); vec2 n = clamp(w.xy, -1., 1.);
   vec3 fog = mix(street(p, 0.), C[2], .22 + .1 * clouds(p * 3., 3));
-  fog = over(fog, texture(A, uv)); vec3 c = mix(fog, street(p - n * .16, 1.) * (1.15 - .3 * dot(n, n)) + C[3] * .12 * (1. - D), wet);
+  fog = over(fog, texture(A, uv)); vec3 c = fog; if (wet > 0.) c = mix(fog, street(p - n * .16, 1.) * (1.15 - .3 * dot(n, n)) + C[3] * .12 * (1. - D), wet);
   float glint = smoothstep(.45, .1, length(n - vec2(-.42, .5))) * step(.6, wet);
   return lay(c, C[5], glint * .5);
 }`,
   },
   snow: {
     colours: [[5, 52, -14], [13, 50, -6], [34, 44, 4], [7, 40, -10], [52, 34, 0], [95, 30, 6], [22, 44, -4]], sheets: 1, bits: 3808,
-    code: `
+    code: RANGE + `
 float hill(float x, float f) { return noise(vec2(x * 1.4 + f * 7., f * 3.)) * .7 + noise(vec2(x * 3.7 + f * 11., 5.)) * .3; }
 vec3 cold(vec3 c) { return mix(c, dot(c, vec3(.3, .6, .1)) * vec3(.7, .96, 1.36), .72); } // whatever the cover's colour is
 vec2 hut(vec2 p) { return (p - vec2(-.42, .172 + .15 * hill(-.42, 1.))) / .088; }
 vec4 sheet(int n, vec2 uv, vec2 p) {
   vec4 c = vec4(0);
-  for (int i = 0; i < UPTO(2); i++) { // mountains a long way off
-    float f = float(i), v = 0., a = .5, x = p.x * (1.5 + f) + 3. + f * 7.; for (int k = 0; k < UPTO(6); k++) { v += a * (1. - abs(noise(vec2(x, f * 5. + 2.)) * 2. - 1.)); x = x * 2.1 + 3.7; a *= .46; }
-    float top = .4 + (.4 - f * .13) * pow(v, 1.7) * (.45 + .7 * noise(vec2(p.x * 1.6 + f * 3., 4.))), h = top - p.y; if (h < 0.) continue;
-    vec2 k = crags(vec2(p.x * (8. + f * 4.) + h * 3. + f * 3., p.y * (10. + f * 4.) - p.x * 2.)); vec3 side = mix(mix(C[1], C[2], .5), mix(C[2], C[4], .75), smoothstep(.45, .6, k.x + .05 * k.y) * (.15 + .85 * k.y));
-    c = put(c, mix(side, C[2], smoothstep(0., .2, h) * .75), .7 + f * .2);
+  if (AA % 3 == 0) M = range(p - vec2(0., .36), 9.3, normalize(vec3(.55, .55, -.3))); vec4 m = M; if (m.w > 0.) { // mountains a long way off
+    vec3 side = mix(mix(C[0], C[2], .3 + .8 * m.x), mix(mix(C[1], C[2], .9), mix(C[2], C[4], .7), smoothstep(.1, .95, m.x)), m.y);
+    c = vec4(mix(side, C[2], .25 + .3 * smoothstep(3., 11., m.z) + .3 * smoothstep(.14, .0, p.y - .36)), 1.); c.rgb *= .72;
   }
   for (int i = 0; i < UPTO(3); i++) {
     float f = float(i), base = .33 - f * .15, rise = .13 + f * .02, top = base + rise * hill(p.x, f), near = f * .5, many = 17. - f * 5.4;
@@ -371,7 +378,7 @@ vec4 sheet(int n, vec2 uv, vec2 p) {
     float deep = top - p.y; if (deep > 0.) {
       float far = 1. / (1. + deep * (5. + f * 3.)); vec2 g = vec2(p.x * (7. - f) * (.5 + far), deep * 26. * far) + f * 9.; // drifts, lit from where the moon is
       float drift = clouds(g, 4) - clouds(g - vec2(.16, -.1), 4), rib = noise(vec2(p.x * 21. + 5. * noise(g * .7), deep * 210. * far)) - .5;
-      vec3 snow = mix(C[5], C[4], clamp(.3 + deep * 2.6 - drift * 2.6 - rib * .28 - near * .1, 0., 1.)); snow = mix(snow, C[6], clamp(deep * 2. - .1 - drift * 3.4 + .1 * rib, 0., .7)); // blue shadows in the hollows
+      vec3 snow = mix(C[5], C[4], clamp(.3 + deep * 2.6 - drift * 1.3 - rib * .2 - near * .1, 0., 1.)); snow = mix(snow, C[6], clamp(deep * 1.7 - .1 - drift * 1.5 + .1 * rib, 0., .7)); // blue shadows in the hollows
       float path = -.42 + .3 * deep + .5 * deep * deep + (i == 2 ? .33 : 0.) + .02 * sin(deep * 40.), w = .010 + deep * .045, foot = length(vec2((abs(p.x - path) - w * .45) / w * 2.2, (fract(deep * 62. * far + step(path, p.x) * .5) - .5) * 1.9));
       if (i > 0) snow = mix(snow, C[6], .62 * smoothstep(1., .45, foot)); // someone walked home
       snow *= 1. + (hash(floor(p * R.y * .7)) - .5) * .09;
@@ -435,19 +442,21 @@ const made = new Map<string, WebGLProgram>();
 let sheets: WebGLTexture[] = [], owner: object | null = null; // the sheets of the scene that's shown
 let busy: WebGLSync[] = []; // the frames that the chip still works on
 let parts: WebGLTexture | null = null, moved: WebGLTexture | null = null, into: WebGLFramebuffer | null = null; // its quarters, with room to draw the next, and where it moved
+let glass: { raw: WebGLTexture; soft: WebGLTexture; front: WebGLTexture; tight: WebGLTexture; spill: WebGLTexture; air: WebGLTexture } | null = null; // the lens (lensArt.ts): the picture before it, that one out of focus, and what is right before your eyes
+let veil: WebGLFramebuffer | null = null; // for the last three of those
 let whole: WebGLTexture[] = []; // three pictures: the frames go from the first to the second, and the third is being made
 /** The graphics chip, asked for again when it was lost (a driver that restarted). */
 function chip() {
   if (gl && !gl.isContextLost()) return gl;
   made.clear();
-  (sheets = []), (busy = []), (whole = []), (owner = parts = moved = into = null);
+  (sheets = []), (busy = []), (whole = []), (owner = parts = moved = into = glass = veil = null);
   return (gl = new OffscreenCanvas(1, 1).getContext("webgl2", { alpha: false, antialias: false, depth: false }));
 }
-function program(gl: WebGL2RenderingContext, id: LiveId | StillId | "join" | "moved" | "show", sheet = -1) {
+function program(gl: WebGL2RenderingContext, id: LiveId | StillId | "join" | "moved" | "show" | "down" | "veil" | "finish" | "front", sheet = -1) {
   const old = made.get(id + sheet);
   if (old) return old;
   const all = gl.createProgram();
-  const head = () => HEAD + (id in PLACES || id in PLACE_STILLS ? "#define PLACE\n" + PLACE_HEAD : "") + shader(id as LiveId).code, plain = { join: JOIN, moved: MOVED, show: SHOW }[id as string];
+  const head = () => HEAD + (id in PLACES || id in PLACE_STILLS ? "#define PLACE\n" + PLACE_HEAD : "") + shader(id as LiveId).code, plain = { join: JOIN, moved: MOVED, show: SHOW, down: DOWN, veil: VEIL, finish: FINISH, front: FRONT }[id as string];
   const over = "#version 300 es\nvoid main() { gl_Position = vec4(gl_VertexID == 1 ? 3 : -1, gl_VertexID == 2 ? 3 : -1, 0, 1); }";
   for (const [kind, code] of [[gl.VERTEX_SHADER, sheet === BITS ? head().replace("out vec4 o;", "") + SPOT : over], [gl.FRAGMENT_SHADER, plain ?? head() + (sheet === BITS ? BIT : sheet >= 0 ? `const int N = ${sheet};` + SHEET : LOOK + (isStill(id as LiveId) ? ONCE : TAIL))]] as const) {
     const part = gl.createShader(kind)!;
@@ -460,31 +469,65 @@ function program(gl: WebGL2RenderingContext, id: LiveId | StillId | "join" | "mo
   return all;
 }
 
-/** Has the driver prepare a wallpaper on its own time. Drawing at once would hold up the whole app for up to half a second. */
-export async function ready(id: LiveId | StillId) {
-  const gl = chip(), later = gl?.getExtension("KHR_parallel_shader_compile");
-  if (!gl) return;
-  const { sheets = 0, bits } = shader(id);
-  for (const all of [...Array.from({ length: 1 + sheets }, (_, n) => n - 1), ...(bits ? [BITS] : [])].map((n) => program(gl, id, n))) {
-    while (later && !gl.isContextLost() && !gl.getProgramParameter(all, later.COMPLETION_STATUS_KHR)) await new Promise((r) => setTimeout(r, 15));
-    if (!gl.getProgramParameter(all, gl.LINK_STATUS) && !gl.isContextLost()) console.error(id, ...gl.getAttachedShaders(all)!.map((part) => gl.getShaderInfoLog(part)));
+let layers: { key: string; pics: ImageBitmap[] } | null = null;
+/** These have sheets that come painted (public/pics/layers), for painting them takes seconds. A place needs nothing of the song or the theme for them, and the cabin's snow is blue by any cover; it has one for day. They are 16 by 9, so backdrop.tsx draws these so. */
+export const comesPainted = (id: string) => id in PLACES || id === "snow";
+async function fetchLayers(id: LiveId | StillId, w: number, h: number, day: boolean) {
+  const key = `${id} ${w} ${h} ${day}`, { sheets = 0 } = shader(id);
+  if (layers?.key === key) return true;
+  if (!comesPainted(id) || !sheets || Math.abs(w / h - 16 / 9) > 0.01) return false;
+  try {
+    const pics = await Promise.all(Array.from({ length: sheets }, async (_, n) => createImageBitmap(await (await fetch(`/pics/layers/${id}${id === "snow" && day ? "day" : ""}${n}.webp`)).blob(), { imageOrientation: "flipY", premultiplyAlpha: "premultiply", resizeWidth: w, resizeHeight: h, resizeQuality: "high" })));
+    layers?.pics.forEach((p) => p.close());
+    layers = { key, pics };
+    return true;
+  } catch (e) {
+    console.error(e); // it paints them itself then
+    return false;
   }
 }
 
-/** Draws in strips: one long drawing would hold up everything else on the screen. */
-function strips(gl: WebGL2RenderingContext, w: number, h: number, many = Math.max(24, Math.ceil((w * h) / 17000))) {
+/** Has the driver prepare a wallpaper of `w` by `h` on its own time. Drawing at once would hold up the whole app for up to half a second. */
+export async function ready(id: LiveId | StillId, w: number, h: number, day: boolean) {
+  const painted = fetchLayers(id, w, h, day);
+  const gl = chip(), later = gl?.getExtension("KHR_parallel_shader_compile");
+  if (!gl) return;
+  const { sheets = 0, bits } = shader(id);
+  const all = [-1, ...(bits ? [BITS] : [])].map((n) => program(gl, id, n));
+  if (id in LENS) for (const part of ["down", "veil", "finish", "front"] as const) all.push(program(gl, part));
+  if (!(await painted)) for (let n = 0; n < sheets; n++) all.push(program(gl, id, n));
+  for (const one of all) {
+    while (later && !gl.isContextLost() && !gl.getProgramParameter(one, later.COMPLETION_STATUS_KHR)) await new Promise((r) => setTimeout(r, 15));
+    if (!gl.getProgramParameter(one, gl.LINK_STATUS) && !gl.isContextLost()) console.error(id, ...gl.getAttachedShaders(one)!.map((part) => gl.getShaderInfoLog(part)));
+  }
+}
+
+/** Waits, away from the chip, until it has done all it was asked: the rest of the app gets its turn in between. */
+export async function rested() {
+  const s = gl?.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+  if (!gl || !s) return;
+  gl.flush();
+  while (gl.clientWaitSync(s, 0, 0) === gl.TIMEOUT_EXPIRED) await new Promise((r) => setTimeout(r));
+  gl.deleteSync(s);
+}
+
+/** Draws in strips: one long drawing would hold up everything else on the screen. Each is as high as fits in about a frame, going by the one before it. */
+function* strips(gl: WebGL2RenderingContext, w: number, h: number) {
   gl.enable(gl.SCISSOR_TEST);
-  for (let i = 0; i < many; i++) {
-    const from = Math.floor((h * i) / many);
-    gl.scissor(0, from, w, Math.floor((h * (i + 1)) / many) - from);
+  for (let y = 0, high = 4; y < h; ) {
+    const began = performance.now();
+    gl.scissor(0, y, w, high);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.flush();
+    yield;
+    y += high;
+    high = Math.max(1, Math.min(Math.ceil(h / 60), Math.round(high * Math.max(0.4, Math.min(1.6, 22 / (performance.now() - began))))));
   }
   gl.disable(gl.SCISSOR_TEST);
 }
 
 /** Paints the sheets of a scene, in place of the ones of the scene before it. */
-function lay(gl: WebGL2RenderingContext, id: LiveId | StillId, w: number, h: number, colours: Float32Array, day: boolean) {
+function* lay(gl: WebGL2RenderingContext, id: LiveId | StillId, w: number, h: number, colours: Float32Array, day: boolean) {
   sheets.forEach((s) => gl.deleteTexture(s));
   const to = gl.createFramebuffer(), count = shader(id).sheets ?? 0;
   sheets = Array.from({ length: count }, (_, n) => {
@@ -495,17 +538,22 @@ function lay(gl: WebGL2RenderingContext, id: LiveId | StillId, w: number, h: num
     for (const [what, how] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, n ? gl.REPEAT : gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, what, how);
     return s;
   });
+  if (layers?.key === `${id} ${w} ${h} ${day}`) {
+    layers.pics.forEach((pic, n) => (gl.activeTexture(gl.TEXTURE0 + n), gl.bindTexture(gl.TEXTURE_2D, sheets[n]), gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, pic), pic.close()));
+    layers = null;
+    return void gl.deleteFramebuffer(to);
+  }
   if (!count) return void gl.deleteFramebuffer(to);
   gl.bindFramebuffer(gl.FRAMEBUFFER, to);
-  sheets.forEach((s, n) => {
+  for (const [n, s] of sheets.entries()) {
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, s, 0);
     const all = program(gl, id, n);
     gl.useProgram(all);
     gl.uniform2f(gl.getUniformLocation(all, "R"), w, h);
     gl.uniform1f(gl.getUniformLocation(all, "D"), Number(day));
     gl.uniform3fv(gl.getUniformLocation(all, "C"), colours);
-    strips(gl, w, h);
-  });
+    yield* strips(gl, w, h);
+  }
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   gl.deleteFramebuffer(to);
 }
@@ -516,9 +564,10 @@ export function live(id: LiveId | StillId, w: number, h: number, accent: [number
   const inks = shader(id).colours.map(([l, s, turn]) => (day ? c(60 + l * 0.38, s * 1.1, turn) : c(l, s, turn)));
   const colours = new Float32Array(inks.flatMap(rgbOf));
   const me = {}, rest = isStill(id), big = !rest && w * h > BIG, [pw, ph] = big ? [Math.ceil(w / 2), Math.ceil(h / 2)] : [w, h], { bits = 0 } = shader(id);
+  const lens = LENS[id], [sw, sh] = [Math.ceil(w / 4), Math.ceil(h / 4)];
   const layers = [0, 1, 2, 3]; // where each quarter is
   let spare = 4, n = 0, old = 0;
-  let step = 0, steps = 2, from = 0, to = 0, next: [number, number, number] = [0, 0, 0]; // which slice is next, of how many; the times of the pictures; the time and the music of the one being made
+  let step = 0, steps = 2, from = 0, to = 0, seen = 0, next: [number, number, number] = [0, 0, 0]; // which slice is next, of how many; the times of the pictures, and of the one that waits for the lens; the time and the music of the one being made
   /** Sets up a program of this scene. */
   const use = (gl: WebGL2RenderingContext, sheet: number, t: number, level: number, kick: number) => {
     const all = program(gl, id, sheet), at = (name: string) => gl.getUniformLocation(all, name);
@@ -532,6 +581,45 @@ export function live(id: LiveId | StillId, w: number, h: number, accent: [number
     sheets.forEach((_, n) => gl.uniform1i(at("AB"[n]), n));
     return at;
   };
+  /** Where you look from: it drifts a little, and what's near moves past what's far. */
+  const pan = (gl: WebGL2RenderingContext, at: (name: string) => WebGLUniformLocation | null, t: number) => {
+    gl.uniform4f(at("pan"), lens ? 0.0105 * Math.sin(t * 0.13) : 0, lens ? 0.0035 * Math.sin(t * 0.097 + 1) : 0, lens ? 0.968 : 1, 0.006 * Math.sin(t * 0.6) + 0.004 * Math.sin(t * 1.07));
+    gl.uniform1f(at("hor"), lens?.hor ?? 0);
+  };
+  /** A part of the lens, onto what is bound. */
+  const see = (gl: WebGL2RenderingContext, name: "down" | "veil" | "finish" | "front", w: number, h: number) => {
+    const all = program(gl, name), at = (x: string) => gl.getUniformLocation(all, x);
+    gl.viewport(0, 0, w, h);
+    gl.useProgram(all);
+    gl.uniform2f(at("R"), w, h);
+    [..."SZVWX"].forEach((x, i) => gl.uniform1i(at(x), [7, 8, 10, 11, 12][i]));
+    gl.uniform1f(at("D"), Number(day));
+    gl.uniform1f(at("T"), seen);
+    gl.uniform1f(at("hor"), lens!.hor);
+    gl.uniform4f(at("E"), lens!.blur, lens!.haze, lens!.glow, lens!.rich);
+    gl.uniform1i(at("kind"), lens!.front);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  };
+  /** What the lens needs to know of the raw picture, once it's whole. */
+  const look = (gl: WebGL2RenderingContext) => {
+    onto(gl, glass!.soft);
+    see(gl, "down", sw, sh);
+    gl.activeTexture(gl.TEXTURE8);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, veil);
+    see(gl, "veil", sw, sh);
+  };
+  /** Slice `i` of `of` of that picture, as seen through the lens. */
+  const finish = (gl: WebGL2RenderingContext, i: number, of: number, bands = of * 3) => {
+    onto(gl, whole[2]);
+    gl.enable(gl.SCISSOR_TEST);
+    for (let b = i; b < bands; b += of) {
+      const y = Math.floor((h * b) / bands);
+      gl.scissor(0, y, w, Math.floor((h * (b + 1)) / bands) - y);
+      see(gl, "finish", w, h);
+    }
+    gl.disable(gl.SCISSOR_TEST);
+  };
   const onto = (gl: WebGL2RenderingContext, pic: WebGLTexture) => (gl.bindFramebuffer(gl.FRAMEBUFFER, into), gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, pic, 0));
   /** Works out slice `i` of `of` of the next picture: bands from all over it, for some places take longer than others. */
   const slice = (gl: WebGL2RenderingContext, i: number, of: number, bands = of * 4) => {
@@ -540,7 +628,7 @@ export function live(id: LiveId | StillId, w: number, h: number, accent: [number
       gl.bindFramebuffer(gl.FRAMEBUFFER, into);
       gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, parts, 0, spare);
       gl.uniform3f(at("Q"), TURNS[n][0], TURNS[n][1], 2);
-    } else onto(gl, whole[2]), gl.uniform3f(at("Q"), 0, 0, 1);
+    } else onto(gl, lens ? glass!.raw : whole[2]), gl.uniform3f(at("Q"), 0, 0, 1);
     gl.viewport(0, 0, pw, ph);
     gl.enable(gl.SCISSOR_TEST);
     for (let b = i; b < bands; b += of) {
@@ -552,7 +640,9 @@ export function live(id: LiveId | StillId, w: number, h: number, accent: [number
     gl.disable(gl.SCISSOR_TEST);
   };
   const turned = () => ((old = layers[n]), (layers[n] = spare), (spare = old));
-  /** Makes the next picture whole, and the one to glide to. */
+  /** The picture that's ready is the one to glide to. */
+  const turnOver = (time: number) => (whole.push(whole.shift()!), (from = to), (to = time));
+  /** Makes the next picture whole. */
   const join = (gl: WebGL2RenderingContext, fresh: boolean) => {
     if (big) {
       if (!fresh) turned();
@@ -564,7 +654,7 @@ export function live(id: LiveId | StillId, w: number, h: number, accent: [number
       gl.uniform1i(gl.getUniformLocation(look, "now"), layers[n]);
       gl.uniform1i(gl.getUniformLocation(look, "old"), fresh ? layers[n] : old);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
-      onto(gl, whole[2]);
+      onto(gl, lens ? glass!.raw : whole[2]);
       gl.viewport(0, 0, w, h);
       gl.useProgram(join);
       gl.uniform1i(at("S"), 2);
@@ -575,19 +665,71 @@ export function live(id: LiveId | StillId, w: number, h: number, accent: [number
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       n = (n + 1) % 4;
     }
-    whole.push(whole.shift()!);
-    (from = to), (to = next[0]);
+    seen = next[0];
+    if (lens) look(gl);
   };
-  const room = (gl: WebGL2RenderingContext, unit: number, make: string) => {
+  const room = (gl: WebGL2RenderingContext, unit: number, make: "whole" | "moved" | "soft" | "front" | "veil") => {
     const pic = gl.createTexture();
     gl.activeTexture(gl.TEXTURE0 + unit);
     gl.bindTexture(gl.TEXTURE_2D, pic);
-    gl.texStorage2D(gl.TEXTURE_2D, 1, make === "moved" ? gl.R8 : gl.RGBA8, make === "moved" ? pw : w, make === "moved" ? ph : h);
+    const [tw, th] = { whole: [w, h], moved: [pw, ph], soft: [sw, sh], front: [Math.ceil(w / 2), Math.ceil(h / 2)], veil: [sw, sh] }[make];
+    gl.texStorage2D(gl.TEXTURE_2D, make === "soft" ? 1 + Math.floor(Math.log2(Math.max(sw, sh))) : 1, make === "moved" ? gl.R8 : gl.RGBA8, tw, th);
     for (const what of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, what, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, make === "soft" ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
     return pic;
   };
-  return (g, t, p) => {
+  const begin = function* (t: number, p: Music) {
+    const gl = chip();
+    if (!gl) return;
+    if (gl.canvas.width !== w || gl.canvas.height !== h) (gl.canvas.width = w), (gl.canvas.height = h);
+    owner = null;
+    gl.viewport(0, 0, w, h);
+    yield* lay(gl, id, w, h, colours, day);
+    gl.deleteTexture(parts), gl.deleteTexture(moved), gl.deleteFramebuffer(veil), [...whole, ...Object.values(glass ?? {})].forEach((pic) => gl.deleteTexture(pic));
+    busy.splice(0).forEach((b) => gl.deleteSync(b));
+    (parts = moved = glass = veil = null), (whole = []);
+    if (!rest) {
+      into ??= gl.createFramebuffer();
+      whole = [4, 5, 6].map((unit) => room(gl, unit, "whole"));
+      if (lens) {
+        glass = { raw: room(gl, 7, "whole"), soft: room(gl, 8, "soft"), front: room(gl, 9, "front"), tight: room(gl, 10, "veil"), spill: room(gl, 11, "veil"), air: room(gl, 12, "veil") };
+        gl.bindFramebuffer(gl.FRAMEBUFFER, (veil = gl.createFramebuffer()));
+        [glass.tight, glass.spill, glass.air].forEach((pic, i) => gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + i, gl.TEXTURE_2D, pic, 0));
+        gl.drawBuffers([0, 1, 2].map((i) => gl.COLOR_ATTACHMENT0 + i));
+      }
+      next = [t, p.level, p.kick];
+      if (big) {
+        moved = room(gl, 3, "moved");
+        gl.activeTexture(gl.TEXTURE2);
+        gl.bindTexture(gl.TEXTURE_2D_ARRAY, (parts = gl.createTexture()));
+        gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.RGBA8, pw, ph, 5);
+        for (const what of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D_ARRAY, what, gl.CLAMP_TO_EDGE);
+        for (n = 0; n < 4; n++) {
+          slice(gl, 0, 1, 24), turned(); // all four, so that it starts out sharp
+          yield;
+        }
+        n = 0;
+      } else slice(gl, 0, 1, 24);
+      // How long a picture takes here says how many slices it needs. Reading a dot waits for it.
+      const dot = new Uint8Array(4), wait = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, dot);
+      join(gl, true);
+      if (lens?.front) onto(gl, glass!.front), see(gl, "front", Math.ceil(w / 2), Math.ceil(h / 2));
+      if (lens) finish(gl, 0, 1);
+      turnOver(seen);
+      yield;
+      onto(gl, whole[1]), wait();
+      const began = performance.now();
+      slice(gl, 0, 1, 24);
+      if (lens) finish(gl, 0, 1);
+      wait();
+      steps = 1 + Math.max(1, Math.min(5, Math.round((performance.now() - began) / SLICE)));
+      join(gl, false);
+      if (lens) finish(gl, 0, 1);
+      turnOver(seen), (step = 0);
+    }
+    owner = me;
+  };
+  const frame = (g: G, t: number, p: Music) => {
     const gl = chip();
     if (!gl) { // no graphics chip to ask: just its colours
       const f = g.createLinearGradient(0, 0, 0, g.canvas.height);
@@ -595,64 +737,49 @@ export function live(id: LiveId | StillId, w: number, h: number, accent: [number
       g.fillStyle = f;
       return g.fillRect(0, 0, g.canvas.width, g.canvas.height);
     }
-    if (gl.canvas.width !== w || gl.canvas.height !== h) (gl.canvas.width = w), (gl.canvas.height = h);
-    gl.viewport(0, 0, w, h);
     const fresh = owner !== me;
-    if (!fresh) {
-      while (busy.length && gl.clientWaitSync(busy[0], 0, 0) !== gl.TIMEOUT_EXPIRED) gl.deleteSync(busy.shift()!);
-      // The chip is two frames behind, with a game for example: this one is left out, and the slices get thinner.
-      if (busy.length > 1) return void (step || (steps = Math.min(7, steps + 1))), false;
+    if (fresh) for (const _ of begin(t, p));
+    while (busy.length && gl.clientWaitSync(busy[0], 0, 0) !== gl.TIMEOUT_EXPIRED) gl.deleteSync(busy.shift()!);
+    // The chip is two frames behind, with a game for example: this one is left out, and the slices get thinner.
+    if (busy.length > 1) return void (step || (steps = Math.min(8, steps + 1))), false;
+    if (rest) {
+      use(gl, -1, t, p.level, p.kick);
+      for (const _ of strips(gl, w, h));
     } else {
-      lay(gl, id, w, h, colours, day), (owner = me);
-      gl.deleteTexture(parts), gl.deleteTexture(moved), whole.forEach((pic) => gl.deleteTexture(pic));
-      busy.splice(0).forEach((b) => gl.deleteSync(b));
-      (parts = moved = null), (whole = []);
-      if (!rest) {
-        into ??= gl.createFramebuffer();
-        whole = [4, 5, 6].map((unit) => room(gl, unit, "whole"));
-        next = [t, p.level, p.kick];
-        if (big) {
-          moved = room(gl, 3, "moved");
-          gl.activeTexture(gl.TEXTURE2);
-          gl.bindTexture(gl.TEXTURE_2D_ARRAY, (parts = gl.createTexture()));
-          gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.RGBA8, pw, ph, 5);
-          for (const what of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D_ARRAY, what, gl.CLAMP_TO_EDGE);
-          for (n = 0; n < 4; n++) slice(gl, 0, 1, 24), turned(); // all four, so that it starts out sharp
-          n = 0;
-        } else slice(gl, 0, 1, 24);
-        // How long a picture takes here says how many slices it needs. Reading a dot waits for it.
-        const dot = new Uint8Array(4), wait = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, dot);
-        join(gl, true), wait();
-        const began = performance.now();
-        slice(gl, 0, 1, 24), wait();
-        steps = 1 + Math.max(1, Math.min(4, Math.round((performance.now() - began) / SLICE)));
-        join(gl, false), (step = 0);
-      }
-    }
-    if (rest) use(gl, -1, t, p.level, p.kick), strips(gl, w, h);
-    else {
       if (!step) next = [t, p.level, p.kick];
       const last = step === steps - 1;
-      if (!last) slice(gl, step, steps - 1);
+      if (!last) {
+        slice(gl, step, steps - 1);
+        if (lens) finish(gl, step, steps - 1); // of the picture before that one: no frame has to do it all
+      }
       const a = fresh ? 1 : (step + 1) / steps, show = program(gl, "show"), at = (name: string) => gl.getUniformLocation(show, name);
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       gl.viewport(0, 0, w, h);
       gl.useProgram(show);
       whole.slice(0, 2).forEach((pic, i) => (gl.activeTexture(gl.TEXTURE4 + i), gl.bindTexture(gl.TEXTURE_2D, pic), gl.uniform1i(at("FG"[i]), 4 + i)));
       gl.uniform1f(at("a"), a);
+      gl.uniform2f(at("R"), w, h);
+      gl.uniform1i(at("H"), 9);
+      gl.uniform1f(at("front"), lens?.front ? (day ? 0.55 : 1) : 0);
+      pan(gl, at, from + (to - from) * a);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       if (bits) {
-        use(gl, BITS, from + (to - from) * a, p.level, p.kick);
+        pan(gl, use(gl, BITS, from + (to - from) * a, p.level, p.kick), from + (to - from) * a);
         gl.enable(gl.BLEND);
         gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
         gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, bits);
         gl.disable(gl.BLEND);
       }
-      if (last) join(gl, false);
+      if (last) {
+        if (lens) turnOver(seen);
+        join(gl, false);
+        if (!lens) turnOver(seen);
+      }
       step = last ? 0 : step + 1;
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     }
     busy.push(gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)!);
     g.drawImage(gl.canvas as OffscreenCanvas, 0, 0, g.canvas.width, g.canvas.height);
   };
+  return Object.assign(frame, { begin });
 }

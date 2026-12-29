@@ -5,31 +5,36 @@ import { useSeen } from "../lib/seen";
 import { pickOwnPics, useOwnPics } from "../library/ownPics";
 import { pauseNow, toggle } from "../player/engine";
 import { bell, useZen } from "../player/mood";
-import { heard, MOODS, zenTurn } from "../player/sounds";
+import { useSound } from "../player/sound";
+import { heard, MOODS, zenTurn, type Mix } from "../player/sounds";
 import { usePlayer } from "../player/store";
+import { lite, motionOf, useSettings } from "../theme/settings";
 import { BREATHS, breathAt, focusAt, PLANS, type Breath, type Plan } from "../player/zenTime";
 import { useBoard } from "./board";
 import { useMenu } from "./common";
 import { photo, Segs } from "./controls";
 import { IClock, INext, IPause, IPlay, IPlus, IPrev, ISliders, IVolume, IZen } from "./icons";
 import { Scene, type ViewId } from "./scene";
-import { Mixer, VIEWS } from "./sound";
+import { Mixer, MOOD_HEADS, VIEWS } from "./sound";
 
 export const NAMES = Object.keys(VIEWS);
-const HEADS = { "Rainy day": "Rain", "Golden wood": "Forest and fields", Seaside: "Water and night" }; // each over the first of its row
 const LAST = 20_000; // ms over which the sounds fade out at the end of the timer
 const REST = 3500; // ms without a move until only the scene and the clock are left
 
+const ARRIVE = [600, 1500, 3500]; // ms on the way in: the app is covered; the clock and controls come up; all is still, and the scene comes alive (it stalls the graphics for a moment)
 const SETTLE = 3000; // ms to get comfortable in before the first breath
 /** Starts a way of being here from its beginning. */
 const begin = (mode: Mode) => ({ mode, going: true, until: 0, kept: 0, fade: 1, gone: 0, since: Date.now() + (mode === "breathe" ? SETTLE : 0) });
 type Mode = "rest" | "breathe" | "focus";
 const WAYS = [["rest", "Rest"], ["breathe", "Breathe"], ["focus", "Focus"]] as const;
 
+/** Unpacks the scene's picture beforehand, so it doesn't hold up the way in. */
+export const ready = () => (Object.assign(new Image(), { src: `/pics/zen/${VIEWS[useZen.getState().mood] ?? "glass"}.webp` })).decode().catch(() => {});
 let paused = false; // the music was playing, and goes on afterwards
 export function setZen(on: boolean) {
   if (on === useZen.getState().on) return;
   if (on) {
+    void ready();
     paused = usePlayer.getState().playing;
     if (paused) pauseNow();
     useMenu.getState().close();
@@ -41,7 +46,7 @@ export function setZen(on: boolean) {
 export function ZenSwitch() {
   const on = useZen((z) => z.on);
   return (
-    <button className="zen-switch" role="switch" aria-checked={on} aria-label="Zen mode" title={on ? "Leave Zen mode (Esc)" : "Zen mode: only a scene and its sounds"} onDoubleClick={(e) => e.stopPropagation()} onClick={(e) => (e.currentTarget.blur(), setZen(!on))}>
+    <button className="zen-switch" role="switch" aria-checked={on} aria-label="Zen mode" onPointerEnter={() => void ready()} title={on ? "Leave Zen mode (Esc)" : "Zen mode: only a scene and its sounds"} onDoubleClick={(e) => e.stopPropagation()} onClick={(e) => (e.currentTarget.blur(), setZen(!on))}>
       <i><IZen size={15} /></i>
     </button>
   );
@@ -49,21 +54,23 @@ export function ZenSwitch() {
 
 type Turning = Parameters<typeof zenTurn>[0] & { gone: number; since: number };
 const turn = (z: Turning, now = Date.now()) => ({ ...zenTurn(z, now), ...(z.going ? { gone: z.gone + now - z.since } : { since: now }) });
-export const pick = (mood: string) => useZen.setState((z) => ({ mood, view: 0, mix: MOODS[mood].mix, ...(!z.going && turn(z)) }));
+/** One of the scenes, or a mix you saved. */
+export const pick = (name: string) => useZen.setState((z) => ({ view: 0, ...(Object.hasOwn(MOODS, name) ? { mood: name, mix: MOODS[name].mix } : { mood: useSound.getState().mixes[name].scene, mix: useSound.getState().mixes[name].mix }), ...(!z.going && turn(z)) }));
 /** The next scene, or the one before. */
 const step = (by: number) => pick(NAMES[(NAMES.indexOf(useZen.getState().mood) + by + NAMES.length) % NAMES.length]);
 const sound = (volume: number) => useZen.setState({ volume: Math.max(0, Math.min(1, volume)) });
 export const play = () => useZen.setState((z) => turn(z));
 
 /** A scene over the whole window; the next one comes in over the last. */
-export function View({ id, going }: { id: ViewId; going: boolean }) {
+export function View({ id, going, title, still }: { id: ViewId; going: boolean; title?: string; still?: boolean }) {
+  const easy = useSettings(lite); // the picture is the scene, standing still
   const [ids, setIds] = useState([id]);
   if (ids.at(-1) !== id) setIds([ids.at(-1)!, id]);
   useEffect(() => {
     const t = setTimeout(setIds, 1600, [id]);
     return () => clearTimeout(t);
   }, [id]);
-  return <>{ids.map((x) => <div key={x} className="zen-view" style={x.startsWith("own:") ? undefined : { backgroundImage: `url(/pics/zen/${x}.webp)` }}><Scene id={x} idle={going} /></div>)}</>;
+  return <>{ids.map((x) => <div key={x} className="zen-view" style={x.startsWith("own:") ? undefined : { backgroundImage: `url(/pics/zen/${x}.webp)` }}>{!((still || easy) && !x.startsWith("own:")) && <Scene id={x} idle={going} />}{title && x === id && <div className="zen-load" role="status"><p>{title}</p><i /></div>}</div>)}</>;
 }
 
 /** The ms that breathing or focus has been going, looked at every `every` ms. */
@@ -158,7 +165,14 @@ const BREATH_NAMES: Record<Breath, string> = { calm: "Calm", box: "Box", sleep: 
 const say = (n: readonly number[]) => n.filter(Boolean).join(" · ");
 
 export function Zen() {
-  const { going, mood, mix, volume, until, kept, mode, breath, plan, view } = useZen();
+  const { on, going, mood, mix, volume, until, kept, mode, breath, plan, view } = useZen();
+  const [here, setHere] = useState(0); // how many of ARRIVE have passed
+  useEffect(() => {
+    if (!on) return setHere(0);
+    const plain = motionOf(useSettings.getState()) === "off";
+    const all = ARRIVE.map((ms, i) => setTimeout(setHere, plain ? 0 : ms, i + 1));
+    return () => all.forEach(clearTimeout);
+  }, [on]);
   const hello = !useSeen((s) => s.zen);
   const own = useOwnPics((o) => o.list);
   const [now, setNow] = useState(Date.now);
@@ -195,6 +209,7 @@ export function Zen() {
       e.stopImmediatePropagation(); // the app's own keys rest
       stir();
       const at = e.target as HTMLElement, z = useZen.getState();
+      if (!z.on) return; // on the way out
       if (at.matches("input[type=text]")) return void ((e.key === "Escape" || e.key === "Enter") && at.blur());
       if (e.key === "Escape") return trayNow.current ? setTray("") : setZen(false);
       if (!useSeen.getState().zen) return;
@@ -222,16 +237,20 @@ export function Zen() {
     if (tray === "scenes") box.current!.querySelector(".zen-tray .on")?.scrollIntoView({ block: "nearest" });
   }, [tray, mood, view]);
 
-  const mixed = JSON.stringify(Object.entries(mix).sort()) !== JSON.stringify(Object.entries(MOODS[mood]?.mix ?? {}).sort());
+  const mixes = useSound((s) => s.mixes), yours = Object.keys(mixes);
+  const same = (m: Mix = {}) => JSON.stringify(Object.entries(m).sort()) === JSON.stringify(Object.entries(mix).sort());
+  const named = same(MOODS[mood]?.mix) ? mood : Object.keys(mixes).find((k) => same(mixes[k].mix)) ?? null;
   const left = until ? Math.max(1, Math.ceil((until - now) / 60_000)) : 0;
   const time = new Date(now).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
   const mine = own.find((p) => p.id === view);
   const go = (to: string) => (to.startsWith("own:") ? useZen.setState({ view: Number(to.slice(4)) }) : pick(to));
-  const title = mine?.name ?? (mixed ? "Your mix" : mood);
+  const title = mine?.name ?? named ?? "Your mix";
   const names = Object.fromEntries(own.map((p) => [`own:${p.id}`, p]));
   return (
-    <section ref={box} className={`zen ${hello ? "hello" : tray ? "open" : quiet ? "quiet" : ""} ${asleep ? "asleep" : ""}`} aria-label="Zen mode">
-      <View id={mine ? `own:${mine.id}` : VIEWS[mood] ?? "glass"} going={going} />
+    <section ref={box} className={`zen ${hello ? "hello" : tray ? "open" : quiet ? "quiet" : ""} ${asleep ? "asleep" : ""} ${on ? `${here ? "over" : ""} ${here > 1 ? "here" : ""}` : "bye"}`} aria-label="Zen mode">
+      <View id={mine ? `own:${mine.id}` : VIEWS[mood] ?? "glass"} going={going && on} still={here < 3 && on} title={hello ? undefined : (mine?.name ?? mood)} />
+      <div className="zen-mist" aria-hidden="true"><i /><i /></div>
+      {!hello && mode === "rest" && <p key={title} className="zen-title" aria-hidden="true">{title}</p>}
       {hello ? <Hello /> : (
         <>
           {mode === "breathe" ? <Breathing key={breath} /> : mode === "focus" ? <Focus clock={time} /> : (
@@ -252,15 +271,15 @@ export function Zen() {
             </div>
           </div>
           <div className="zen-dock">
-            {tray === "mix" && <div className="zen-tray right"><Mixer tunes mix={mix} set={(mix) => useZen.setState({ mix })} /></div>}
+            {tray === "mix" && <div className="zen-tray right"><Mixer tunes mix={mix} name={Object.keys(mix).length ? named : null} saved={mixes} scene={() => mood} set={(mix) => useZen.setState({ mix })} pick={pick} /></div>}
             {tray === "scenes" && (
               <div className="zen-tray">
-                <Segs label="Scenes" heads={own.length ? { [`own:${own[0].id}`]: "Yours", ...HEADS } : HEADS} list={[...own.map((p) => [`own:${p.id}`, p.name] as const), ...NAMES.map((k) => [k, <>{k}<small>{heard(MOODS[k].mix)}</small></>] as const)]} value={mine ? `own:${view}` : mood} set={go} pic={(k) => (names[k] ? <img src={names[k].still} alt="" draggable={false} /> : photo(VIEWS[k]))} />
+                <Segs label="Scenes" heads={{ ...(own.length && { [`own:${own[0].id}`]: "Yours" }), ...(yours.length && { [yours[0]]: "Your mixes" }), ...MOOD_HEADS }} list={[...own.map((p) => [`own:${p.id}`, p.name] as const), ...[...yours, ...NAMES].map((k) => [k, <>{k}<small>{heard((mixes[k] ?? MOODS[k]).mix)}</small></>] as const)]} value={mine ? `own:${view}` : named ?? mood} set={go} pic={(k) => (names[k] ? <img src={names[k].still} alt="" draggable={false} /> : photo(VIEWS[mixes[k]?.scene ?? k]))} />
                 <button className="zen-more" title="The sounds stay" onClick={() => void pickOwnPics().then((p) => p && useZen.setState({ view: p.id }))}><IPlus size={19} /> Your own GIF or picture</button>
               </div>
             )}
             <div className="zen-bar">
-              <button className="zen-scene" aria-expanded={tray === "scenes"} title="Change the scene" onClick={() => setTray(tray === "scenes" ? "" : "scenes")}><img src={mine ? mine.still : `/pics/${VIEWS[mood] ?? "glass"}.webp`} alt="" /><span><b>{mine?.name ?? mood}</b><small>{heard(mix) || "Silent"}</small></span></button>
+              <button className="zen-scene" aria-expanded={tray === "scenes"} title="Change the scene" onClick={() => setTray(tray === "scenes" ? "" : "scenes")}><img src={mine ? mine.still : `/pics/${VIEWS[mood] ?? "glass"}.webp`} alt="" /><span><b>{title}</b><small>{heard(mix) || "Silent"}</small></span></button>
             </div>
             <div className="zen-bar">
               <button className="zen-step" aria-label="Scene before" title="Scene before (left arrow)" onClick={() => step(-1)}><IPrev size={20} /></button>

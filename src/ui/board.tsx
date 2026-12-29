@@ -1,22 +1,66 @@
-// The control panel: sound, timer and look in one place, a click away from the bottom bar and the player.
+// The panels: scenes, sound, lyrics, video, timer and look. Each opens from its own button, and has only what its name says.
 
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ComponentType } from "react";
 import { create } from "zustand";
 import { setSleep, useSleep, useSpeed } from "../player/engine";
 import { useSound } from "../player/sound";
-import { type Values } from "../theme/settings";
-import { Part, Pick, Segs, type Choice } from "./controls";
-import { IClock, IClose, ILyrics, IPalette, IRain, ISettings, ISliders, IVideo, IWave } from "./icons";
-import { LyricsPanel } from "./lyrics";
-import { LookPanel, openSettings, THEMES } from "./settings";
-import { EffectPanel, EqPanel, MoodPanel } from "./sound";
+import { hearing } from "../player/sounds";
+import { BackPanel } from "./backPanel";
+import { Part, Segs, type Choice } from "./controls";
+import { IClock, IClose, ILyrics, IPalette, IPeople, IRain, ISettings, ISliders, IVideo } from "./icons";
+import { LyricsFix, LyricsStylePanel } from "./lyrics";
+import { LookExtras, LookPlayer, openSettings } from "./settings";
+import { EffectPanel, EqPanel, MixPanel, MoodPanel } from "./sound";
+import { DevicesPanel } from "./devices";
+import { TogetherPanel, useAsked, useTogetherOn } from "./together";
+import { useZen } from "../player/mood";
+import { parseInvite } from "../lib/together";
 import { VideoPanel } from "./video";
 
-const TABS = { moods: ["Moods", IRain, MoodPanel], eq: ["Equaliser", ISliders, EqPanel], effects: ["Effects", IWave, EffectPanel], lyrics: ["Lyrics", ILyrics, LyricsPanel], video: ["Video", IVideo, VideoPanel], timer: ["Timer", IClock, TimerPanel], look: ["Look", IPalette, Looks] } as const;
-export type BoardTab = keyof typeof TABS;
-export const useBoard = create<{ open: boolean; tab: BoardTab; aside: boolean }>(() => ({ open: false, tab: "moods", aside: false }));
-/** Opens it at a page; the page that's already up closes it. Without one: where you left it. `aside` keeps it off the lyrics. */
-export const showBoard = (tab?: BoardTab, aside = false) => useBoard.setState((d) => ({ open: !d.open || (!!tab && (tab !== d.tab || aside !== d.aside)), tab: tab ?? d.tab, aside }));
+type Panel = { title: string; icon: typeof IClock; settings: Parameters<typeof openSettings>[0]; pages: Record<string, ComponentType> };
+const PANELS = {
+  moods: { title: "Scenes", icon: IRain, settings: "sound", pages: { Scenes: MoodPanel, "Mix your own": MixPanel } },
+  sound: { title: "Sound", icon: ISliders, settings: "sound", pages: { Equaliser: EqPanel, Effects: EffectPanel } },
+  lyrics: { title: "Lyrics", icon: ILyrics, settings: "lyrics", pages: { Style: LyricsStylePanel, "This song": LyricsFix } },
+  video: { title: "Video", icon: IVideo, settings: "playback", pages: { Video: VideoPanel } },
+  together: { title: "Listen together", icon: IPeople, settings: "online", pages: { "With friends": TogetherPanel, "My devices": DevicesPanel } },
+  timer: { title: "Sleep timer", icon: IClock, settings: "playback", pages: { Timer: TimerPanel } },
+  look: { title: "Look", icon: IPalette, settings: "look", pages: { Player: LookPlayer, Background: AppBack, Extras: LookExtras } },
+} satisfies Record<string, Panel>;
+export type BoardTab = keyof typeof PANELS;
+export const useBoard = create<{ open: boolean; tab: BoardTab; from: Element | null; page: Partial<Record<BoardTab, string>> }>(() => ({ open: false, tab: "sound", from: null, page: {} }));
+const inSight = (el: Element) => el.getClientRects().length > 0;
+/** Opens a panel beside its button (`from`, or else the one in sight, which has its name in data-panel); if it's already up, it closes. */
+export const showBoard = (tab: BoardTab, from?: Element) => useBoard.setState((d) => ({ open: !d.open || tab !== d.tab, tab, from: from ?? [...document.querySelectorAll(`[data-panel~="${tab}"]`)].find(inSight) ?? null }));
+
+/** Shows a friend's invite, when a tapped link opened Kairos. */
+export function openInvite(link: string) {
+  if (!parseInvite(link)) return;
+  useAsked.setState({ link });
+  useZen.setState({ on: false });
+  useBoard.setState({ open: false });
+  showBoard("together");
+  useBoard.setState((d) => ({ page: { ...d.page, together: "With friends" } }));
+}
+
+const EDGE = 10; // px it stays off the window's edges and its button
+/** Puts the panel by its button: beside the strip the button is in, or else under or over it, wherever there's more room. */
+function placeBy(el: HTMLElement, from: Element) {
+  const { innerWidth: W, innerHeight: H } = window, top = parseFloat(getComputedStyle(el).getPropertyValue("--top-h")) + 4;
+  const b = from.getBoundingClientRect(), strip = from.closest(".mq-tools, .mq-list")?.getBoundingClientRect();
+  const within = (v: number, least: number, most: number) => Math.max(least, Math.min(v, most));
+  el.style.maxHeight = "";
+  const w = el.offsetWidth, x = b.left + b.width / 2;
+  if (strip) {
+    const right = strip.left < W / 2, most = H - top - EDGE;
+    el.style.maxHeight = `${most}px`;
+    Object.assign(el.style, { left: `${within(right ? strip.right + EDGE : strip.left - EDGE - w, EDGE, W - w - EDGE)}px`, top: `${within(b.top - 8, top, H - EDGE - Math.min(el.offsetHeight, most))}px`, bottom: "auto", transformOrigin: right ? "0 0" : "100% 20%" });
+    return;
+  }
+  const under = H - b.bottom > b.top, left = within(x - w / 2, EDGE, W - w - EDGE);
+  el.style.maxHeight = `${Math.min(680, (under ? H - b.bottom : b.top - top) - EDGE * 2)}px`;
+  Object.assign(el.style, { left: `${left}px`, top: under ? `${b.bottom + EDGE}px` : "auto", bottom: under ? "auto" : `${H - b.top + EDGE}px`, transformOrigin: `${x - left}px ${under ? "0" : "100%"}` });
+}
 
 /** How long the sleep timer has left, in words, or "" when it's off. */
 export function useSleepLeft(): string {
@@ -30,28 +74,32 @@ export function useSleepLeft(): string {
   return endOfSong ? "End of song" : at ? `${Math.max(1, Math.round((at - Date.now()) / 60_000))} min` : "";
 }
 
-/** Which pages have something switched on. */
-function useBusy(): Partial<Record<BoardTab, boolean>> {
+/** What each panel has on, in a word or two for under its button, or "". */
+function useOn(tab: BoardTab): string {
   const s = useSound();
-  const sleep = useSleep();
-  const speed = useSpeed();
-  return { moods: Object.keys(s.mix).length > 0, eq: s.on, effects: s.space !== "off" || s.tone !== "normal" || speed.rate !== 1, timer: !!sleep.at || sleep.endOfSong };
+  const { rate } = useSpeed();
+  const left = useSleepLeft();
+  const friends = useTogetherOn();
+  if (tab === "moods") return Object.keys(s.mix).length ? hearing(s).name ?? "Your mix" : "";
+  if (tab === "sound") return rate !== 1 ? `${rate}×` : s.on ? s.preset : s.space !== "off" || s.tone !== "normal" ? "Effects" : "";
+  return tab === "timer" ? left : tab === "together" ? friends : "";
 }
 
 const TIMES = [[15, "15 min"], [30, "30 min"], [45, "45 min"], [60, "1 hour"], [90, "1½ hours"], ["end", "End of song"]] as const;
 
 function TimerPanel() {
   const left = useSleepLeft();
-  const { endOfSong } = useSleep();
+  const { at, endOfSong } = useSleep();
   const [own, setOwn] = useState(20);
+  const mins = at ? Math.max(1, Math.round((at - Date.now()) / 60_000)) : own;
   return (
     <div className="board-page">
       <div className={`timer ${left ? "on" : ""}`} role="status">
-        <IClock size={30} />
+        <span className="dial" style={{ ["--part" as string]: endOfSong ? 1 : Math.min(1, mins / 180) }} aria-hidden="true"><span className="hm-disc"><i>{endOfSong ? <IClock size={26} /> : <><b>{mins}</b>min</>}</i></span></span>
         <div><b>{left || "No timer"}</b><span>{endOfSong ? "The music stops after this one" : left ? "until the music fades out" : "The music fades out and stops by itself"}</span></div>
         {left && <button className="btn" onClick={() => setSleep(null)}>Turn off</button>}
       </div>
-      <Part title="Stop the music after"><div className="times"><Segs label="Stop the music after" list={TIMES as Choice<number | "end">} value={endOfSong ? "end" : null} set={setSleep} /></div></Part>
+      <div className="times"><Segs label="Stop the music after" list={TIMES as Choice<number | "end">} value={endOfSong ? "end" : null} set={setSleep} /></div>
       <Part title="Your own time">
         <div className="own-time">
           <label className="s-slide"><input type="range" min={5} max={180} step={5} value={own} aria-label="Minutes" style={{ ["--pct" as string]: `${((own - 5) / 175) * 100}%` }} onChange={(e) => setOwn(Number(e.target.value))} /><span>{own} min</span></label>
@@ -62,49 +110,59 @@ function TimerPanel() {
   );
 }
 
-function Looks() {
-  return (
-    <div className="board-page look-page">
-      <Part title="Theme"><Pick of="theme" label="Theme" list={THEMES as [Values["theme"], string][]} /></Part>
-      <LookPanel />
-    </div>
-  );
+function AppBack() {
+  return <div className="board-page"><BackPanel /></div>;
 }
 
 export function Board() {
-  const { open, tab, aside } = useBoard();
-  const busy = useBusy();
+  const { open, tab, from, page } = useBoard();
+  const box = useRef<HTMLElement>(null);
   useEffect(() => {
     if (!open) return;
-    // A click on the page closes it. The player stays usable beside it, and its own menus and questions don't count.
-    const away = (e: PointerEvent) => !(e.target as Element).closest(".board, .menu, .playerbar, .nowplaying, .sleeve, .titlebar, .toasts, [role=dialog], [role=alertdialog]") && useBoard.setState({ open: false });
+    // A click anywhere else closes it. Its own menus and questions don't count, and its button closes it by itself.
+    const away = (e: PointerEvent) => !(e.target as Element).closest(".board, .menu, .toasts, dialog, [role=alertdialog], [data-panel]") && useBoard.setState({ open: false });
     window.addEventListener("pointerdown", away);
     return () => window.removeEventListener("pointerdown", away);
   }, [open]);
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!open || !el) return;
+    const place = () => (from?.isConnected && inSight(from) ? placeBy(el, from) : el.removeAttribute("style"));
+    place();
+    const seen = new ResizeObserver(place); // another page of it, or more opened up in it
+    seen.observe(el);
+    window.addEventListener("resize", place);
+    return () => {
+      seen.disconnect();
+      window.removeEventListener("resize", place);
+    };
+  }, [open, tab, from]);
   if (!open) return null;
-  const [, , Page] = TABS[tab];
+  const { title, icon: Icon, settings, pages }: Panel = PANELS[tab];
+  const names = Object.keys(pages), now = names.find((n) => n === page[tab]) ?? names[0], Page = pages[now];
+  const close = () => useBoard.setState({ open: false });
   return (
-    <section className={`board ${aside ? "aside" : ""}`} aria-label="Control panel">
+    <section ref={box} className={`board board-${tab}`} aria-label={title}>
       <header>
-        <div className="board-tabs" role="tablist" aria-label="Control panel">
-          {(Object.keys(TABS) as BoardTab[]).map((id) => {
-            const [name, Icon] = TABS[id];
-            return <button key={id} role="tab" aria-selected={id === tab} className={`${id === tab ? "on" : ""} ${busy[id] ? "busy" : ""}`} onClick={() => useBoard.setState({ tab: id })}><Icon size={19} /><span>{name}</span></button>;
-          })}
-        </div>
-        <button className="icon-btn" title="All settings" aria-label="All settings" onClick={() => (useBoard.setState({ open: false }), openSettings(tab === "look" || tab === "lyrics" ? tab : tab === "timer" || tab === "video" ? "playback" : "sound"))}><ISettings size={18} /></button>
-        <button className="icon-btn" title="Close (Esc)" aria-label="Close the control panel" onClick={() => useBoard.setState({ open: false })}><IClose size={18} /></button>
+        <span className="hm-disc" aria-hidden="true"><i><Icon size={15} /></i></span>
+        <h2>{title}</h2>
+        <button className="icon-btn" title="All settings" aria-label="All settings" onClick={() => (close(), openSettings(settings))}><ISettings size={18} /></button>
+        <button className="icon-btn" title="Close (Esc)" aria-label={`Close ${title}`} onClick={close}><IClose size={18} /></button>
       </header>
-      <div className="board-body" key={tab}><Page /></div>
+      {names.length > 1 && <nav className="board-pages"><Segs label={title} list={names.map((n) => [n, n] as const)} value={now} set={(n) => useBoard.setState({ page: { ...page, [tab]: n } })} /></nav>}
+      <div className="board-body" key={tab + now}><Page /></div>
     </section>
   );
 }
 
-/** Opens the control panel. It's lit while one of its pages has something on. */
-export function BoardButton({ className, size }: { className: string; size: number }) {
-  const open = useBoard((d) => d.open);
-  const busy = useBusy();
-  const left = useSleepLeft();
-  const on = open || Object.values(busy).some(Boolean);
-  return <button className={`${className} ${on ? "on" : ""}`} title={`Sound, lyrics, video, timer and look (E)${left ? `. Sleep timer: ${left}` : ""}`} aria-label="Control panel" aria-expanded={open} onClick={() => showBoard()}><ISliders size={size} /></button>;
+/** Opens one of the panels. It's lit while something in it is on, and with `label` it says what. */
+export function PanelButton({ id, className, size, label }: { id: BoardTab; className: string; size: number; label?: boolean }) {
+  const open = useBoard((d) => d.open && d.tab === id);
+  const on = useOn(id);
+  const { title, icon: Icon } = PANELS[id];
+  return (
+    <button className={`${className} ${open ? "open" : ""} ${on ? "on" : ""}`} title={on ? `${title}: ${on}` : title} aria-label={on ? `${title}: ${on}` : title} aria-expanded={open} data-panel={id} onClick={(e) => showBoard(id, e.currentTarget)}>
+      <Icon size={size} />{label && <span>{on || (id === "timer" ? "Timer" : id === "together" ? "Together" : title)}</span>}
+    </button>
+  );
 }

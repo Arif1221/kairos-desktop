@@ -63,7 +63,7 @@ type Slides = { of: "backBlur" | "backSpeed" | "backDim"; title: string; min: nu
 export function Slider({ of, title, min, max, unit }: Slides) {
   const now = useSettings((s) => s[of]);
   return (
-    <label className="s-slide" title={title}>
+    <label className="s-slide" title={title} data-set={title}>
       <b>{title}</b>
       <input type="range" aria-label={title} min={min} max={max} value={now} style={{ ["--pct" as string]: `${((now - min) / (max - min)) * 100}%` }} onChange={(e) => useSettings.getState().set({ [of]: Number(e.target.value) })} />
       <span>{now ? `${now}${unit}` : of === "backSpeed" ? "Still" : "Off"}</span>
@@ -71,8 +71,8 @@ export function Slider({ of, title, min, max, unit }: Slides) {
   );
 }
 
-/** A named choice inside a menu's panel. */
-export const Part = ({ title, children }: { title: string; children: ReactNode }) => <div className="part"><b>{title}</b>{children}</div>;
+/** A named choice in a panel, beside its name when it's short; `wide`: always under it. */
+export const Part = ({ title, wide, children }: { title: string; wide?: boolean; children: ReactNode }) => <div className={wide ? "part wide" : "part"} data-set={title}><b>{title}</b>{children}</div>;
 
 /** The choices of a list that has names. */
 export const named = <K extends string>(o: Record<K, string>) => (Object.keys(o) as K[]).map((k) => [k, o[k]] as const);
@@ -92,8 +92,7 @@ const Mine = () => {
   const list = useOwnPics((o) => o.list);
   return list.length ? <span className="tile-mix">{list.slice(-3).map((p) => <img key={p.id} src={p.still} alt="" draggable={false} />)}</span> : <span className="tile-gif">GIF</span>;
 };
-export const scenePic = (id: Values["scene"]) => (id === "mine" ? <Mine /> : id === "auto" ? mix(["rain", "grove", "lights"]) : photo(id));
-export const backPic = (id: Values["back"]) => (id === "mine" ? <Mine /> : id === "song" ? mix(["meadow", "aurora", "coast"]) : id === "cover" ? <span className="tile-cover" /> : id === "live" ? mix(["meadow", "farm", "silk"]) : id === "still" ? mix(["field", "bloom", "satin"]) : id === "pixels" ? mix(["coast", "shop", "falls"]) : id === "auto" ? mix(["town", "sea", "hills"]) : photo(id));
+export const backPic = (id: Values["back"]) => (id === "mine" ? <Mine /> : id === "song" ? mix(["meadow", "aurora", "cliff"]) : id === "cover" ? <span className="tile-cover" /> : id === "live" ? mix(["meadow", "farm", "silk"]) : id === "still" ? mix(["field", "bloom", "satin"]) : photo(id));
 
 export const draw = (children: ReactNode) => <svg viewBox="0 0 96 54">{children}</svg>;
 const lines = (x: number, w: number) => [15, 23, 31, 39].map((y, i) => <rect key={y} x={x} y={y - 2} width={i === 1 ? w : w * 0.7} height="4" rx="2" opacity={i === 1 ? 1 : 0.45} />);
@@ -120,7 +119,8 @@ export const widgetPic = (id: Values["widgetLook"]) =>
   );
 export const coverPic = (id: Values["coverShape"]) =>
   draw(
-    id === "cover" ? <rect className="art" x="29" y="8" width="38" height="38" rx="5" />
+    id === "sleeve" ? <><circle cx="58" cy="27" r="18" className="disc" /><circle cx="58" cy="27" r="6.5" className="art" /><rect className="art" x="19" y="8" width="38" height="38" rx="2" /><path d="M81 10l-9 24" style={{ fill: "none", stroke: "#fff", strokeWidth: 2.4, strokeLinecap: "round" }} /><circle cx="81" cy="10" r="3" style={{ fill: "#fff" }} /></>
+    : id === "cover" ? <rect className="art" x="29" y="8" width="38" height="38" rx="8" />
     : id === "framed" ? <><rect x="28" y="7" width="40" height="40" rx="2" /><rect className="art" x="32" y="11" width="32" height="32" /></>
     : id === "record" ? <><circle cx="48" cy="27" r="21" className="disc" /><circle cx="48" cy="27" r="15" className="groove" /><circle cx="48" cy="27" r="9" className="art" /><circle cx="48" cy="27" r="1.6" className="disc" /></>
     : id === "case" ? <><path d="M26 11l5-3v38l-5-3z" opacity="0.6" /><rect className="art" x="32" y="8" width="38" height="38" rx="1" /><path d="M32 8h20L36 46h-4z" opacity="0.22" /></>

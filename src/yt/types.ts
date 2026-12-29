@@ -52,6 +52,8 @@ export type ArtistPage = {
 };
 
 export type SearchResults = {
+  top: Track[]; // the best of all kinds of songs and videos
+  lead?: Card; // the one YouTube Music is surest about, when that's not a song
   songs: Track[];
   videos: Track[];
   albums: Card[];

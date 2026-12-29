@@ -45,7 +45,7 @@ function useSides(track?: Track) {
   return track?.id === side.front?.id ? { ...side, front: track } : side; // its details may have been filled in since
 }
 
-/** The big cover: plain, in a frame, as a record that turns while music plays, or as a CD case or sleeve in 3D. */
+/** The big cover: plain (shell.tsx puts the record beside it for "sleeve"), in a frame, as a record that turns while music plays, or as a CD case or sleeve in 3D. */
 export function Cover({ track }: { track?: Track }) {
   const shape = useSettings((s) => s.coverShape);
   const pulse = useSettings((s) => s.beatCover);
@@ -56,7 +56,7 @@ export function Cover({ track }: { track?: Track }) {
   const ref = useRef<HTMLDivElement>(null);
   useBeat(ref, pulse, 0.022);
   return (
-    <div ref={ref} className={`cover cover-${shape} ${playing ? "" : "still"} ${depth ? "" : "no-depth"}`}>
+    <div ref={ref} className={`cover cover-${shape === "sleeve" ? "cover" : shape} ${playing ? "" : "still"} ${depth ? "" : "no-depth"}`}>
       {shape === "record" ? (
         <Art src={track?.thumb} size={900} className="np-art" />
       ) : (

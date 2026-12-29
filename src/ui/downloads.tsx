@@ -51,7 +51,7 @@ export function Downloads() {
 
   return (
     <div className="page">
-      <Hero thumb={downloads[0]?.track.thumb} kind="On this PC" title="Downloads" meta={<span>{songs(downloads.length)} you can play without the internet</span>}>
+      <Hero songs={tracks} icon={<IDownload size={24} />} thumb={downloads[0]?.track.thumb} kind="On this PC" title="Downloads" meta={<span>{songs(downloads.length)} you can play without the internet</span>}>
         <PlayButtons tracks={tracks} />
       </Hero>
       <Running />

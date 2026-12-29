@@ -74,7 +74,7 @@ export function SeekArt({ scene, id, share, big, live, peek = null, held = false
     const effects = new Effects(speed ? fx : "off", AMOUNT[amount]);
     const picture = isPicture(scene);
     const rest = scene === "aurora" ? 32 : 19; // the northern lights are many strips, and slow anyway
-    const every = picture && fx === "off" ? rest : 12; // ms between drawings: every second one on a 144 Hz screen, all of them at 60 Hz
+    const every = picture && fx === "off" ? rest : big ? 16 : 26; // ms between drawings: every third one on a 144 Hz screen, all of them at 60 Hz; the small bar half of that
     // With an effect on top, a picture still redraws less often: the effect flies over a copy of it.
     const copy = picture && fx !== "off" && live ? document.createElement("canvas") : null;
     let painted = 0;
@@ -141,7 +141,7 @@ export function SeekArt({ scene, id, share, big, live, peek = null, held = false
         dropped = false;
       }
       // Between two drawings it sleeps, so the window rests too.
-      if (goes && !settling) nap = window.setTimeout(ask, every - 5);
+      if (goes && !settling) nap = window.setTimeout(ask, every - 2);
       else if (settling || effects.busy) ask();
       else last = 0;
     };

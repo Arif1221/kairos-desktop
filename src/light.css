@@ -2,14 +2,15 @@
    Raised things are white with a fine edge, never grey. Everything over a video stays dark, so it is left out here. */
 
 [data-theme="light"] {
-  --line: 20 20 40 / 0.1;
-  --hover: 20 20 40 / 0.055;
+  --line: 20 20 40 / 0.13;
+  --hover: 20 20 40 / 0.07;
+  --fade: 0.4; /* fading to white costs a picture its colour much sooner than fading to black */
   --raise: 0 0 0 1px rgb(20 20 40 / 0.055), 0 1px 3px rgb(20 20 40 / 0.07);
-  --lifted: 0 0 0 1px rgb(20 20 40 / 0.07), 0 6px 18px rgb(20 20 40 / 0.11);
+  --lifted: 0 0 0 1px rgb(20 20 40 / 0.07), 0 10px 32px rgb(20 20 40 / 0.18);
 }
 [data-theme="light"][data-template="studio"] { --sheet: 255 255 255 / 0.62; }
-[data-theme="light"][data-template="marquee"] { --sheen: linear-gradient(rgb(255 255 255 / 0.62), rgb(255 255 255 / 0.5)); }
 [data-theme="light"][data-template] .sidebar { --tile: rgb(255 255 255 / 0.85); }
+[data-theme="light"] .sd-lib { box-shadow: var(--raise); }
 
 /* Bars, hearts and round buttons carry the strong colour, words the darker one, and buttons with words the light one under dark letters. */
 [data-theme="light"] .app:not(:has(> .watch)) > :is(.playerbar, .sleeve), [data-theme="light"] .app:not(:has(> .watch)) :is(.np-dock, .seek-big, .transport.big, .np-tools, .np-meta) { --accent: var(--hot); }
@@ -18,16 +19,16 @@
 [data-theme="light"] .card-play { background: rgb(var(--hot)); color: #fff; }
 
 /* White cards */
-[data-theme="light"][data-template] .main :is(.recent .qp, .lib-tile):not(.current), [data-theme="light"][data-template="marquee"] .home-pair .qp:not(.current),
+[data-theme="light"][data-template="marquee"] .home-pair .qp:not(.current),
 [data-theme="light"] :is(.sd-home, .sd-tiles button, .sd-tabs button):not(.on), [data-theme="light"][data-template] :is(.topbar, .set-nav) .search,
 [data-theme="light"] .next-up, [data-theme="light"][data-template] .main :is(.btn:not(.primary, .ghost, .dark), .chip:not(.on), .pill:not(.on), .select, .text-input) { background-color: rgb(255 255 255 / 0.85); border-color: transparent; box-shadow: var(--raise); }
-[data-theme="light"][data-template] .main :is(.recent .qp, .lib-tile):not(.current):hover, [data-theme="light"][data-template="marquee"] .home-pair .qp:not(.current):hover,
+[data-theme="light"][data-template="marquee"] .home-pair .qp:not(.current):hover,
 [data-theme="light"] :is(.sd-home, .sd-tiles button, .sd-tabs button):not(.on):hover,
 [data-theme="light"] .next-up:hover, [data-theme="light"][data-template] .main :is(.btn:not(.primary, .ghost, .dark), .chip:not(.on), .pill:not(.on)):hover:not(:disabled) { background-color: #fff; box-shadow: var(--lifted); }
 [data-theme="light"][data-template="studio"] .home-pair > .shelf { background: none; padding-inline: 0; }
 [data-theme="light"][data-template] .topbar .search:focus-within { background-color: #fff; box-shadow: 0 0 0 2px rgb(var(--hot)); }
 [data-theme="light"] .sidebar .sd-home.on { background: rgb(var(--accent-fill)); color: #1b1013; box-shadow: none; }
-[data-theme="light"] :is(.sd-tiles button, .sd-rail > button).on { background: rgb(var(--hot) / 0.16); color: rgb(var(--accent)); }
+[data-theme="light"] .sd-tiles button.on { background: rgb(var(--hot) / 0.16); color: rgb(var(--accent)); }
 [data-theme="light"] .sd-row > button.on:first-child { background: rgb(var(--hot) / 0.13); }
 [data-theme="light"] .sidebar.sd-rail { background: rgb(255 255 255 / 0.72); box-shadow: var(--lifted); border-color: transparent; }
 [data-theme="light"] .sd-fly { box-shadow: 0 0 0 1px rgb(20 20 40 / 0.06), 0 24px 60px rgb(20 20 40 / 0.2); border-color: transparent; }
@@ -35,31 +36,33 @@
 [data-theme="light"] .app.now > .playerbar { box-shadow: none; }
 
 /* What is behind the bars is the page's own light, a little whiter. */
-[data-theme="light"][data-back="cover"] { --veil: 0.55 !important; }
-[data-theme="light"][data-back="drawn"] :is(.sleeve, .app:not(.now) > .playerbar) { background: rgb(var(--bg) / 0.66); }
-[data-theme="light"][data-back="drawn"] { --wash: linear-gradient(rgb(var(--bg) / 0.36) 0 0); }
-[data-theme="light"][data-back="drawn"] .main .page { --muted: 22 22 22 / 0.96; }
+[data-theme="light"][data-back="cover"] { --veil: 0.24 !important; }
+[data-theme="light"][data-back="drawn"]:not([data-template="marquee"]) :is(.sleeve, .app:not(.now) > .playerbar) { background: rgb(var(--bg) / 0.66); }
+[data-theme="light"] .dark-scene { opacity: 0.5; }
+[data-theme="light"][data-back="drawn"] { --wash: linear-gradient(rgb(var(--bg) / 0.2) 0 0); }
+/* Dark letters on a bright page look thinner than bright ones on black, and any see-through makes them grey: here they are solid ink on paper, with nothing blurred behind them. */
+[data-theme="light"] body { font-weight: 500; }
+[data-theme="light"] { --text: 14 13 20; --muted: 52 49 62; }
+[data-theme="light"][data-back="drawn"] .main .page { --muted: 30 27 38; }
+[data-theme="light"] .dim-bright { --dim: 0.88; }
+[data-theme="light"] .dim-soft { --dim: 0.74; }
+[data-theme="light"] .dim-faint { --dim: 0.52; }
+[data-theme="light"] .lyr-tools .icon-btn { opacity: 0.85; }
+[data-theme="light"][data-back="drawn"] .app > :is(.sidebar, .topbar, .playerbar, .sleeve), [data-theme="light"][data-back="drawn"] .main :is(h1, h2, .t-title, .t-artists, .card-title, .card-sub, .muted, .fine, .setting-note, .greeting, .link) { text-shadow: none; }
 
 /* A track that plays, in Marquee: a soft tint, not a dark band */
-[data-theme="light"][data-template="marquee"] :is(.track, .qp, .qrow).current { --row: linear-gradient(90deg, rgb(var(--accent-fill) / 0.75), rgb(var(--accent-fill) / 0.35)); }
 
 /* Player */
-[data-theme="light"] .mq-list, [data-theme="light"] .mq-tools { background: rgb(255 255 255 / 0.66); box-shadow: var(--lifted); border-color: transparent; }
+[data-theme="light"] :is(.mq-list, .mq-tools, .mq-desk) { box-shadow: var(--lifted); border-color: transparent; }
 [data-theme="light"] .mq-now .np-art { box-shadow: 0 24px 60px rgb(20 20 40 / 0.24); }
 
 /* Marquee's Home: the artist's picture comes out of the paper, and the words on it are dark. */
-[data-theme="light"][data-template="marquee"] .mq-hero:not(.plain), [data-theme="light"] .mq-hero:not(.plain) + .home-head { color: rgb(var(--text)); }
-[data-theme="light"] .mq-hero .mq-pic::after { background: linear-gradient(90deg, rgb(var(--bg) / 0.94), rgb(var(--bg) / 0.72) 34%, transparent 68%), linear-gradient(rgb(var(--bg) / 0.8), transparent 24%), linear-gradient(transparent 36%, rgb(var(--bg) / 0.9) 70%); }
+[data-theme="light"][data-template="marquee"] .mq-hero { color: rgb(var(--text)); }
+[data-theme="light"] .mq-hero .mq-pic::after { background: linear-gradient(90deg, rgb(var(--bg) / 0.9), rgb(var(--bg) / 0.62) 30%, transparent 58%), linear-gradient(rgb(var(--bg) / 0.6), transparent 20%), linear-gradient(transparent 46%, rgb(var(--bg) / 0.72) 76%); }
 [data-theme="light"] .mq-round, [data-theme="light"][data-template="marquee"] .mq-hero .btn:not(.primary) { background: rgb(255 255 255 / 0.85); box-shadow: var(--raise); }
 [data-theme="light"] .mq-round:hover:not(:disabled), [data-theme="light"][data-template="marquee"] .mq-hero .btn:not(.primary):hover { background: #fff; }
 [data-theme="light"] .mq-pick { border-color: rgb(20 20 40 / 0.18); }
 [data-theme="light"] .mq-pick svg:not(.art svg) { stroke: rgb(var(--hot)); }
-[data-theme="light"] .mq-hero:not(.plain) + .home-head .seg { background: rgb(255 255 255 / 0.85); box-shadow: var(--raise); }
-[data-theme="light"] .mq-hero:not(.plain) + .home-head .seg button { color: rgb(var(--text) / 0.86); }
-[data-theme="light"] .mq-hero:not(.plain) + .home-head .seg button.on { background: rgb(var(--ink)); color: rgb(var(--ink-on)); }
-[data-theme="light"] .mq-home .home-head + .shelf .card-art { box-shadow: 0 10px 24px rgb(20 20 40 / 0.16); }
-[data-theme="light"][data-template]:not([data-template="marquee"]) .recent .qp.current { background: linear-gradient(rgb(var(--hot) / 0.13) 0 0), rgb(255 255 255 / 0.85); box-shadow: var(--raise); }
-[data-theme="light"][data-template="marquee"] .app.rail > .topbar::before { border-color: transparent; box-shadow: var(--lifted); }
 [data-theme="light"] .app:not(:has(> .watch)) .like.on { color: rgb(var(--hot)); }
 [data-theme="light"][data-template="sleeve"] .artist-hero .btn { color: rgb(22 22 22); }
 [data-theme="light"][data-template="sleeve"] .artist-hero .btn.primary { color: #1b1013; }
@@ -71,8 +74,19 @@
 [data-theme="light"][data-template="marquee"] .hero .icon-btn { background: rgb(255 255 255 / 0.85); box-shadow: var(--raise); }
 
 /* Lyrics that glow: light can't shine on white paper, so the sung words take the cover's colour and shine in it. */
-[data-theme="light"] .app:not(:has(> .watch)) .lyr-wrap:not(.on-scene) { --glow: var(--hot); }
-[data-theme="light"] .app:not(:has(> .watch)) .lyr-wrap:not(.on-scene) :is(.mo-glow .lyric.now, .word-glow .lyric.now .w.on) { color: rgb(var(--accent)); }
-[data-theme="light"] .app:not(:has(> .watch)) .lyr-wrap:not(.on-scene) .mo-glow .lyric.now .w.on, [data-theme="light"] .app:not(:has(> .watch)) .lyr-wrap:not(.on-scene) .mo-glow .lyric.now:not(:has(.w)) { filter: drop-shadow(0 0 0.06em rgb(255 255 255 / 0.9)) drop-shadow(0 0 0.3em rgb(var(--glow) / 0.6)); }
-[data-theme="light"] .app:not(:has(> .watch)) .lyr-wrap:not(.on-scene) .word-glow .w.on { filter: drop-shadow(0 0 0.05em rgb(255 255 255 / 0.9)) drop-shadow(0 0 0.22em rgb(var(--glow) / 0.4)); }
-[data-theme="light"] .app:not(:has(> .watch)) .lyr-wrap:not(.on-scene) .word-glow .w.at { filter: drop-shadow(0 0 0.05em #fff) drop-shadow(0 0 0.34em rgb(var(--glow) / 0.85)); }
+[data-theme="light"] .app:not(:has(> .watch)) .lyr-wrap { --glow: var(--hot); }
+[data-theme="light"] .app:not(:has(> .watch)) .lyr-wrap :is(.mo-glow .lyric.now, .word-glow .lyric.now .w.on) { color: rgb(var(--accent)); }
+[data-theme="light"] .app:not(:has(> .watch)) .lyr-wrap .mo-glow .lyric.now .w.on, [data-theme="light"] .app:not(:has(> .watch)) .lyr-wrap .mo-glow .lyric.now:not(:has(.w)) { filter: drop-shadow(0 0 0.06em rgb(255 255 255 / 0.9)) drop-shadow(0 0 0.3em rgb(var(--glow) / 0.6)); }
+[data-theme="light"] .app:not(:has(> .watch)) .lyr-wrap .word-glow .w.on { filter: drop-shadow(0 0 0.05em rgb(255 255 255 / 0.9)) drop-shadow(0 0 0.22em rgb(var(--glow) / 0.4)); }
+[data-theme="light"] .app:not(:has(> .watch)) .lyr-wrap .word-glow .w.at { filter: drop-shadow(0 0 0.05em #fff) drop-shadow(0 0 0.34em rgb(var(--glow) / 0.85)); }
+
+/* The drawing stays strong right down to the buttons. */
+[data-theme="light"][data-back="drawn"] .app:not(:has(> .watch)) > .backdrop::after { background: linear-gradient(transparent 62%, rgb(var(--bg) / 0.6) 94%); }
+/* Words never stand on the drawing itself: each part of a page, and the player, is a sheet of paper on it. */
+[data-theme="light"][data-back="drawn"] .main :is(.shelf, .tracklist) { margin-inline: 0; padding: 18px 20px; border-radius: 28px; background: rgb(255 255 255 / 0.84); box-shadow: var(--raise); }
+[data-theme="light"][data-back="drawn"] .main .shelf .tracklist { padding: 0; background: none; box-shadow: none; }
+[data-theme="light"][data-back="drawn"] .main .shelf:has(> .carousel) { padding-right: 0; overflow: clip; }
+[data-theme="light"][data-back="drawn"] .main .shelf:has(> .carousel) > .shelf-head { padding-right: 20px; }
+[data-theme="light"][data-back="drawn"] .main .shelf > .carousel { padding-right: 20px; scroll-padding-right: 20px; }
+[data-theme="light"][data-back="drawn"] .app:not(:has(> .watch)) .nowplaying:not(.lay-split, .focus) :is(.np-dock, .np-right) { border-radius: 14px; background: rgb(255 255 255 / 0.84); box-shadow: 0 0 0 12px rgb(255 255 255 / 0.84); }
+[data-theme="light"][data-back="drawn"] .app:not(:has(> .watch)) .nowplaying:not(.lay-split, .focus) .np-right { box-shadow: none; }

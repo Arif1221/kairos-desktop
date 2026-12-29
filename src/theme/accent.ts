@@ -45,6 +45,9 @@ function hslToRgb(h: number, s: number, l: number): RGB {
 // Grey covers have no real hue, so don't push colour into them.
 const lift = (s: number, min: number) => (s < 0.08 ? s : Math.max(s, min));
 
+/** Black, white or grey, as in black-and-white covers: nothing to colour the app with. */
+export const colourless = (rgb: RGB) => Math.max(...rgb) - Math.min(...rgb) < 20;
+
 /** A light version for buttons, so dark icons on them stay readable. */
 export function pastel(rgb: RGB): RGB {
   const [h, s, l] = rgbToHsl(rgb);
@@ -176,6 +179,24 @@ async function pixels(url: string): Promise<HTMLImageElement> {
     const local = URL.createObjectURL(await res.blob());
     return load(local).finally(() => URL.revokeObjectURL(local));
   }
+}
+
+const blanks = new Map<string, Promise<boolean>>();
+/** One plain colour, at most with a letter on it: what YouTube shows for an artist without a picture. */
+export function isBlank(url: string): Promise<boolean> {
+  const look = async () => {
+    const ctx = Object.assign(document.createElement("canvas"), { width: 24, height: 24 }).getContext("2d");
+    ctx!.drawImage(await pixels(url), 0, 0, 24, 24);
+    return mostlyOne(ctx!.getImageData(0, 0, 24, 24).data);
+  };
+  if (!blanks.has(url)) blanks.set(url, look().catch(() => false));
+  return blanks.get(url)!;
+}
+/** Seven in ten of its pixels look like the first one. */
+export function mostlyOne(px: ArrayLike<number>): boolean {
+  let same = 0;
+  for (let i = 0; i < px.length; i += 4) if (Math.abs(px[i] - px[0]) + Math.abs(px[i + 1] - px[1]) + Math.abs(px[i + 2] - px[2]) < 24) same++;
+  return same / (px.length / 4) > 0.7;
 }
 
 export async function readCover(url: string, blur: number, pale: boolean): Promise<Cover | null> {

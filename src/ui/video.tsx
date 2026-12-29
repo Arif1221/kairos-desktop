@@ -45,7 +45,7 @@ export function VideoView({ track, mini = false, bare = false, subs = true, chip
   const theater = useVideo((s) => s.theater);
   const setTheater = (on: boolean) => useVideo.setState({ theater: on });
   const vid = useVideo(shownVideo(track.id));
-  const cap = useVideo((s) => s.cap);
+  const asked = useRef(false); // about a lower quality
   const { videoSubs, videoFit, videoHeight, set } = useSettings();
   const playing = usePlayer((s) => s.playing);
   const el = useRef<HTMLVideoElement>(null);
@@ -78,7 +78,7 @@ export function VideoView({ track, mini = false, bare = false, subs = true, chip
       }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [vid, videoHeight, cap, tries]);
+  }, [vid, videoHeight, tries]);
 
   const jumped = useRef(0); // when the picture last jumped, as a jump also stalls for a moment
   useEffect(() => {
@@ -103,7 +103,7 @@ export function VideoView({ track, mini = false, bare = false, subs = true, chip
     return () => clearInterval(t);
   }, [track.id]);
 
-  // A picture that keeps stopping to load is too heavy for this connection: go one quality down for now.
+  // A picture that keeps stopping to load is too heavy for this connection: offer a lower quality, once. It never goes down by itself.
   const stalls = useRef<number[]>([]);
   const stalled = () => {
     const now = Date.now();
@@ -111,10 +111,10 @@ export function VideoView({ track, mini = false, bare = false, subs = true, chip
     stalls.current = [...stalls.current.filter((x) => now - x < 45_000), now];
     if (stalls.current.length < 3) return;
     stalls.current = [];
-    const lower = HEIGHTS.map(([h]) => h).filter((h) => h < Math.min(videoHeight, cap ?? videoHeight, el.current?.videoHeight || Infinity)).pop();
-    if (!lower) return;
-    useVideo.setState({ cap: lower });
-    toast(`The connection is slow, so the video is ${lower}p for now.`);
+    const lower = HEIGHTS.map(([h]) => h).filter((h) => h < Math.min(videoHeight, el.current?.videoHeight || Infinity)).pop();
+    if (!lower || asked.current) return;
+    asked.current = true;
+    toast("The video keeps stopping to load", { label: `Use ${lower}p`, run: () => useSettings.getState().set({ videoHeight: lower }) });
   };
 
   const wake = useCallback(() => {
@@ -149,7 +149,7 @@ export function VideoView({ track, mini = false, bare = false, subs = true, chip
   const tools = (
     <>
       {(subs || full) && <button className={`tool ${videoSubs ? "on" : ""}`} aria-pressed={videoSubs} title="Lyrics as subtitles" onClick={() => set({ videoSubs: !videoSubs })}>CC</button>}
-      <button className="tool" title="Video options" aria-label="Video options" onClick={() => showBoard("video")}><ISettings size={18} /></button>
+      <button className="tool" title="Video options" aria-label="Video options" data-panel="video" onClick={(e) => showBoard("video", e.currentTarget)}><ISettings size={18} /></button>
       {!full && <button className="tool" onClick={() => setTheater(!theater)}>{theater ? "Smaller" : "Bigger"}</button>}
       <button className="tool" title={full ? "Leave full screen (F)" : "Full screen (F)"} onClick={() => setFull(!full)}><IExpand size={18} /></button>
     </>
@@ -207,8 +207,7 @@ export function VideoPanel() {
   return (
     <div className="board-page">
       <Toggle title="Play the music video" note="Songs without one keep their cover" on={on} onChange={(v) => void setVideoMode(v)} />
-      {/* A quality picked by hand wins over the lower one of a slow connection. */}
-      <Part title={film?.videoHeight ? `Quality, now ${film.videoWidth} × ${film.videoHeight}` : "Quality"}><Segs label="Quality, up to" list={HEIGHTS} value={videoHeight} set={(v) => (useVideo.setState({ cap: null }), set({ videoHeight: v }))} /></Part>
+      <Part title={film?.videoHeight ? `Quality, now ${film.videoWidth} × ${film.videoHeight}` : "Quality"}><Segs label="Quality, up to" list={HEIGHTS} value={videoHeight} set={(v) => set({ videoHeight: v })} /></Part>
       <Part title="Picture"><Pick of="videoFit" label="Picture" list={VIDEO_FITS} /></Part>
       <Switch of="videoSubs" title="Lyrics as subtitles" />
       {videoSubs && (

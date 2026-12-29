@@ -48,6 +48,7 @@ export const IExpand = make(["M15 3h6v6", "M9 21H3v-6", "M21 3l-7 7", "M3 21l7-7
 export const IDown = make("M6 9l6 6 6-6", false);
 export const ISearch = make(["M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16z", "M21 21l-4.3-4.3"], false);
 export const IHome = make(["M3 10.5 12 3l9 7.5", "M5 9.5V21h14V9.5"], false);
+export const IPeople = make(["M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z", "M2.5 20c.4-3.6 3-5.500 6.500-5.500s6.100 1.900 6.500 5.500", "M16 4.300a3.500 3.500 0 0 1 0 6.400", "M18.500 14.900c1.700.9 2.700 2.600 3 5.100"], false);
 export const IClock = make(["M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z", "M12 7v5l3 2"], false);
 export const IGlobe = make(["M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z", "M3 12h18", "M12 3c5 5 5 13 0 18c-5-5-5-13 0-18z"], false);
 export const IPalette = make(["M12 3a9 9 0 0 0 0 18c1.7 0 2-1.1 1.4-2.2-.7-1.3.1-2.8 1.8-2.8H18a3 3 0 0 0 3-3c0-5.500-4-10-9-10z", "M7.500 12h.01", "M10 8h.01", "M15 8h.01"], false);

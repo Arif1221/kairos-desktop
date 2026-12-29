@@ -13,10 +13,12 @@ import "./sidebar.css";
 import "./states.css";
 import "./depth.css";
 import "./zen.css";
-import "./light.css"; // last: it goes over the looks
+import "./light.css"; // it goes over the looks
+import "./home.css";
 import "./player/engine"; // starts the audio engine
 import "./player/sound"; // equaliser, built when turned on
 import "./player/mood"; // rain and other sounds beside the song
+import { endOpening } from "./lib/opening";
 import "./widget/host"; // desktop widget and taskbar buttons
 
 createRoot(document.getElementById("root")!).render(
@@ -25,19 +27,4 @@ createRoot(document.getElementById("root")!).render(
   </StrictMode>,
 );
 
-// The opening ends once the first page is drawn, but not before its logo has settled.
-const splash = document.getElementById("splash");
-if (splash) {
-  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const drawn = new Promise((r) => requestAnimationFrame(() => setTimeout(r)));
-  void drawn.then(() => {
-    const wait = still ? 0 : Math.max(0, 900 - performance.now());
-    setTimeout(() => {
-      const root = document.documentElement;
-      root.classList.add("intro"); // the parts of the window come in (styles.css)
-      splash.classList.add("gone");
-      setTimeout(() => splash.remove(), still ? 0 : 420);
-      setTimeout(() => root.classList.remove("intro"), 1000);
-    }, wait);
-  });
-}
+endOpening();

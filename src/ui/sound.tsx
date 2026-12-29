@@ -3,13 +3,14 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { setPitch, setSpeed, useSpeed } from "../player/engine";
 import { BANDS, listen, pickMood, PRESETS, setFeel, useSound } from "../player/sound";
-import { AIRS, ASIDE, KINDS, moodName, SOUNDS, SPACES, TONES, TUNES, type Air, type Mix, type SoundId, type Space } from "../player/sounds";
+import { AIRS, heard, hearing, KINDS, likest, MOODS, savedAside, SOUNDS, SPACES, TONES, TUNES, type Air, type Mix, type Saved, type SoundId, type Space } from "../player/sounds";
 import { usePlayer } from "../player/store";
 import type { BackId } from "./backdrop";
 import { askText } from "./common";
-import { draw, named, Part, photo, Segs, Toggle } from "./controls";
-import { IPlus, ITrash } from "./icons";
+import { draw, named, Part, photo, Segs, Switch, Toggle } from "./controls";
+import { IEdit, IPlus, ITrash } from "./icons";
 import type { SceneId } from "./sceneArt";
+import { SOUND_ICONS } from "./soundIcons";
 import { toast } from "./toast";
 
 const pct = (v: number) => ({ ["--pct" as string]: `${v}%` });
@@ -28,51 +29,106 @@ function Slide({ name, value, min, max, step = 1, rest, say, set }: { name: stri
 // ---- moods ----
 
 /** The picture of each mood, here and in Zen mode. */
-export const VIEWS: Record<string, SceneId | BackId> = { "Rainy day": "glass", Study: "study", "Late café": "cafe", Lofi: "room", "Night train": "train", "Deep forest": "camp", Storm: "thunder", "Golden wood": "grove", Riverside: "falls", Hilltop: "meadow", "Story hill": "ribbon", "Farm at dusk": "farm", "Cliff house": "cliff", "Above the clouds": "above", Seaside: "ocean", "Deep sea": "deep", "River of lanterns": "lanterns", "Night camp": "aurora", "Dandelion night": "dandelion", Fireside: "fire", "Winter cabin": "snow" };
+export const VIEWS: Record<string, SceneId | BackId> = { "Rainy day": "glass", Study: "study", "Late café": "cafe", Lofi: "loft", "Night train": "rails", "Deep forest": "camp", Storm: "thunder", "Golden wood": "grove", Riverside: "cascade", Hilltop: "meadow", "Story hill": "ribbon", "Farm at dusk": "farm", "Cliff house": "cliff", "Above the clouds": "above", Seaside: "ocean", "Deep sea": "reef", "River of lanterns": "lanterns", "Night camp": "aurora", "Dandelion night": "dandelion", Fireside: "hearth", "Winter cabin": "snow" };
 
-/** A slider for each sound you hear, and all of them to turn on and off; `tunes`: the ones that are music too. */
-export function Mixer({ mix, set, tunes }: { mix: Mix; set: (mix: Mix) => void; tunes?: boolean }) {
+/** All the sounds, each with its own level. Press one to turn it on, or just slide it up. `name`: what this mix is called, if anything; `pick` takes a saved one; `tunes`: the ones that are music too. */
+export function Mixer({ mix, name, saved, scene, set, pick, tunes }: { mix: Mix; name: string | null; saved: Saved; scene: () => string; set: (mix: Mix) => void; pick: (name: string) => void; tunes?: boolean }) {
+  const { mixes, set: keep } = useSound();
   const put = (id: SoundId, v: number) => {
     const { [id]: _, ...others } = mix;
     set(v ? { ...others, [id]: v } : others);
   };
-  const kinds = KINDS.filter(([, ids]) => tunes || ids !== TUNES), on = kinds.flatMap(([, ids]) => ids.filter((id) => mix[id]));
+  const count = Object.keys(mix).length, mine = name !== null && Object.hasOwn(saved, name) ? name : null;
+  const ask = async (title: string, value: string) => {
+    const to = await askText(title, value, "Save");
+    if (to && (Object.hasOwn(MOODS, to) || to === "Your mix")) return void toast("That name is taken. Pick another one.");
+    return to;
+  };
+  const save = async () => {
+    const to = await ask("Save this mix", mine ?? "My mix");
+    if (!to) return;
+    const was = useSound.getState().mixes;
+    keep({ mixes: { ...was, [to]: { mix, scene: scene() } } });
+    toast(Object.hasOwn(was, to) ? `Changed ${to}` : `Saved ${to}. It's with the scenes.`, Object.hasOwn(was, to) ? { label: "Undo", run: () => keep({ mixes: { ...useSound.getState().mixes, [to]: was[to] } }) } : undefined);
+  };
+  const rename = async () => {
+    const to = await ask("Rename this mix", mine!);
+    if (!to || to === mine) return;
+    if (Object.hasOwn(mixes, to)) return toast("That name is taken. Pick another one.");
+    keep({ mixes: Object.fromEntries(Object.entries(mixes).map(([k, m]) => [k === mine ? to : k, m])) });
+  };
+  const forget = () => {
+    const { [mine!]: gone, ...rest } = mixes;
+    keep({ mixes: rest });
+    toast(`Removed ${mine}`, { label: "Undo", run: () => keep({ mixes: { ...useSound.getState().mixes, [mine!]: gone } }) });
+  };
   return (
     <div className="mixer">
-      {on.length ? (
-        <div className="mix">
-          {on.map((id) => (
-            <label key={id} className="mix-one"><b>{SOUNDS[id]}</b><input type="range" min={5} max={100} step={5} value={mix[id]} style={pct(mix[id]!)} onChange={(e) => put(id, Number(e.target.value))} /><span>{mix[id]}%</span></label>
-          ))}
-        </div>
-      ) : <p className="mix-none">Silent. Pick a sound to begin.</p>}
-      <div className="mix-kinds">
-        {kinds.map(([name, ids]) => (
-          <div key={name} role="group" aria-label={name}>
-            <small>{name}</small>
-            <div>{ids.map((id) => <button key={id} aria-pressed={!!mix[id]} onClick={() => put(id, mix[id] ? 0 : 50)}>{SOUNDS[id]}</button>)}</div>
-          </div>
-        ))}
+      <div className="mix-head">
+        <div><b>{count ? name ?? "Your mix" : "Silent"}</b><small>{count ? `${count} ${count === 1 ? "sound" : "sounds"}` : "Press a sound, or slide it up"}</small></div>
+        {mine && <button className="icon-btn" title="Rename" aria-label={`Rename ${mine}`} onClick={() => void rename()}><IEdit size={17} /></button>}
+        {mine && <button className="icon-btn" title="Remove" aria-label={`Remove ${mine}`} onClick={forget}><ITrash size={17} /></button>}
+        {count > 0 && <button className="btn sm ghost" onClick={() => set({})}>Clear</button>}
+        {count > 0 && !name && <button className="btn sm primary" onClick={() => void save()}><IPlus size={16} /> Save</button>}
       </div>
+      {Object.keys(saved).length > 0 && (
+        <div className="mix-saved" role="group" aria-label="Your mixes">
+          {Object.entries(saved).map(([k, m]) => <button key={k} aria-pressed={k === name} onClick={() => pick(k)}>{photo(VIEWS[m.scene])}<span>{k}</span></button>)}
+        </div>
+      )}
+      {KINDS.filter(([, ids]) => tunes || ids !== TUNES).map(([kind, ids]) => (
+        <div key={kind} className="mix-kind" role="group" aria-label={kind}>
+          <small>{kind}</small>
+          <div>
+            {ids.map((id) => {
+              const Icon = SOUND_ICONS[id], v = mix[id] ?? 0;
+              return (
+                <div key={id} className={`snd ${v ? "on" : ""}`}>
+                  <button aria-pressed={!!v} onClick={() => put(id, v ? 0 : 50)}><Icon size={24} /><span>{SOUNDS[id]}</span></button>
+                  <input type="range" min={0} max={100} step={5} value={v} aria-label={`${SOUNDS[id]}, level`} style={pct(v)} onChange={(e) => put(id, Number(e.target.value))} />
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      ))}
     </div>
   );
 }
 
+/** The mixer beside a song. */
+export function MixPanel() {
+  const s = useSound();
+  return <div className="board-page"><Mixer mix={s.mix} name={Object.keys(s.mix).length ? hearing(s).name : null} saved={savedAside(s.mixes)} scene={() => likest(s.mix)} set={(mix) => s.set({ mix })} pick={pickMood} /></div>;
+}
+
 const airName = ({ tone, space, wet }: Air) => [tone !== "normal" && TONES[tone], space !== "off" && `${SPACES[space].name} ${wet}%`].filter(Boolean).join(", ");
 
+/** Each over the first of its row. */
+export const MOOD_HEADS = { "Rainy day": "Rain", "Golden wood": "Forest and fields", Seaside: "Water and night" };
+
 export function MoodPanel() {
-  const { mix, blend, feel, set } = useSound();
-  const mood = moodName({ mix }, ASIDE);
+  const s = useSound(), { mix, blend, feel, set } = s;
+  const { name, scene } = hearing(s), view = scene && VIEWS[scene];
+  const mine = savedAside(s.mixes), own = Object.keys(mine);
+  const on = Object.keys(mix).length > 0;
   const playing = usePlayer((s) => s.playing);
   return (
     <div className="board-page">
-      {!playing && <p className="fine">Moods pause with the music. Play a song to hear them.</p>}
-      <Slide name="Blend" value={blend} min={10} max={100} step={5} rest={50} say={blend === 50 ? "Even" : blend < 50 ? "Song first" : "Sounds first"} set={(blend) => set({ blend })} />
-      <Toggle title="Scenes change the song" note={mood && AIRS[mood] ? `${mood}: ${airName(AIRS[mood])}` : "It sounds as if it played there"} on={feel} onChange={setFeel} />
-      <Segs label="Moods" list={Object.keys(ASIDE).map((k) => [k, k] as const)} value={mood} set={pickMood} pic={(k) => (VIEWS[k] ? photo(VIEWS[k]) : <span className="tile-cover" />)} />
-      <Part title="Mix your own">
-        <Mixer mix={mix} set={(mix) => set({ mix })} />
-      </Part>
+      {on ? (
+        <div className="scene-now">
+          {view ? photo(view) : <span className="tile-cover" />}
+          <div>
+            <b>{name ?? "Your mix"}</b>
+            <small>{playing ? heard(mix) : "Plays with your next song"}</small>
+          </div>
+          <button className="btn sm" onClick={() => pickMood("Off")}>Turn off</button>
+        </div>
+      ) : <p className="fine">Pick a place, and its sounds play under your music.</p>}
+      {on && <Slide name="Loudness" value={blend} min={10} max={100} step={5} rest={50} say={blend === 50 ? "Even" : blend < 50 ? "Softer" : "Louder"} set={(blend) => set({ blend })} />}
+      <div className="scene-grid"><Segs label="Scenes" heads={own.length ? { [own[0]]: "Your mixes", ...MOOD_HEADS } : MOOD_HEADS} list={[...own, ...Object.keys(VIEWS)].map((k) => [k, k] as const)} value={name} set={pickMood} pic={(k) => photo(VIEWS[mine[k]?.scene ?? k])} /></div>
+      <Switch of="sceneBack" title="Show it behind the player" note="The picture of the scene you hear" />
+      <Toggle title="Change the song too" note={feel && scene && AIRS[scene] ? `${name}: ${airName(AIRS[scene])}` : "As if it played in that place. Off keeps it clear and untouched."} on={feel} onChange={setFeel} />
     </div>
   );
 }
@@ -187,7 +243,6 @@ const SPACE_PICS: Record<Space, ReactNode> = {
   stadium: <><ellipse cx="48" cy="28" rx="34" ry="17" /><ellipse cx="48" cy="29" rx="23" ry="10" opacity="0.7" /><ellipse cx="48" cy="30" rx="12" ry="4.500" opacity="0.5" /></>,
 };
 const SPACE_LIST = [["off", "Off"], ...Object.entries(SPACES).map(([k, s]) => [k as Space, s.name] as const)] as (readonly [Space, string])[];
-const SPEEDS = [0.75, 0.85, 1, 1.15, 1.25, 1.5].map((r) => [r, `${r}×`] as const);
 
 export function EffectPanel() {
   const { space, wet, tone, set } = useSound();
@@ -198,11 +253,8 @@ export function EffectPanel() {
         <div className="spaces"><Segs label="Reverb" list={SPACE_LIST} value={space} set={(space) => set({ space })} pic={(k) => <span className="line-pic">{draw(SPACE_PICS[k])}</span>} /></div>
         <Slide name="Amount" value={wet} min={5} max={100} step={5} rest={40} say={space === "off" ? "Off" : `${wet}%`} set={(wet) => set({ wet, ...(space === "off" && { space: "hall" }) })} />
       </Part>
-      <Part title="Sound of the song"><Segs label="Sound of the song" list={named(TONES)} value={tone} set={(tone) => set({ tone })} /></Part>
-      <Part title="Speed">
-        <Segs label="Speed" list={SPEEDS} value={rate} set={setSpeed} />
-        <Slide name="Fine" value={rate} min={0.5} max={2} step={0.05} rest={1} say={`${rate}×`} set={setSpeed} />
-      </Part>
+      <Part title="Tone" wide><Segs label="Sound of the song" list={named(TONES)} value={tone} set={(tone) => set({ tone })} /></Part>
+      <Slide name="Speed" value={rate} min={0.5} max={2} step={0.05} rest={1} say={`${rate}×`} set={setSpeed} />
       <Toggle title="Pitch follows the speed" note="Deeper when slowed, higher when sped up, like a record" on={pitch} onChange={setPitch} />
     </div>
   );

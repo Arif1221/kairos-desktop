@@ -10,19 +10,14 @@ import { makeScene, pickFor, SCENE_NAMES, type SceneId } from "./sceneArt";
 import { Sheet, useMine, useSpeed, type BackId } from "./backdrop";
 import { LIVE_NAMES } from "./liveArt";
 import { isStill, STILL_NAMES } from "./stillArt";
-import { PIXEL_NAMES } from "./pixelArt";
-import { DRAWN_NAMES } from "./crayonArt";
 
 export type ViewId = SceneId | BackId;
 type NamedId = Exclude<ViewId, `own:${number}`>;
 /** Everything that can be behind the lyrics: the scenes, and the app's backgrounds. */
-export const VIEW_NAMES: Record<NamedId, string> = { ...SCENE_NAMES, ...LIVE_NAMES, ...STILL_NAMES, ...PIXEL_NAMES, ...DRAWN_NAMES };
+export const VIEW_NAMES: Record<NamedId, string> = { ...SCENE_NAMES, ...LIVE_NAMES, ...STILL_NAMES };
 const VIEW_IDS = Object.keys(VIEW_NAMES) as NamedId[];
 const viewOf = (song: string): ViewId => pickFor(song, VIEW_IDS);
 const nameOf = (id: ViewId) => (id in VIEW_NAMES ? VIEW_NAMES[id as NamedId] : "Your own");
-const first = (names: object) => Object.keys(names)[0];
-export const BACK_HEADS = { live: "Live wallpapers", still: "Still", pixels: "Pixel art", auto: "Crayon" };
-export const VIEW_HEADS = { [first(SCENE_NAMES)]: "Scenes", [first(LIVE_NAMES)]: BACK_HEADS.live, [first(STILL_NAMES)]: BACK_HEADS.still, [first(PIXEL_NAMES)]: BACK_HEADS.pixels, [first(DRAWN_NAMES)]: BACK_HEADS.auto };
 /** Those, and your own GIFs once you have some. */
 export const useViews = () => {
   const own = useOwnPics((o) => o.list.length > 0);

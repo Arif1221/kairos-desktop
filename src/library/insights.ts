@@ -106,6 +106,29 @@ export function stats(plays: Play[], known: Record<string, Track>, now = Date.no
   };
 }
 
+/** The last 7 days: minutes, plays by the day, at which hours you listened, and today's minutes. */
+export function lastWeek(plays: Play[], known: Record<string, Track>, now = Date.now()) {
+  const midnight = (back: number) => {
+    const d = new Date(now);
+    d.setHours(0, 0, 0, 0);
+    return d.setDate(d.getDate() - back);
+  };
+  const within = (a: number, b: number) => plays.filter((p) => p.at >= a && p.at < b);
+  const minutes = (list: Play[]) => Math.round(list.reduce((m, p) => m + (known[p.id]?.duration ?? 180) / 60, 0));
+  const these = within(midnight(6), midnight(-1));
+  const hours = Array<number>(24).fill(0);
+  for (const p of these) hours[new Date(p.at).getHours()]++;
+  return { minutes: minutes(these), today: minutes(within(midnight(0), midnight(-1))), hours, days: [6, 5, 4, 3, 2, 1, 0].map((back) => ({ at: midnight(back), plays: within(midnight(back), midnight(back - 1)).length })) };
+}
+
+/** The minutes of a day with music in it, over the last month. Today doesn't count yet. */
+export function usualDay(plays: Play[], known: Record<string, Track>, now = Date.now()): number {
+  const today = new Date(now).setHours(0, 0, 0, 0);
+  const past = plays.filter((p) => p.at < today && p.at >= today - 30 * DAY);
+  const days = new Set(past.map((p) => dayKey(p.at))).size;
+  return days ? Math.round(past.reduce((m, p) => m + (known[p.id]?.duration ?? 180) / 60, 0) / days) : 0;
+}
+
 export type Taste = { songs: Track[]; artists: { name: string; id: string }[]; last?: Track; heard: Set<string> };
 
 /** The first `keep` stay; `n` more take turns from the 18 after them, a new set for each `turn`. */

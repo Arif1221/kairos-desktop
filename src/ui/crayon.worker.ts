@@ -1,14 +1,12 @@
 // Paints and shows the background behind the app (backdrop.tsx) away from the page: one painting is up to a second of work.
 
-import { draw, type DrawnId } from "./crayonArt";
-import { isLive, live, ready, type LiveId } from "./liveArt";
+import { live, ready, rested as chipRested, type LiveId } from "./liveArt";
 import { isStill, type StillId } from "./stillArt";
-import { isPixel, loop, type PixelId } from "./pixelArt";
 
-/** The background that's wanted. A pixel-art loop also says how many `dots` it has, across and down; your own GIF comes as a `file`. */
-export type Want = { id: DrawnId | PixelId | LiveId | StillId | "own"; file?: Blob; w: number; h: number; dots: [number, number]; accent: [number, number, number]; day: boolean; blur: number };
+/** The background that's wanted. Your own GIF comes as a `file`. */
+export type Want = { id: LiveId | StillId | "own"; file?: Blob; w: number; h: number; accent: [number, number, number]; day: boolean; blur: number };
 /** The music, and how fast it moves now: 0 is still. While it moves, one comes at least every second. */
-export type Tick = { speed: number; level: number; kick: number };
+export type Tick = { speed: number; level: number; kick: number; rate: number }; // rate: the most frames a second
 
 const FADE = 0.9;
 let g: OffscreenCanvasRenderingContext2D;
@@ -18,9 +16,9 @@ let frame: Frame | null = null;
 let free: (() => void) | undefined; // of the one that's shown
 let old: ImageBitmap | null = null;
 let left = 0;
-let smooth = false; // a live wallpaper or a GIF; the hand-made ones have fewer frames
-let haze = 0; // the blur of each frame; a crayon drawing has it painted in
-let now: Tick = { speed: 0, level: 0, kick: 0 };
+let held = false; // the picture stays while the next live wallpaper gets ready: both use the same chip
+let haze = 0; // the blur of each frame
+let now: Tick = { speed: 0, level: 0, kick: 0, rate: 61 };
 let t = 4, pace = 0; // the drawing's own time, and how fast that goes
 let asked = 0, turn = 0, shown = 0, heard = 0, rested = 0, gap = 1000 / 60; // ms between two turns of the screen
 
@@ -29,7 +27,7 @@ function step(at: number) {
   asked = 0;
   if (turn && at - turn < 40) gap += (at - turn - gap) * 0.1;
   turn = at;
-  const each = Math.max(1, Math.ceil(1000 / (smooth ? 61 : 25) / gap - 0.3)); // smooth: 48 to 75 a second, whatever the screen has
+  const each = Math.max(1, Math.ceil(1000 / now.rate / gap - 0.3)); // 61: 48 to 75 a second, whatever the screen has
   if (at - shown < (each - 0.5) * gap) return wake();
   const dt = shown ? Math.min(0.1, (at - shown) / 1000) : 0;
   shown = at;
@@ -47,7 +45,7 @@ function wake() {
 }
 
 function show(dt: number) {
-  if (!frame) return;
+  if (!frame || held) return;
   if (frame(g, t, now) === false) return;
   if (haze) {
     // A little bigger than the window, or its edges would blur into black.
@@ -110,32 +108,32 @@ function hold(id: StillId, { w, h, accent, day }: Want): Frame {
 }
 
 async function paint(mine: Want) {
-  if (mine.id !== "own" && (isLive(mine.id) || isStill(mine.id))) await ready(mine.id);
+  const { id, w, h, accent, day } = mine;
+  if (id !== "own") await ready(id, w, h, day);
   if (want !== mine) return;
-  const own = mine.id === "own" ? await play(mine.file!, mine.day) : null;
-  const drawn = mine.id === "own" || isPixel(mine.id) || isLive(mine.id) || isStill(mine.id) ? null : draw(mine.id, mine.w, mine.h, mine.accent, mine.day, mine.blur);
-  for (;;) {
-    const part = drawn?.painting.next() ?? { done: true as const, value: own ? own.frame : isStill(mine.id) ? hold(mine.id, mine) : isLive(mine.id as LiveId) ? live(mine.id as LiveId, mine.w, mine.h, mine.accent, mine.day) : loop(mine.id as PixelId, ...mine.dots, mine.accent, mine.day) };
-    if (part.done) {
-      if (frame) {
-        const now = await createImageBitmap(g.canvas);
-        old?.close();
-        (old = now), (left = 1);
-      }
-      if (want !== mine) return (own ?? drawn)?.free();
-      (g.canvas.width = mine.w), (g.canvas.height = mine.h);
-      frame = part.value;
-      free?.();
-      free = (own ?? drawn)?.free;
-      haze = drawn ? 0 : mine.blur;
-      smooth = mine.id === "own" || isLive(mine.id);
-      show(0);
-      (rested = 0), wake();
-      return self.postMessage("done");
+  const own = id === "own" ? await play(mine.file!, day) : null;
+  const next = own ? own.frame : isStill(id) ? hold(id, mine) : live(id as LiveId, w, h, accent, day);
+  if ("begin" in next) {
+    held = true;
+    for (const _ of (next as ReturnType<typeof live>).begin(t, now)) {
+      await chipRested();
+      if (want !== mine) return; // still held: what was there can't go on
     }
-    await new Promise((r) => setTimeout(r)); // the old picture goes on in between
-    if (want !== mine) return (own ?? drawn)?.free(); // something else is wanted by now
   }
+  if (frame) {
+    const now = await createImageBitmap(g.canvas);
+    old?.close();
+    (old = now), (left = 1);
+  }
+  if (want !== mine) return own?.free();
+  (g.canvas.width = w), (g.canvas.height = h);
+  (frame = next), (held = false);
+  free?.();
+  free = own?.free;
+  haze = mine.blur;
+  show(0);
+  (rested = 0), wake();
+  self.postMessage("done");
 }
 
 self.onmessage = ({ data }: MessageEvent<{ canvas?: OffscreenCanvas; want?: Want; tick?: Tick }>) => {

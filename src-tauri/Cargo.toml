@@ -1,6 +1,6 @@
 [package]
 name = "kairos-music"
-version = "0.12.1"
+version = "0.13.0"
 description = "Kairos Music for Windows"
 authors = ["SK Arif Hossain"]
 edition = "2021"
@@ -24,6 +24,7 @@ serde_json = "1"
 sha2 = "0.11"
 tauri-plugin-dialog = "2"
 tauri-plugin-opener = "2"
+tauri-plugin-single-instance = "2"
 # Reads titles, artists and covers from music files on this PC.
 lofty = "0.26"
 

@@ -7,26 +7,27 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { players } from "./engine";
-import { ASIDE, moodName, renew, ring, SPACES, wear, type Air, type Mix, type Space, type Tone } from "./sounds";
+import { ASIDE, hearing, moodName, renew, ring, savedAside, SPACES, wear, type Air, type Mix, type Saved, type Space, type Tone } from "./sounds";
 
 export const BANDS = [31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
 
+/** Small steps that leave the middle alone, where the voices are; what a curve adds below or above should not hollow them out. */
 export const PRESETS: Record<string, number[]> = {
   Flat: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-  "Bass boost": [6, 5, 4, 2, 0, 0, 0, 0, 0, 0],
-  "Treble boost": [0, 0, 0, 0, 0, 1, 2, 4, 5, 6],
-  Vocal: [-2, -2, -1, 1, 3, 4, 3, 1, 0, -1],
-  Pop: [-1, 1, 3, 4, 3, 0, -1, -1, 1, 2],
-  Rock: [4, 3, 2, 0, -1, -1, 1, 3, 4, 4],
-  Electronic: [5, 4, 1, 0, -2, 1, 0, 2, 4, 5],
-  "Hip-hop": [5, 4, 2, 3, -1, -1, 1, 0, 2, 3],
-  Acoustic: [3, 3, 2, 1, 1, 1, 2, 3, 2, 1],
-  Classical: [4, 3, 2, 1, -1, -1, 0, 2, 3, 4],
-  Jazz: [3, 2, 1, 2, -1, -1, 0, 1, 2, 3],
-  "R&B": [3, 6, 5, 1, -2, -1, 2, 2, 2, 3],
-  Loudness: [6, 4, 1, 0, -1, -1, 0, 1, 4, 5],
-  "Small speakers": [-6, -3, 3, 4, 2, 0, 1, 2, 3, 2],
-  "Late night": [-3, -2, 0, 1, 2, 2, 1, 0, -2, -4],
+  "Bass boost": [5, 5, 3, 0, 0, 0, 0, 0, 0, 0],
+  "Treble boost": [0, 0, 0, 0, 0, 0, 1, 2, 4, 5],
+  Vocal: [-3, -2, -1, -1, 0, 1, 3, 2, 1, 1],
+  Pop: [2, 2, 1, -1, 0, 0, 1, 1, 2, 2],
+  Rock: [3, 3, 1, -1, 0, 0, 1, 2, 2, 2],
+  Electronic: [4, 4, 1, -1, -1, 0, 0, 1, 3, 4],
+  "Hip-hop": [5, 4, 2, -1, 0, 0, 1, 1, 2, 2],
+  Acoustic: [1, 2, 1, 0, 0, 0, 1, 2, 2, 3],
+  Classical: [1, 1, 0, 0, 0, 0, 0, 1, 2, 3],
+  Jazz: [2, 2, 1, 0, 0, 0, 0, 1, 2, 2],
+  "R&B": [4, 4, 2, 0, 0, 0, 1, 1, 2, 3],
+  Loudness: [5, 4, 1, 0, 0, 0, 0, 1, 3, 4],
+  "Small speakers": [-8, -4, 2, 3, 0, 0, 1, 1, 2, 2],
+  "Late night": [-5, -3, 0, 1, 1, 1, 1, 0, -2, -3],
 };
 
 type Sound = {
@@ -40,6 +41,7 @@ type Sound = {
   space: Space; // the reverb
   wet: number; // how much of it, 5 to 100
   mix: Mix; // the sounds beside it (mood.ts)
+  mixes: Saved; // the ones you saved; Zen mode has them too
   blend: number; // how loud they are against the song, 10 to 100; 50 is even
   feel: boolean; // a mood changes the song too
   own: Air | null; // how the song sounded before a mood did
@@ -48,22 +50,23 @@ type Sound = {
 
 export const useSound = create<Sound>()(
   persist(
-    (set) => ({ on: false, preset: "Flat", gains: PRESETS.Flat, bass: 0, level: false, tone: "normal", space: "off", wet: 40, mix: {}, blend: 50, feel: true, own: null, mine: {}, set: (p) => set(p) }),
+    (set) => ({ on: false, preset: "Flat", gains: PRESETS.Flat, bass: 0, level: false, tone: "normal", space: "off", wet: 40, mix: {}, blend: 50, feel: false, own: null, mine: {}, mixes: {}, set: (p) => set(p) }),
     {
-      name: "kairos.sound.v1", version: 4, migrate: (old) => {
+      name: "kairos.sound.v1", version: 7, migrate: (old, from) => {
         const s = old as Sound, mix = renew(s.mix ?? {}), { space = "off", wet = 40 } = s;
-        // Until 0.12 a mood set the tone and nothing kept yours: it was a mood's if one is on.
-        return { ...s, mix, own: Object.keys(mix).length && moodName({ mix }, ASIDE) ? { tone: "normal", space, wet } : null };
+        // Moods used to change the song by themselves, which cost it its highs. Now you ask for that, so your own sound comes back.
+        const own = from >= 4 ? s.own : Object.keys(mix).length && moodName({ mix }, ASIDE) ? { tone: "normal" as const, space, wet } : null;
+        return { ...s, mix, ...(from < 5 && { ...own, own: null, feel: false }), ...(s.on && Object.hasOwn(PRESETS, s.preset) && { gains: PRESETS[s.preset] }) }; // 6 has better curves
       },
     },
   ),
 );
-/** Turns on a mood beside the song, or Off. */
-export const pickMood = (name: string) => useSound.setState((s) => wear(s, name));
+/** Turns on a mood or one of your mixes beside the song, or Off. */
+export const pickMood = (name: string) => useSound.setState((s) => (Object.hasOwn(ASIDE, name) ? wear(s, name) : { ...wear(s, s.mixes[name].scene), mix: savedAside(s.mixes)[name].mix }));
 /** Whether moods change the song too. The one that's on starts or stops doing so. */
 export const setFeel = (feel: boolean) => useSound.setState((s) => {
-  const name = moodName(s, ASIDE);
-  return { feel, ...(name ? wear({ ...s, feel }, name) : !feel && s.own ? { ...s.own, own: null } : {}) };
+  const { scene } = hearing(s);
+  return { feel, ...(scene ? { ...wear({ ...s, feel }, scene), mix: s.mix } : !feel && s.own ? { ...s.own, own: null } : {}) };
 });
 
 type Toned = { gain: AudioParam; drop: () => void };
@@ -71,7 +74,7 @@ type Graph = { ctx: AudioContext; ear: AnalyserNode; after: AnalyserNode; filter
 let graph: Graph | null = null;
 
 function build(): Graph {
-  const ctx = new AudioContext();
+  const ctx = new AudioContext({ latencyHint: "playback" }); // a bigger buffer: the shortest one crackles while the PC is busy
   // Both elements (see engine.ts: they take turns for gapless) feed the same chain.
   const input = ctx.createGain();
   for (const el of players) ctx.createMediaElementSource(el).connect(input);
@@ -83,7 +86,7 @@ function build(): Graph {
   const filters = BANDS.map((f, i) => {
     const b = ctx.createBiquadFilter();
     b.type = i === 0 ? "lowshelf" : i === BANDS.length - 1 ? "highshelf" : "peaking";
-    b.frequency.value = f;
+    b.frequency.value = i === 0 ? 45 : i === BANDS.length - 1 ? 11000 : f; // a shelf is only half as strong at its own pitch
     b.Q.value = 1.4; // an octave wide
     return b;
   });
@@ -121,9 +124,9 @@ function convolver(ctx: AudioContext, space: keyof typeof SPACES): ConvolverNode
 
 /** Only the echo of a space; the song itself goes beside it. */
 function echo(ctx: AudioContext, space: keyof typeof SPACES, source: AudioNode, to: AudioNode): Toned {
-  const from = new BiquadFilterNode(ctx, { type: "highpass", frequency: 160 }); // a ringing bass is only mud
+  const from = new BiquadFilterNode(ctx, { type: "highpass", frequency: 210 }), soft = new BiquadFilterNode(ctx, { type: "lowpass", frequency: 6500, Q: -3 }); // a ringing bass is only mud, and ringing cymbals only hiss
   const end = new GainNode(ctx, { gain: 0 });
-  source.connect(from).connect(convolver(ctx, space)).connect(end).connect(to);
+  source.connect(from).connect(soft).connect(convolver(ctx, space)).connect(end).connect(to);
   return { gain: end.gain, drop: () => (source.disconnect(from), end.disconnect()) };
 }
 
@@ -135,38 +138,45 @@ function toned(ctx: AudioContext, tone: Tone, source: AudioNode, to: AudioNode, 
   end.connect(to);
   const sways: OscillatorNode[] = [];
   const filter = (type: BiquadFilterType, frequency: number, Q = 0.7) => new BiquadFilterNode(ctx, { type, frequency, Q });
-  if (tone === "lofi") {
-    // An old tape: no deep bass or bright highs, a warm soft clip, and a pitch that sways a little.
-    const warm = new WaveShaperNode(ctx, { curve: Float32Array.from({ length: 1025 }, (_, i) => Math.tanh(((i - 512) / 512) * 1.1) / 1.1), oversample: "2x" });
-    const tape = new DelayNode(ctx, { delayTime: 0.012, maxDelayTime: 0.05 });
-    for (const [hz, depth] of [[0.55, 0.0011], [5.3, 0.00007]]) {
-      const sway = new OscillatorNode(ctx, { frequency: hz });
-      sway.connect(new GainNode(ctx, { gain: depth })).connect(tape.delayTime);
+  const shelf = (type: "lowshelf" | "highshelf", frequency: number, gain: number) => new BiquadFilterNode(ctx, { type, frequency, gain });
+  const bell = (frequency: number, gain: number, Q = 0.7) => new BiquadFilterNode(ctx, { type: "peaking", frequency, gain, Q });
+  /** Warm and round, like tape or a valve; `push`: how hard. */
+  const tape = (push: number) => new WaveShaperNode(ctx, { curve: Float32Array.from({ length: 4097 }, (_, i) => Math.tanh(((i - 2048) / 2048) * push) / push), oversample: "4x" });
+  /** The pitch drifts a little, by swings of `hz` and seconds. */
+  const drift = (...swings: [number, number][]) => {
+    const line = new DelayNode(ctx, { delayTime: 0.012, maxDelayTime: 0.05 });
+    for (const [frequency, gain] of swings) {
+      const sway = new OscillatorNode(ctx, { frequency });
+      sway.connect(new GainNode(ctx, { gain })).connect(line.delayTime);
       sway.start();
       sways.push(sway);
     }
-    from.connect(filter("highpass", 90)).connect(warm).connect(tape).connect(filter("lowpass", 3400)).connect(new GainNode(ctx, { gain: 1.25 })).connect(end);
+    return line;
+  };
+  const chain = (first: AudioNode, ...rest: AudioNode[]) => rest.reduce((a, b) => a.connect(b), first);
+  if (tone === "lofi") {
+    // An old tape: full below, the edge off the voices and cymbals, and a pitch that sways a little.
+    chain(from, filter("highpass", 30), shelf("lowshelf", 120, 2.5), tape(1), drift([0.55, 0.0009], [5.3, 0.00005]), bell(3400, -3, 0.5), filter("lowpass", 6800, -3), new GainNode(ctx, { gain: 0.93 }), end);
   } else if (tone === "warm") {
-    // A big old loudspeaker: rounder below, softer on top.
-    const shelf = (type: "lowshelf" | "highshelf", frequency: number, gain: number) => new BiquadFilterNode(ctx, { type, frequency, gain });
-    from.connect(shelf("lowshelf", 210, 2.5)).connect(shelf("highshelf", 2600, -6)).connect(filter("lowpass", 9500)).connect(new GainNode(ctx, { gain: 0.95 })).connect(end);
+    // A big old loudspeaker: rounder below, clear in the middle, softer on top.
+    chain(from, shelf("lowshelf", 130, 2), bell(330, -1.2), tape(0.7), shelf("highshelf", 6500, -2.5), new GainNode(ctx, { gain: 0.97 }), end);
   } else if (tone === "radio") {
     // One small speaker in a wooden box, so there is no left or right.
-    const box = new GainNode(ctx, { channelCount: 1, channelCountMode: "explicit" });
-    const warm = new WaveShaperNode(ctx, { curve: Float32Array.from({ length: 1025 }, (_, i) => Math.tanh(((i - 512) / 512) * 1.2) / 1.2), oversample: "2x" });
-    from.connect(box).connect(filter("highpass", 170)).connect(new BiquadFilterNode(ctx, { type: "peaking", frequency: 1100, gain: 4, Q: 0.8 })).connect(warm).connect(filter("lowpass", 4300)).connect(new GainNode(ctx, { gain: 1.5 })).connect(end);
+    chain(from, new GainNode(ctx, { channelCount: 1, channelCountMode: "explicit" }), filter("highpass", 130), bell(240, 1.5, 1), bell(1700, 2, 0.6), tape(1.1), filter("lowpass", 5200), filter("lowpass", 8000), end);
   } else if (tone === "sea") {
-    // Water takes the highs, and how many comes and goes with the swell.
-    const water = filter("lowpass", 760, 0.9);
-    const swell = new OscillatorNode(ctx, { frequency: 0.09 });
+    // Water takes the highs, and how many comes and goes with the swell. A little of them stays, so you can still follow the song.
+    const water = filter("lowpass", 850, 0), swell = new OscillatorNode(ctx, { frequency: 0.09 }), deep = drift([0.17, 0.0016]);
     swell.connect(new GainNode(ctx, { gain: 260 })).connect(water.frequency);
     swell.start();
     sways.push(swell);
-    from.connect(water).connect(new GainNode(ctx, { gain: 1.1 })).connect(end);
+    chain(from, deep, water, shelf("lowshelf", 130, 1.5), end);
+    chain(deep, filter("highpass", 700), filter("lowpass", 2600, 0), new GainNode(ctx, { gain: 0.16 }), end);
   } else if (tone === "room") {
-    const wall = filter("lowpass", 480);
-    from.connect(wall).connect(new GainNode(ctx, { gain: 0.9 })).connect(end);
-    wall.connect(convolver(ctx, "room")).connect(new GainNode(ctx, { gain: 0.5 })).connect(end);
+    // The wall lets the bass through, and the gap under the door a little of the rest.
+    const heard = new GainNode(ctx);
+    chain(from, filter("lowpass", 520, 0), shelf("lowshelf", 120, 1.5), heard, new GainNode(ctx, { gain: 0.95 }), end);
+    chain(from, filter("highpass", 450), filter("lowpass", 2800, 0), new GainNode(ctx, { gain: 0.2 }), heard);
+    chain(heard, convolver(ctx, "room"), new GainNode(ctx, { gain: 0.45 }), end);
   } else from.connect(end);
   const drop = () => {
     source.disconnect(from);

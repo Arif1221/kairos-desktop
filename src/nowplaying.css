@@ -93,9 +93,9 @@
 .np-centre { flex: 1; min-height: 0; padding-top: 56px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; }
 .lay-centre:not(.decked) { --art: min(100vh - 346px, 36vw, 600px); }
 .np-centre .np-meta { margin-block: 2px -8px; text-align: center; }
-.np-centre .np-meta .t-text { align-items: center; }
+.np-centre .np-meta .t-text { flex: 0 1 auto; align-items: center; }
+.np-centre .np-meta::before { content: ""; flex: 0 1 88px; } /* as wide as the buttons, so the name stays in the middle */
 .np-centre .np-meta h1 { max-width: 60vw; font-size: clamp(26px, 2.5vw, 40px); font-weight: 760; letter-spacing: -0.02em; }
-.np-centre .np-meta .like { position: absolute; left: calc(50% + var(--deck) / 2 - 36px); }
 .decked { --deck: min(100vh - 436px, 30vw, 520px); }
 .np-centre .np-meta { position: relative; width: 100%; justify-content: center; }
 .deck { position: relative; width: 100%; height: var(--deck); perspective: 1400px; }
@@ -177,12 +177,38 @@
 .scene-box:is(:hover, :focus-within) .scene-bar { opacity: 1; }
 .nothing:has(> .scene) { --text: 255 255 255; --muted: 255 255 255 / 0.84; color: #fff; text-shadow: 0 1px 12px rgb(0 0 0 / 0.6); }
 .nothing > .scene { position: absolute; z-index: -1; inset: 0; filter: brightness(0.72); }
-.scene-preview { height: 230px; margin-bottom: 4px; overflow: hidden; border-radius: 16px; background: #0b0a10; }
 .sleeve:has(> .nothing > .scene) { position: relative; isolation: isolate; overflow: hidden; }
 .nothing:has(> .scene) .btn:not(.primary) { color: #fff; border-color: transparent; background: rgb(255 255 255 / 0.2); text-shadow: none; }
 .nothing:has(> .scene) .btn.primary { text-shadow: none; }
-/* The scene behind the lyrics: a little darker, and the words white in every theme. */
-.scene-back { position: absolute; z-index: 0; inset: 0; overflow: hidden; border-radius: 24px; background: #0b0a10; box-shadow: 0 0 0 1px rgb(255 255 255 / 0.08); }
-.on-scene > :not(.scene-back, .lyr-tools) { position: relative; z-index: 1; --text: 255 255 255; --muted: 255 255 255 / 0.8; --accent: var(--accent-fill); --glow: 255 255 255; --sung: #ffd76a; --ink: 255 255 255; --ink-on: 20 16 28; color: #fff; padding-inline: 22px; }
-.on-scene > :is(.lyrics, .stage).al-left { margin-left: 0; padding-left: 34px; }
-.on-scene > :is(.lyrics, .stage).al-right { margin-right: 0; padding-right: 34px; }
+
+/* ---- at rest: only the cover, the words, the seek bar and the main buttons stay (useRest in shell.tsx) ---- */
+.app.now > .titlebar, .nowplaying :is(.mq-tools, .mq-tabs, .lyr-tools, .np-head, .np-tools, .dock-left, .mq-deck .volume, .mq-keys .next-up, .mode-switch, .np-meta > button, .transport.big > :is(:first-child, :last-child)) { transition: opacity 0.3s ease; }
+[data-rest] .app.now > .titlebar, [data-rest] .nowplaying :is(.mq-tools, .mq-tabs, .lyr-tools, .np-head, .np-tools, .dock-left, .mq-deck .volume, .mq-keys .next-up, .mode-switch, .np-meta > button, .transport.big > :is(:first-child, :last-child)) { opacity: 0 !important; transition-duration: 0.9s; }
+[data-rest] .app.now { cursor: none; }
+
+/* ---- the record player opens: the bar draws together into the panel and its cover swings up (coverFlight.ts). While that
+   lands the record rolls out and the needle comes over, so it all ends as one movement. Closing is the way back, and quicker. ---- */
+.nowplaying.lay-split, .leaving > .nowplaying.lay-split { animation: none; }
+.mq-desk.hollow { background: none !important; box-shadow: none !important; border-color: transparent !important; backdrop-filter: none !important; }
+[data-coming] .mq-list { animation: np-side 0.6s var(--out) 0.2s backwards; --far: -56px; }
+[data-coming] .mq-tools { animation: np-side 0.55s var(--out) 0.34s backwards; --far: 56px; }
+[data-coming] .mq-desk > * { animation: np-up 0.5s var(--out) 0.26s backwards; }
+[data-coming] .mq-desk > :last-child { animation-delay: 0.33s; }
+[data-coming] .np-vinyl .hm-out { animation: hm-out 0.72s cubic-bezier(0.3, 0.9, 0.25, 1) 0.44s backwards, np-roll 0.9s cubic-bezier(0.3, 0.8, 0.3, 1) 0.44s backwards, fade-in 0.06s linear 0.44s backwards; }
+[data-coming] .np-arm { animation: np-needle 0.7s cubic-bezier(0.3, 0.1, 0.2, 1) 0.62s backwards; }
+.lay-split[data-coming] .cover-record { animation: open 0.6s var(--out); }
+.leaving .mq-list { animation: np-side-out 0.2s ease-in forwards; --far: -36px; }
+.leaving .mq-tools { animation: np-side-out 0.18s ease-in forwards; --far: 36px; }
+.leaving .mq-desk > * { animation: np-gone 0.14s ease-out forwards; }
+.leaving .lay-split .cover-box:not(:has(.np-vinyl)) { animation: shut 0.26s cubic-bezier(0.5, 0, 0.9, 0.5) forwards; }
+.leaving .np-vinyl .hm-out { animation: np-in 0.13s ease-out forwards, np-gone 0.01s linear 0.12s forwards; }
+[data-coming] .mode-switch { animation: fade-in 0.4s ease 0.55s backwards; }
+.leaving .nowplaying :is(.np-arm, .mode-switch) { opacity: 0; transition: opacity 0.08s ease; }
+@keyframes np-side { from { opacity: 0; translate: var(--far) 0; } }
+@keyframes np-side-out { to { opacity: 0; translate: var(--far) 0; } }
+@keyframes np-up { from { opacity: 0; translate: 0 22px; } }
+@keyframes np-roll { from { rotate: -150deg; } }
+@keyframes np-needle { from { opacity: 0; rotate: -18deg; } 25% { opacity: 1; } }
+@keyframes np-in { to { translate: 0 0; } }
+@keyframes np-gone { to { opacity: 0; } }
+[data-motion="off"] :is(.nowplaying, .nowplaying :is(.mq-list, .mq-tools, .mq-desk > *, .hm-out, .np-arm, .cover-record)) { animation: none; }

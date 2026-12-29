@@ -1,5 +1,5 @@
 import { BREATHS, breathAt, focusAt, PLANS } from "../src/player/zenTime.ts";
-import { AIRS, ASIDE, cleanMood, heard, KINDS, makeSound, moodName, MOODS, RECORDED, renew, ring, SOUND_IDS, SPACES, under, wear, zenTurn } from "../src/player/sounds.ts";
+import { AIRS, ASIDE, cleanMood, heard, hearing, KINDS, likest, moodName, MOODS, RECORDED, renew, ring, savedAside, SOUND_IDS, SPACES, under, wear, zenTurn } from "../src/player/sounds.ts";
 import { around, calmStorage } from "../src/player/keep.ts";
 import { best, freeText, readings } from "../src/lib/lyricsMatch.ts";
 import { coreTitle, movement, NOT_A_VIDEO, otherVersion, ownVideo, rankVideos, viewCount, wellKnown, type VideoHit } from "../src/lib/videoMatch.ts";
@@ -11,6 +11,9 @@ import { picture } from "../src/lib/picture.ts";
 import { newestOf } from "../src/lib/newest.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
+import { bestFirst, mine } from "../src/lib/find.ts";
+import { PLACES } from "../src/ui/placeArt.ts";
 import { beatFinder } from "../src/player/beatFinder.ts";
 import { clean, DEFAULTS, motionOf, weak } from "../src/theme/settings.ts";
 
@@ -230,8 +233,6 @@ test("goes on to the next song that can play", () => {
 
 test("moves Gallery users to Marquee", () => {
   assert.deepEqual(clean({ template: "gallery" }), { template: "marquee" });
-  assert.deepEqual(clean({ watch: true }), { watch: "only" }); // 0.6.1 had only on and off
-  assert.deepEqual(clean({ watch: false }), {});
 });
 
 import { BANDS, levels } from "../src/player/levels.ts";
@@ -298,26 +299,21 @@ test("a restart finds the same song in a long queue", () => {
 });
 
 test("background settings keep to what the sliders allow", () => {
-  assert.deepEqual(clean({ back: "sea", backBlur: 12, backDim: 45 }), { back: "sea", backBlur: 12, backDim: 45 });
+  assert.deepEqual(clean({ back: "study", backBlur: 12, backDim: 45 }), { back: "study", backBlur: 12, backDim: 45 });
   assert.deepEqual(clean({ back: "moon", backBlur: 31, backDim: 5 }), {});
-  assert.deepEqual([DEFAULTS.backBlur, DEFAULTS.backDim, DEFAULTS.depth], [4, 25, false]);
+  assert.deepEqual([DEFAULTS.backBlur, DEFAULTS.backDim, DEFAULTS.depth], [4, 15, false]);
   assert.deepEqual(clean({ back: "snow", scene: "snow", backSpeed: 0 }), { back: "snow", scene: "snow", backSpeed: 0 });
   assert.deepEqual(clean({ backSpeed: 301 }), {});
   assert.deepEqual(clean({ backBlur: "9", backDim: Number.NaN }), {});
 });
 
-test("the sounds to mix in are clean loops", () => {
-  for (const id of SOUND_IDS.filter((id) => !RECORDED[id])) {
-    const all = makeSound(id);
-    assert.equal(new Set(all.map(([l]) => l.length)).size, all.length, `${id} repeats all at once`);
-    for (const [l, r] of all) {
-      assert.equal(l.length, r.length);
-      assert.ok([l, r].every((c) => c.every((v) => Math.abs(v) <= 1)), `${id} is too loud or broken`); // NaN fails too
-      const loud = (from: number, to: number) => Math.sqrt(l.slice(from, to).reduce((n, v) => n + v * v, 0) / (to - from));
-      assert.ok(loud(0, l.length) > 0.0005, `${id} is silent`);
-      assert.ok(Math.abs(l[0] - l[l.length - 1]) < 0.2, `${id} clicks where it starts again`);
-    }
-  }
+test("every sound to mix in has its files", () => {
+  for (const id of SOUND_IDS) RECORDED[id].forEach((_, i) => assert.ok(existsSync(`public/sounds/${id}${i || ""}.webm`), `${id} ${i}`));
+});
+
+test("every place has its painted sheets", () => {
+  for (const id of ["snow0", "snowday0"]) assert.ok(existsSync(`public/pics/layers/${id}.webp`), id);
+  for (const [id, { sheets = 0 }] of Object.entries(PLACES)) for (let n = 0; n < sheets; n++) assert.ok(existsSync(`public/pics/layers/${id}${n}.webp`), `${id} ${n}`);
 });
 
 test("a mix knows its mood, and a backup's mix is checked", () => {
@@ -439,4 +435,25 @@ test("leaves YouTube alone for longer each time it asks for a break", () => {
   assert.equal((nextRest(r, r.last + 200 * min).until - r.last) / min - 200, 15); // hours without trouble: short again
   assert.match(blockText(0), /in an hour or so/);
   assert.ok(isBlock(RESTING) && isBlock("Sign in to confirm you’re not a bot") && !isBlock("Sign in to confirm your age") && !isBlock(undefined));
+});
+
+test("a search puts what has its words first, and finds your own songs", () => {
+  const t = (id: string, title: string, by = "", album = "") => ({ id, title, artists: [{ name: by }], album: { name: album } });
+  const songs = [t("a", "Tum Ho Mera Pyar", "K.K."), t("b", "Tum Hi Ho", "Arijit Singh")], videos = [t("c", "Tum Hi Ho - Lofi (Slowed)", "SR Lofi"), t("b", "Tum Hi Ho", "Arijit Singh")];
+  assert.deepEqual(bestFirst("tum hi ho lofi", songs, videos).map((x) => x.id), ["c", "b", "a"]);
+  assert.deepEqual(bestFirst("tumhiho", songs, videos).map((x) => x.id), ["a", "c", "b"], "nothing matches: the order they came in");
+  assert.deepEqual(mine("beyonce hal", [t("d", "Halo", "Beyoncé"), t("d", "Halo", "Beyoncé"), ...songs]).map((x) => x.id), ["d"]);
+  assert.deepEqual(mine("  ", songs), []);
+});
+
+test("your saved mixes", () => {
+  const mixes = { Den: { mix: { fire: 40, piano: 30 }, scene: "Fireside" }, Keys: { mix: { piano: 50 }, scene: "Hilltop" } };
+  assert.deepEqual(savedAside(mixes), { Den: { mix: { fire: 40 }, scene: "Fireside" } }, "no music beside a song");
+  assert.deepEqual(hearing({ mix: { fire: 40 }, mixes }), { name: "Den", scene: "Fireside" });
+  assert.deepEqual(hearing({ mix: { fire: 45 }, mixes }), { name: null, scene: null });
+  assert.deepEqual(hearing({ mix: { rain: 60 }, mixes }), { name: "Rainy day", scene: "Rainy day" });
+  for (const [name, { mix }] of Object.entries(MOODS).slice(1)) assert.equal(likest(mix), name);
+  assert.equal(likest({ murmur: 70 }), "Late café");
+  assert.deepEqual(renew({ window: 60 }), { rain: 60 });
+  assert.deepEqual(cleanMood({ mixes: { ...mixes, "Rainy day": mixes.Den, None: { mix: {} }, Odd: null, Far: { mix: { waves: 500 }, scene: "Moon" } } }), { mixes: { ...mixes, Far: { mix: { waves: 100 }, scene: "Seaside" } } });
 });

@@ -33,7 +33,7 @@ function Start() {
   return (
     <form className="import-start" onSubmit={(e) => (e.preventDefault(), void startImport(text))}>
       <p className="muted">Paste a public playlist or album link from Spotify, Apple Music, Deezer, YouTube or YouTube Music. Links from a phone's Share button work too. Or paste a list of songs, one per line.</p>
-      <p className="fine">More than 100 songs on Spotify, or a private playlist? Open it in the Spotify desktop app, click a song, press Ctrl+A then Ctrl+C, and paste here.</p>
+      <p className="fine">A private Spotify playlist? Open it in the Spotify desktop app, click a song, press Ctrl+A then Ctrl+C, and paste here.</p>
       <textarea
         className="import-box"
         aria-label="Playlist link or list of songs"

@@ -1,8 +1,8 @@
 // The side menu. Three designs (Settings > Appearance): your whole library with a few tiles over it, a slim rail
-// that floats over the page, or big words with a wall of covers. The first and last collapse into the rail.
+// that floats over the page, or big words with a wall of covers. The rail is the first one, narrowed down to its icons and covers.
 // Sleeve has its own menu, a row along the top.
 
-import { Fragment, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { usePlayer } from "../player/store";
 import { toggle } from "../player/engine";
 import { useOffline } from "../library/offline";
@@ -10,9 +10,9 @@ import { useLocalFiles } from "../library/localFiles";
 import { useNowFrom } from "../library/nowFrom";
 import { useLibrary, type SavedItem } from "../library/store";
 import { useUpdate } from "../lib/updates";
-import { SIDE, useSettings } from "../theme/settings";
+import { motionOf, SIDE, useSettings } from "../theme/settings";
 import { useFly, useNav, type Route } from "./nav";
-import { Art, askText, useMenu } from "./common";
+import { Art, askText, Made, useMenu } from "./common";
 import { inOrder, playlistMenu, useAuto, useMixes } from "./lists";
 import { UpdateNote, useGrip } from "./shell";
 import { make, IFolder, IStats, IClock, IDownload, IHeartFill, IHome, IPause, IPlay, IPlus, ISettings, ISide } from "./icons";
@@ -79,9 +79,9 @@ function useMade(): Entry[] {
   const auto = useAuto();
   const group = "Made for you";
   return [
-    ...(mix ? [{ key: mix.id, group, title: mix.title, sub: `${mix.artist} and more`, art: <Art small src={mix.seed.thumb} />, route: { name: "mix", id: mix.id } as Route }] : []),
+    ...(mix ? [{ key: mix.id, group, title: mix.title, sub: `${mix.artist} and more`, art: <Made small pics={[mix.seed.thumb]} mark={mix.title.match(/\d+/)?.[0]} />, route: { name: "mix", id: mix.id } as Route }] : []),
     ...["on-repeat", "this-time", "new-finds", "most-played", "forgotten", "recent-likes"].flatMap((id) => auto.filter((a) => a.id === id)).map((a): Entry => ({
-      key: a.id, group, title: a.title, sub: songs(a.tracks.length), art: <Art small src={a.tracks[0].thumb} />, route: { name: "auto", id: a.id }, play: () => usePlayer.getState().playList(a.tracks, 0),
+      key: a.id, group, title: a.title, sub: songs(a.tracks.length), art: <Made small pics={a.tracks.map((t) => t.thumb)} />, route: { name: "auto", id: a.id }, play: () => usePlayer.getState().playList(a.tracks, 0),
     })),
   ].slice(0, 4);
 }
@@ -135,11 +135,13 @@ const TABS = ["Playlists", "Albums", "Artists"] as const;
 let lastTab: (typeof TABS)[number] = "Playlists";
 /** Everything you keep: playlists, albums and artists behind three tabs. In the menu, and in the rail's panel. */
 function Collection({ m }: { m: MenuData }) {
-  const [tab, setTab] = useState(lastTab);
+  const [picked, setTab] = useState(lastTab);
   const lists = useLists();
   const saved = useLibrary((s) => s.saved);
   const own = useLibrary((s) => s.playlists.length);
-  const kind = tab === "Albums" ? "album" : "artist";
+  const kindOf = (t: string) => (t === "Albums" ? "album" : "artist");
+  const tabs = TABS.filter((t) => t === "Playlists" || saved.some((x) => x.kind === kindOf(t))); // no empty ones
+  const tab = tabs.includes(picked) ? picked : "Playlists", kind = kindOf(tab);
   const entries = tab === "Playlists" ? lists : saved.filter((x) => x.kind === kind).map(savedEntry);
   return (
     <>
@@ -147,13 +149,12 @@ function Collection({ m }: { m: MenuData }) {
         <button title="Open your library" onClick={() => m.go({ name: "library" })}>Your library</button>
         <NewList m={m} />
       </div>
-      <div className="sd-tabs" role="group" aria-label="Show">
-        {TABS.map((t) => <button key={t} className={t === tab ? "on" : ""} aria-pressed={t === tab} onClick={() => setTab((lastTab = t))}>{t}</button>)}
-      </div>
+      {tabs.length > 1 && <div className="sd-tabs" role="group" aria-label="Show">
+        {tabs.map((t) => <button key={t} className={t === tab ? "on" : ""} aria-pressed={t === tab} onClick={() => setTab((lastTab = t))}>{t}</button>)}
+      </div>}
       <div className="sd-list" key={tab}>
         {entries.map((e, i) => <Fragment key={e.key}>{e.group && e.group !== entries[i - 1]?.group && <h3>{e.group}</h3>}<Row entry={e} m={m} /></Fragment>)}
         {tab === "Playlists" && !own && <button className="sd-new" onClick={() => void m.newList()}><IPlus size={18} /> Make your first playlist</button>}
-        {tab !== "Playlists" && !entries.length && <p className="sd-none">{tab === "Albums" ? "Albums you save show up here. The heart is on the album's page." : "Artists you follow show up here. Follow is on the artist's page."}</p>}
       </div>
     </>
   );
@@ -197,33 +198,38 @@ function NavPill({ at }: { at: string }) {
   return <span ref={pill} className="nav-pill" aria-hidden="true" />;
 }
 
-const Brand = ({ m, children }: { m: MenuData; children?: ReactNode }) => {
+const Brand = ({ opens = true, last }: { opens?: boolean; last?: boolean }) => {
   const grip = useGrip();
   return (
     <div className="brand" {...grip}>
-      <img src="/icon.webp" alt="" />
+      {opens && !last && <SideToggle />}
+      <img src="/icon.webp" alt="Kairos" />
       <span className="lbl">Kairos</span>
-      {children ?? <><SettingsButton m={m} /><SideToggle /></>}
+      {last && <SideToggle />}
     </div>
   );
 };
 function SettingsButton({ m }: { m: MenuData }) {
   const update = useUpdate((u) => !!u.update);
   return (
-    <button className={`icon-btn sd-settings ${m.on("settings") ? "on" : ""}`} title="Settings" aria-label="Settings" onClick={() => m.go({ name: "settings" })}>
-      <ISettings size={19} />{update && <i className="sd-dot" title="A new version is out" />}
-    </button>
+    <div className="sd-end">
+      <button className={`sd-home ${m.on("settings") ? "on" : ""}`} title="Settings" aria-label="Settings" onClick={() => m.go({ name: "settings" })}>
+        <ISettings size={20} /><span>Settings</span>{update && <i className="sd-dot" title="A new version is out" />}
+      </button>
+    </div>
   );
 }
 const Busy = ({ m, at }: { m: MenuData; at: string }) => (at === "downloads" && m.downloading > 0 ? <span className="nav-count" aria-label={`${m.downloading} downloading`}>{m.downloading}</span> : null);
 
-/** A: home, a few tiles, and then all the room for your library. */
-function Shelf({ m }: { m: MenuData }) {
+/** A: home, a few tiles, and then all the room for your library. B, and what A and C collapse into, is the same with only its
+    icons and covers showing (sidebar.css): nothing changes its place. `opens`: it can be made wide. */
+function Shelf({ m, rail, opens }: { m: MenuData; rail: boolean; opens: boolean }) {
+  const open = useFly((s) => s.open);
   const tiles = m.places.filter((p) => p.name !== "liked"); // it is the first of the playlists
   return (
     <>
-      <Brand m={m} />
-      <button className={`sd-home ${m.on("home") ? "on" : ""}`} onClick={() => m.go({ name: "home" })}><IHome size={20} /> Home</button>
+      <Brand opens={opens} />
+      <button className={`sd-home ${m.on("home") ? "on" : ""}`} title="Home" aria-label="Home" onClick={() => m.go({ name: "home" })}><IHome size={20} /><span>Home</span></button>
       {tiles.length > 0 && (
         <div className="sd-tiles">
           {tiles.map(({ name, title, short, Icon }) => (
@@ -231,8 +237,12 @@ function Shelf({ m }: { m: MenuData }) {
           ))}
         </div>
       )}
-      <Collection m={m} />
-      <UpdateNote />
+      <div className="sd-lib">
+        {rail && <button className={`sd-opens ${open ? "open" : ""} ${m.on("library") ? "on" : ""}`} title="Your library" aria-label="Your library" aria-expanded={open} onClick={() => useFly.setState({ open: !open })}><IShelf size={20} /></button>}
+        <Collection m={m} />
+      </div>
+      {!rail && <UpdateNote />}
+      <SettingsButton m={m} />
     </>
   );
 }
@@ -247,7 +257,7 @@ function Words({ m }: { m: MenuData }) {
   const word = (label: string, on: boolean, go: () => void, count = 0) => <button key={label} className={on ? "on" : ""} aria-current={on ? "page" : undefined} onClick={go}>{label}{count > 0 && <span>{count}</span>}</button>;
   return (
     <>
-      <Brand m={m}><SideToggle /></Brand>
+      <Brand />
       <div className="sd-big">
         {word("Home", m.on("home"), () => m.go({ name: "home" }))}
         {word("Library", m.on("library"), () => m.go({ name: "library" }))}
@@ -268,31 +278,6 @@ function Words({ m }: { m: MenuData }) {
         {rest.map((p) => <button key={p.name} className={m.on(p.name) ? "on" : ""} onClick={() => m.go({ name: p.name })}>{p.word}</button>)}
         <button className={m.on("settings") ? "on" : ""} onClick={() => m.go({ name: "settings" })}>Settings</button>
       </div>
-    </>
-  );
-}
-
-/** B, and what the other two collapse into: icons and covers on a strip that floats over the page. */
-function Rail({ m, opens }: { m: MenuData; opens: boolean }) {
-  const lists = useLists(false);
-  const from = useNowFrom((s) => s.id);
-  const open = useFly((s) => s.open);
-  const grip = useGrip();
-  return (
-    <>
-      <img className="sd-logo" src="/icon.webp" alt="Kairos" {...grip} />
-      <button className={m.on("home") ? "on" : ""} title="Home" aria-label="Home" onClick={() => m.go({ name: "home" })}><IHome size={22} /></button>
-      <button className={`sd-opens ${open ? "open" : ""} ${m.on("library") ? "on" : ""}`} title="Your library" aria-label="Your library" aria-expanded={open} onClick={() => useFly.setState({ open: !open })}><IShelf /></button>
-      {m.places.map(({ name, title, Icon }) => <button key={name} className={m.on(name) ? "on" : ""} title={title} aria-label={title} onClick={() => m.go({ name })}><Icon size={22} /><Busy m={m} at={name} /></button>)}
-      <div className="sd-covers">
-        {lists.map((e) => {
-          const r = e.route;
-          const now = !!e.playId && e.playId === from;
-          return <button key={e.key} className={`${now ? "playing" : ""} ${m.on(r.name, "id" in r ? r.id : undefined) ? "on" : ""}`} title={e.title} aria-label={e.title} onClick={() => m.go(r)} onContextMenu={e.menu}>{e.art}</button>;
-        })}
-      </div>
-      {opens && <SideToggle />}
-      <SettingsButton m={m} />
     </>
   );
 }
@@ -330,7 +315,7 @@ function TopMenu({ m }: { m: MenuData }) {
   return (
     <>
       <NavPill at={`${JSON.stringify(m.route)}${m.places.length}`} />
-      <Brand m={m}><SideToggle /></Brand>
+      <Brand last />
       {item("home", "Home", <IHome />)}
       {item("library", "Library", <IShelf />)}
       {m.places.map((p) => item(p.name, p.title, <p.Icon size={22} />, p.name !== "liked"))}
@@ -338,6 +323,31 @@ function TopMenu({ m }: { m: MenuData }) {
       <UpdateNote />
     </>
   );
+}
+
+/** The menu draws in or opens out, and the page moves along beside it. The page is laid out once; the rest is only shifted. */
+function useDraw(nav: RefObject<HTMLElement | null>, rail: boolean) {
+  const was = useRef(rail);
+  useLayoutEffect(() => {
+    const el = nav.current!, app = el.parentElement!;
+    if (was.current === rail) return;
+    was.current = rail;
+    const { template } = useSettings.getState();
+    if (template === "sleeve" || motionOf(useSettings.getState()) === "off" || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const look = getComputedStyle(app);
+    const by = (parseFloat(look.getPropertyValue("--side-w")) - parseFloat(look.getPropertyValue("--rail"))) * (rail ? 1 : -1);
+    const how = { duration: 520, easing: "cubic-bezier(0.4, 0.1, 0.1, 1)" };
+    el.toggleAttribute("data-moving", true); // its content keeps its width meanwhile
+    const width = el.offsetWidth;
+    const move = el.animate({ width: [`${width + by}px`, `${width}px`] }, how);
+    const beside = [app.querySelector(template === "marquee" ? ".main > .page" : ".main"), app.querySelector(".topbar")].map((x) => x?.animate({ translate: [`${by}px 0`, "0 0"] }, how));
+    move.onfinish = () => el.toggleAttribute("data-moving", false);
+    return () => {
+      move.cancel();
+      beside.forEach((x) => x?.cancel());
+      el.toggleAttribute("data-moving", false);
+    };
+  }, [nav, rail]);
 }
 
 /** `rail`: collapsed, a small window, or the design you chose. */
@@ -351,10 +361,12 @@ export function Sidebar({ rail, wide }: { rail: boolean; wide: boolean }) {
     if (sleeve || !rail) useFly.setState({ open: false }); // the panel belongs to the strip
   }, [sleeve, rail]);
   const kind = sleeve ? "top" : rail ? "rail" : look === "words" ? "words" : "shelf";
+  const nav = useRef<HTMLElement>(null);
+  useDraw(nav, rail);
   return (
     <>
-      <nav className={`sidebar sd-${kind}`} aria-label="Main" {...grip}>
-        {kind === "top" ? <TopMenu m={m} /> : kind === "rail" ? <Rail m={m} opens={wide && look !== "rail"} /> : kind === "words" ? <Words m={m} /> : <Shelf m={m} />}
+      <nav ref={nav} className={`sidebar sd-${kind} ${kind === "rail" ? "sd-shelf" : ""}`} aria-label="Main" {...grip}>
+        {kind === "top" ? <TopMenu m={m} /> : kind === "words" ? <Words m={m} /> : <Shelf m={m} rail={rail} opens={!rail || wide && look !== "rail"} />}
       </nav>
       {kind === "rail" && open && <Fly m={m} />}
     </>

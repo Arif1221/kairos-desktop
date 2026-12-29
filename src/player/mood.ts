@@ -5,7 +5,7 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { pauseNow, players, sleepFade } from "./engine";
 import { strength, useSound } from "./sound";
-import { gainOf, LEAD, MOODS, RATE, RECORDED, renew, SOUND_IDS, TUNES, under, type Mix, type SoundId } from "./sounds";
+import { gainOf, LEAD, MOODS, RECORDED, renew, SOUND_IDS, TUNES, under, type Mix, type SoundId } from "./sounds";
 import { usePlayer } from "./store";
 import type { Breath, Plan } from "./zenTime";
 
@@ -30,9 +30,9 @@ type ZenState = {
 /** Zen mode (ui/zen.tsx): only the sounds, with a mix of their own. */
 export const useZen = create<ZenState>()(
   persist((): ZenState => ({ on: false, out: false, going: true, mood: "Golden wood", mix: MOODS["Golden wood"].mix, volume: 0.7, view: 0, mode: "rest", breath: "calm", plan: "usual", since: 0, gone: 0, task: "", until: 0, kept: 0, fade: 1 }), {
-    name: "kairos.zen", version: 5, migrate: (old, from) => { // 3 and 4 were never released
+    name: "kairos.zen", version: 6, migrate: (old, from) => { // 3 and 4 were never released
       const z = old as ZenState;
-      return { ...z, mix: from > 2 ? MOODS[z.mood]?.mix ?? z.mix : renew(z.mix ?? {}, z.mood) };
+      return { ...z, mix: from === 3 || from === 4 ? MOODS[z.mood]?.mix ?? z.mix : renew(z.mix ?? {}, z.mood) };
     }, partialize: ({ mood, mix, volume, view, mode, breath, plan, task }) => ({ mood, mix, volume, view, mode, breath, plan, task }),
   }),
 );
@@ -46,51 +46,33 @@ export function soundsOut(out: boolean) {
 type Voice = { gain: GainNode; src: AudioBufferSourceNode[] };
 let ctx: AudioContext | null = null;
 let sum: GainNode; // all the sounds together
+let room: BiquadFilterNode; // makes room for the voice
 let master: GainNode; // how loud they are
 let seat: GainNode; // keeps them under a quiet song
 let song = 0; // how strong the song has been lately, at full volume
 let follow: ReturnType<typeof setInterval> | undefined;
-let worker: Worker | null = null;
 let rest: ReturnType<typeof setTimeout> | undefined;
 let tidy: ReturnType<typeof setTimeout> | undefined;
 const KEEP = 60_000; // ms that a sound stays ready after it's turned off
 const voices = new Map<SoundId, Voice>();
-const loops = new Map<SoundId, AudioBuffer[]>(); // 10 to 40 MB each, so one that has been off for a while is made again when it's wanted
+const loops = new Map<SoundId, AudioBuffer[]>(); // 15 to 60 MB each, so one that has been off for a while is made again when it's wanted
 
 function start(id: SoundId) {
   const v = voices.get(id);
   if (!v || v.src.length) return;
   v.src = (loops.get(id) ?? []).map((buffer, i) => {
-    const real = RECORDED[id]?.[i];
-    const src = new AudioBufferSourceNode(ctx!, { buffer, loop: true, ...(real && { loopStart: LEAD, loopEnd: LEAD + real }) });
+    const real = RECORDED[id][i];
+    const src = new AudioBufferSourceNode(ctx!, { buffer, loop: true, loopStart: LEAD, loopEnd: LEAD + real });
     src.connect(v.gain);
-    src.start(0, real ? LEAD + (TUNES.includes(id) ? 0 : Math.random() * real) : Math.random() * buffer.duration); // not the same thunder first every time, but music from its beginning
+    src.start(0, Math.round((LEAD + (TUNES.includes(id) ? 0 : Math.random() * real)) * buffer.sampleRate) / buffer.sampleRate); // on a whole sample, or every one is guessed from its neighbours; not the same thunder first every time, but music from its beginning
     return src;
   });
 }
 
-function make(id: SoundId) {
-  const real = RECORDED[id];
-  if (real) {
-    const quick = new OfflineAudioContext(2, 1, RATE); // it only reads them, at a rate that takes a third less memory
-    Promise.all(real.map(async (_, i) => quick.decodeAudioData(await (await fetch(`/sounds/${id}${i || ""}.webm`)).arrayBuffer()))).then((all) => {
-      loops.set(id, all);
-      start(id);
-    }, console.error);
-    return;
-  }
-  worker ??= new Worker(new URL("./sounds.worker.ts", import.meta.url), { type: "module" });
-  worker.onmessage = (e: MessageEvent<{ id: SoundId; all: Float32Array<ArrayBuffer>[][] }>) => {
-    const { id, all } = e.data;
-    loops.set(id, all.map((pair) => {
-      const buffer = ctx!.createBuffer(2, pair[0].length, RATE);
-      pair.forEach((c, i) => buffer.copyToChannel(c, i));
-      return buffer;
-    }));
-    start(id);
-  };
-  worker.postMessage(id);
-}
+const make = (id: SoundId) => Promise.all(RECORDED[id].map(async (_, i) => ctx!.decodeAudioData(await (await fetch(`/sounds/${id}${i || ""}.webm`)).arrayBuffer()))).then((all) => {
+  loops.set(id, all);
+  start(id);
+}, console.error);
 
 /** Listens to the song. A quiet verse isn't a quiet song, so the sounds go down slowly; they come back up with it at once. */
 function sit() {
@@ -120,12 +102,13 @@ export function bell() {
 }
 
 function build() {
-  ctx = new AudioContext();
+  ctx = new AudioContext({ latencyHint: "playback" });
   master = new GainNode(ctx, { gain: 0 });
-  // Several sounds at full can add up to more than the speakers take, so the loudest moments are rounded off.
+  // Several sounds at full can add up to more than the speakers take, so the loudest moments are held back.
   seat = new GainNode(ctx, { gain: 0.8 });
-  sum = new GainNode(ctx, { gain: 0.4 });
-  sum.connect(new WaveShaperNode(ctx, { curve: Float32Array.from({ length: 2049 }, (_, i) => Math.tanh((i - 1024) / 1024 / 0.4)) })).connect(master).connect(seat).connect(ctx.destination);
+  sum = new GainNode(ctx, { gain: 0.8 });
+  room = new BiquadFilterNode(ctx, { type: "peaking", frequency: 2300, Q: 0.5 });
+  sum.connect(room).connect(new DynamicsCompressorNode(ctx, { threshold: -4, knee: 4, ratio: 20, attack: 0.002, release: 0.2 })).connect(master).connect(seat).connect(ctx.destination);
   return ctx;
 }
 
@@ -142,8 +125,9 @@ function apply() {
     ctx = build();
   }
   const t = ctx.currentTime;
-  master.gain.setTargetAtTime(loud, t, zen.on && zen.going && zen.mode === "breathe" ? 1.2 : 0.35);
-  sum.gain.setTargetAtTime((calm ? 0.24 : 0.4) * (blend / 50) ** 1.2, t, 0.1);
+  master.gain.setTargetAtTime(loud, t, zen.on && zen.going && (zen.mode === "breathe" || Date.now() - zen.since < 3000) ? 1.2 : 0.35); // slower with your breath, and on the way in
+  sum.gain.setTargetAtTime((calm ? 0.5 : 0.84) * (blend / 50) ** 1.2, t, 0.1); // the limiter adds 2 dB
+  room.gain.setTargetAtTime(calm ? 0 : -3.5, t, 0.1);
   for (const id of SOUND_IDS) {
     let v = voices.get(id);
     if (mix[id] && !v) {
@@ -151,7 +135,7 @@ function apply() {
       v.gain.connect(sum);
       voices.set(id, v);
       if (loops.has(id)) start(id);
-      else make(id);
+      else void make(id);
     }
     v?.gain.gain.setTargetAtTime(gainOf(id, mix[id]), t, 0.5); // one scene goes as the next comes
   }
@@ -175,8 +159,6 @@ function apply() {
   }, 2500);
   tidy = setTimeout(() => {
     for (const id of loops.keys()) if (!voices.has(id)) loops.delete(id);
-    worker?.terminate(); // whatever was wanted is long made
-    worker = null;
   }, KEEP);
 }
 

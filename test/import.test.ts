@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { appleSongs, deezerSongs, likeness, linkFrom, MAYBE, shortLink, songsFrom, spotifySong, spotifySongs, SURE } from "../src/lib/importText.ts";
-import { blend, taste, autoPlaylist, dailyMixes } from "../src/library/insights.ts";
+import { appleSongs, deezerSongs, likeness, linkFrom, MAYBE, shortLink, songsFrom, spotifyPage, spotifySong, spotifySongs, spotifyToken, SURE } from "../src/lib/importText.ts";
+import { blend, taste, autoPlaylist, dailyMixes, lastWeek, usualDay } from "../src/library/insights.ts";
 
 test("knows playlist links from each service", () => {
   assert.equal(linkFrom("https://music.youtube.com/playlist?list=PLabcdefghij123")?.service, "youtube");
@@ -91,4 +91,26 @@ test("finds the link in what a phone's Share button copies", () => {
 test("reads Deezer page by page", () => {
   const page = deezerSongs({ data: [{ title: "One More Time", artist: { name: "Daft Punk" }, duration: 320 }], total: 250, next: "https://…" });
   assert.deepEqual(page, { songs: [{ title: "One More Time", artist: "Daft Punk", seconds: 320 }], total: 250, more: true });
+});
+
+test("your listening today and this week", () => {
+  const at = (day: number, hour: number) => +new Date(2026, 2, day, hour);
+  const now = at(20, 15);
+  const known = { a: { id: "a", title: "A", artists: [], duration: 600 }, b: { id: "b", title: "B", artists: [], duration: 300 } };
+  const plays = [{ id: "a", at: at(5, 9) }, { id: "a", at: at(13, 23) }, { id: "a", at: at(14, 0) }, { id: "b", at: at(19, 8) }, { id: "a", at: at(20, 9) }, { id: "a", at: at(20, 9) }];
+  const week = lastWeek(plays, known, now);
+  assert.deepEqual([week.today, week.minutes, week.days.map((d) => d.plays)], [20, 35, [1, 0, 0, 0, 0, 1, 2]]);
+  assert.deepEqual([week.hours[0], week.hours[8], week.hours[9], week.hours.length], [1, 1, 2, 24]);
+  assert.equal(usualDay(plays, known, now), 9, "35 minutes over 4 days, without today");
+  assert.equal(usualDay([], known, now), 0);
+});
+
+test("reads the rest of a long Spotify playlist", () => {
+  const token = "BQ" + "a_-".repeat(20);
+  assert.equal(spotifyToken(`{"session":{"accessToken":"${token}"}}`), token);
+  assert.equal(spotifyToken("<html></html>"), undefined);
+  const song = (name: string, ...by: string[]) => ({ itemV2: { data: { name, trackDuration: { totalMilliseconds: 200_000 }, artists: { items: by.map((n) => ({ profile: { name: n } })) }, albumOfTrack: { name: "Not a song", artists: { items: [] } } } } });
+  const page = spotifyPage({ data: { playlistV2: { name: "Mine", content: { totalCount: 250, items: [song("Stay", "A", "B"), { itemV2: { data: { __typename: "NotFound" } } }, song("Go", "C")] } } } });
+  assert.deepEqual(page, { total: 250, songs: [{ title: "Stay", artist: "A, B", seconds: 200 }, { title: "Go", artist: "C", seconds: 200 }] });
+  assert.throws(() => spotifyPage({ errors: [{ message: "PersistedQueryNotFound" }] }));
 });

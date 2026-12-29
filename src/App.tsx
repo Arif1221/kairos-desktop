@@ -1,14 +1,16 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { useOwnPics } from "./library/ownPics";
 import { usePlayer } from "./player/store";
-import { Board, showBoard, useBoard } from "./ui/board";
+import { Board, openInvite, showBoard, useBoard } from "./ui/board";
 import { seekBy, shownVideo, toggle, next, prev, useVideo } from "./player/engine";
-import { lite, useSettings, type Theme } from "./theme/settings";
+import { lite, motionOf, useSettings, type Theme } from "./theme/settings";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { inTauri } from "./lib/http";
 import { checkForUpdate } from "./lib/updates";
 import { toast } from "./ui/toast";
-import { cover, deep, grain, mix, pastel, readCover, tune, vivid, type Cover, type RGB } from "./theme/accent";
+import { colourless, cover, deep, grain, mix, pastel, readCover, tune, vivid, type Cover, type RGB } from "./theme/accent";
 import { picture } from "./lib/picture";
 import { useFly, useFull, useMood, useNav, usePanel, type Route } from "./ui/nav";
 import { AskLayer, MenuLayer, useMenu } from "./ui/common";
@@ -19,7 +21,7 @@ import { Import } from "./ui/importer";
 import { Artist, AutoList, Mix, Collection, LocalFiles, History, Home, Library, Liked, LocalPlaylist, Search, Stats } from "./ui/pages";
 import { flyCover } from "./ui/coverFlight";
 import { watchTilt } from "./ui/tilt";
-import { Drawn } from "./ui/backdrop";
+import { Drawn, useSceneBack } from "./ui/backdrop";
 import { BeatBackdrop } from "./ui/effects";
 import { WindowPet } from "./ui/pets";
 import { Settings } from "./ui/settings";
@@ -97,7 +99,8 @@ function useTheme() {
   const { template, motion, perf, theme: chosen, followArt, accent, back, blur, blurDepth, font, corners } = useSettings();
   const easy = lite({ perf });
   const none = useOwnPics((o) => !o.list.length);
-  const behindIs = back === "mine" && none ? "cover" : back;
+  const scene = useSceneBack();
+  const behindIs = scene ? "scene" : back === "mine" && none ? "cover" : back;
   const playing = usePlayer((s) => s.queue[s.index]?.thumb);
   // One picture per song: read, blurred and melted in once, whatever page or slide is up.
   // Marquee's pages lend theirs only until something plays.
@@ -109,7 +112,7 @@ function useTheme() {
     const root = document.documentElement;
     const black = theme === "black"; // nothing behind the app but black
     const drawn = behindIs !== "cover" && !black; // the cover then only gives its colours
-    Object.assign(root.dataset, { theme, template, motion, blur, font, corners, back: drawn ? "drawn" : "cover" });
+    Object.assign(root.dataset, { theme, template, motion: motionOf({ perf, motion }), blur, font, corners, back: drawn ? "drawn" : "cover" });
     root.toggleAttribute("data-lite", easy);
     let live = true;
     const css = (name: string, [r, g, b]: RGB) => root.style.setProperty(name, `${r} ${g} ${b}`);
@@ -117,7 +120,7 @@ function useTheme() {
       if (!live) return;
       const dark = c && blur !== "off" && !black; // behind videos
       const showing = dark && !drawn;
-      const colour = (followArt && c?.accent) || rgb(accent);
+      const colour = followArt && c && !colourless(c.accent) ? c.accent : rgb(accent);
       const pale = c && (theme === "light" ? c.pale ?? c.deep : c.deep);
       const spot = pale?.spot;
       // Marquee lays a colour of the cover over the blurred cover, where the others use the theme's own.
@@ -268,7 +271,7 @@ function useShortcuts() {
           break;
         case "e":
         case "E":
-          if (!e.ctrlKey && !e.metaKey) showBoard();
+          if (!e.ctrlKey && !e.metaKey) useBoard.getState().open ? useBoard.setState({ open: false }) : showBoard("sound");
           break;
         case "f":
         case "F":
@@ -347,7 +350,8 @@ export default function App() {
   }, [full]);
   // The player stays a moment after it's closed, so it can slide away. Not a video: that goes on in its corner.
   const filming = useVideo((s) => !!shownVideo(playing)(s));
-  const leaving = useLeaving(nowOpen, filming ? 0 : 200);
+  const plain = useSettings((s) => motionOf(s) === "off") || matchMedia("(prefers-reduced-motion: reduce)").matches; // nothing slides away then
+  const leaving = useLeaving(nowOpen, filming || plain ? 0 : 480);
   const wasOpen = useRef(nowOpen);
   useLayoutEffect(() => {
     if (wasOpen.current !== nowOpen) flyCover((wasOpen.current = nowOpen));
@@ -373,11 +377,19 @@ export default function App() {
       el?.removeEventListener("scroll", on);
     };
   }, []);
+  useEffect(() => {
+    if (!inTauri) return;
+    const take = () => void invoke<string | null>("link_take").then((link) => link && openInvite(link), () => undefined);
+    const off = listen("link", take);
+    void off.then(take); // the link Kairos was started with
+    return () => void off.then((stop) => stop());
+  }, []);
   const zen = useZen((z) => z.on);
+  const waking = useLeaving(zen, plain ? 0 : 700); // Zen goes as softly as it came
   const seen = useSeen();
   const [settled, setSettled] = useState(false); // the opening is over
   useEffect(() => {
-    const t = setTimeout(setSettled, 1800, true);
+    const t = setTimeout(setSettled, 3400, true);
     return () => clearTimeout(t);
   }, []);
   useEffect(watchTilt, []);
@@ -417,8 +429,8 @@ export default function App() {
       <BeatBackdrop />
       <WindowPet />
       <Board />
-      {zen && <Zen />}
-      {!seen.tour ? <Tour /> : seen.news !== NEWS && settled && !zen && <News />}
+      {(zen || waking) && <Zen />}
+      {!seen.tour ? <Tour /> : seen.news !== NEWS && settled && !zen && !waking && <News />}
       <MenuLayer />
       <SheetLayer />
       <AskLayer />

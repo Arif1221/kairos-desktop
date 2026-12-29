@@ -16,7 +16,7 @@ import { useRows } from "./rows";
 import { time } from "../lib/format";
 import { isMissing, picture } from "../lib/picture";
 import { useCutOff } from "../lib/online";
-import { IHeart, IHeartFill, IMore, IMusic, IPause, IPlay, IPlus, IQueue, IDownload } from "./icons";
+import { IBack, IDownload, IForward, IHeart, IHeartFill, IMore, IMusic, IPause, IPlay, IPlus, IQueue } from "./icons";
 
 /** `size` is how wide it is shown, in CSS pixels. `small` is for rows: decoding a big cover for every row makes scrolling stutter. */
 export function Art({ src: full, alt = "", className = "", round = false, small = false, size = small ? 56 : 220 }: { src?: string; alt?: string; className?: string; round?: boolean; small?: boolean; size?: number }) {
@@ -273,7 +273,8 @@ export function trackMenu(t: Track, extra: MenuItem[] = []): MenuItem[] {
     { label: "Add to queue", onClick: () => (p.addToQueue(t), toast("Added to queue")) },
     ...(local ? [] : [{ label: "Start radio", onClick: () => p.playTrack(t) }]),
     "sep",
-    { label: liked ? "Remove from Liked songs" : "Add to Liked songs", onClick: () => lib.toggleLike(t) },
+    // The Liked page's own menu has this too, with an undo.
+    ...(extra.some((i) => i !== "sep" && "label" in i && i.label === "Remove from Liked songs") ? [] : [{ label: liked ? "Remove from Liked songs" : "Add to Liked songs", onClick: () => lib.toggleLike(t) }]),
     { label: "Add to playlist", sub: addMenu([t]) },
     ...(local ? [] : isDownloaded(t.id)
       ? [
@@ -465,7 +466,19 @@ export function TrackList({ tracks, showAlbum = true, showArt = true, numbered =
 
 // ---- cards and shelves ----------------------------------------------------
 
-export function CardTile({ card, onOpen }: { card: Card; onOpen?: () => void }) {
+/** The cover of a playlist Kairos made: four of its songs, or its one picture. `mark`: its name on it, so that it isn't taken for the song's. */
+export function Made({ pics, mark, small }: { pics: (string | undefined)[]; mark?: string; small?: boolean }) {
+  const all = [...new Set(pics.filter(Boolean))].slice(0, 4);
+  return (
+    <div className={`made ${all.length === 4 ? "four" : ""} ${mark ? "marked" : ""}`}>
+      {(all.length === 4 ? all : all.slice(0, 1)).map((src) => <Art key={src} src={src} small={small} />)}
+      {mark && <span aria-hidden="true">{mark}</span>}
+    </div>
+  );
+}
+
+/** `cover`: in place of the card's own picture. */
+export function CardTile({ card, onOpen, cover }: { card: Card; onOpen?: () => void; cover?: ReactNode }) {
   const go = useNav((s) => s.go);
   const playTrack = usePlayer((s) => s.playTrack);
   const showMenu = useMenu((s) => s.show);
@@ -487,7 +500,7 @@ export function CardTile({ card, onOpen }: { card: Card; onOpen?: () => void }) 
       title={card.title}
     >
       <div className="card-art">
-        <Art src={card.thumb} round={card.kind === "artist"} />
+        {cover ?? <Art src={card.thumb} round={card.kind === "artist"} />}
         {card.kind !== "artist" && (
           <span className="card-play" aria-hidden="true">
             <IPlay size={20} />
@@ -510,10 +523,10 @@ export function Carousel({ title, children, action }: { title: string; children:
         <div className="shelf-nav">
           {action}
           <button className="icon-btn" aria-label="Scroll left" onClick={() => scroll(-1)}>
-            ‹
+            <IBack size={18} />
           </button>
           <button className="icon-btn" aria-label="Scroll right" onClick={() => scroll(1)}>
-            ›
+            <IForward size={18} />
           </button>
         </div>
       </div>

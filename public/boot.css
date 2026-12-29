@@ -1,26 +1,42 @@
-/* The opening: shown until the app is ready (src/main.tsx takes it away). Only opacity and transforms
+/* The opening: shown until the app is ready (src/lib/opening.ts takes it away). Only opacity and transforms
    move, so it stays smooth while the app loads. */
 html { background: #121213; }
 html[data-theme="light"] { background: #f6f6f4; }
 html[data-theme="black"] { background: #000; }
-#splash { position: fixed; inset: 0; z-index: 999; display: grid; place-content: center; justify-items: center; gap: 22px; background: inherit; color: #f0f0ee; font: 700 26px/1 "Urbanist Variable", "Segoe UI", system-ui, sans-serif; letter-spacing: 0.02em; user-select: none; }
-html[data-theme] #splash { background: #121213; }
-html[data-theme="light"] #splash { background: #f6f6f4; color: #161616; }
-html[data-theme="black"] #splash { background: #000; }
-#splash .logo { position: relative; width: 104px; height: 104px; animation: sp-logo 0.7s cubic-bezier(0.22, 1.2, 0.36, 1) both; }
-#splash img { position: relative; width: 100%; height: 100%; display: block; }
-#splash .logo::before, #splash .logo::after { content: ""; position: absolute; inset: 4px; border-radius: 50%; border: 2px solid #f0577a; opacity: 0; animation: sp-ring 1.5s cubic-bezier(0.2, 0.7, 0.3, 1) 0.25s infinite; }
-#splash .logo::after { border-color: #7d8cff; animation-delay: 0.6s; }
-#splash b { display: flex; overflow: hidden; padding: 2px 0; }
-#splash b i { font-style: normal; animation: sp-letter 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both; animation-delay: calc(0.18s + var(--i) * 0.035s); }
-#splash b i:nth-child(2) { --i: 1; } #splash b i:nth-child(3) { --i: 2; } #splash b i:nth-child(4) { --i: 3; } #splash b i:nth-child(5) { --i: 4; } #splash b i:nth-child(6) { --i: 5; }
-#splash b i:first-child { --i: 0; }
-#splash.gone { pointer-events: none; animation: sp-out 0.42s ease both; }
-#splash.gone .logo { animation: sp-lift 0.42s cubic-bezier(0.5, 0, 0.75, 0) both; }
-#splash.gone b { opacity: 0; transition: opacity 0.16s ease; }
-@keyframes sp-logo { from { opacity: 0; transform: scale(0.72) rotate(-24deg); } }
-@keyframes sp-ring { 0% { opacity: 0.7; transform: scale(1); } 100% { opacity: 0; transform: scale(1.9); } }
-@keyframes sp-letter { from { opacity: 0; transform: translateY(105%); } }
-@keyframes sp-lift { to { transform: scale(1.5); opacity: 0; } }
-@keyframes sp-out { 30% { opacity: 1; } to { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { #splash, #splash * { animation: none !important; } #splash .logo::before, #splash .logo::after { display: none; } }
+#splash { --d: min(46vh, 400px); position: fixed; inset: 0; z-index: 999; overflow: hidden; display: grid; place-content: center; justify-items: center; color: #f0f0ee; font: 700 24px/1 "Urbanist Variable", "Segoe UI", system-ui, sans-serif; letter-spacing: 0.01em; user-select: none; }
+html #splash .sp-back { position: absolute; inset: 0; background: #0d0d0f; }
+html[data-theme="light"] #splash { color: #161616; }
+html[data-theme="light"] #splash .sp-back { background: #f6f6f4; }
+html[data-theme="black"] #splash .sp-back { background: #000; }
+/* The light of the song you had on last */
+#splash .sp-back::after { content: ""; position: absolute; left: 50%; top: 50%; width: calc(var(--d) * 3.4); aspect-ratio: 1; margin: calc(var(--d) * -1.7); border-radius: 50%; background: radial-gradient(closest-side, rgb(var(--glow, 226 98 140) / 0.42), rgb(var(--glow, 226 98 140) / 0.14) 46%, transparent); animation: sp-glow 1.5s cubic-bezier(0.2, 0.7, 0.2, 1) 0.1s both, sp-breathe 3.6s ease-in-out 1.6s infinite alternate; }
+#splash .sp-play { position: relative; width: var(--d); height: var(--d); }
+#splash .sp-disc { position: absolute; inset: 0; border-radius: 50%; box-shadow: 0 30px 80px rgb(0 0 0 / 0.5); animation: sp-rise 1s cubic-bezier(0.16, 1, 0.3, 1) both; }
+/* As Home's record, but with Kairos on the label */
+#splash .sp-disc > i { position: absolute; inset: 0; display: grid; place-items: center; border-radius: 50%; background: conic-gradient(rgb(255 255 255 / 0.13), transparent 5% 21%, rgb(255 255 255 / 0.08) 25%, transparent 31% 47%, rgb(255 255 255 / 0.15) 50%, transparent 57% 78%, rgb(255 255 255 / 0.07) 84%, transparent 91%, rgb(255 255 255 / 0.13)), repeating-radial-gradient(circle, #18171b 0 2px, #2a292e 2px 4px); animation: sp-start 1.1s cubic-bezier(0.4, 0, 0.75, 0.62) both, sp-turn 1.8s linear 1.1s infinite; }
+#splash .sp-disc::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(from 20deg, transparent, rgb(255 255 255 / 0.15) 7%, transparent 16% 50%, rgb(255 255 255 / 0.15) 57%, transparent 66%); }
+#splash img { width: 36%; border-radius: 50%; box-shadow: 0 0 0 5px #18171b; }
+/* The needle comes down as it gets up to speed */
+#splash .sp-arm { position: absolute; left: 104%; top: -3%; width: 1.7%; height: 74%; border-radius: 9px; transform-origin: 50% 1.5%; background: linear-gradient(90deg, #f4f1ea, #a9a6a0); box-shadow: 6px 8px 14px rgb(0 0 0 / 0.34); transform: rotate(20deg); animation: sp-arm 0.75s cubic-bezier(0.3, 0.1, 0.2, 1) 0.35s both; }
+#splash .sp-arm::before { content: ""; position: absolute; left: 50%; top: 1.5%; width: 440%; aspect-ratio: 1; translate: -50% -50%; border-radius: 50%; background: radial-gradient(circle, #57555d 0 26%, #e9e6df 28% 60%, #b5b2ab 62%); box-shadow: 0 4px 12px rgb(0 0 0 / 0.36); }
+#splash .sp-arm::after { content: ""; position: absolute; left: 50%; bottom: -1%; width: 260%; height: 11%; translate: -50% 0; border-radius: 4px; background: rgb(var(--glow, 226 98 140)); }
+#splash b { position: absolute; left: 0; right: 0; top: calc(50% + var(--d) / 2 + 34px); text-align: center; animation: sp-name 0.8s ease 0.5s both; }
+
+#splash.gone { pointer-events: none; }
+#splash.gone .sp-back { animation: sp-out 0.42s ease both; }
+#splash.gone :is(b, .sp-arm) { opacity: 0; transition: opacity 0.18s ease; animation: none; }
+/* Home's own record lies under this one: it shows once the dark is gone */
+#splash.flies .sp-play { animation: sp-out 0.14s linear 0.38s both; }
+/* No record to become: you go into it */
+#splash.dives .sp-play { animation: sp-dive 0.7s cubic-bezier(0.6, 0, 0.9, 0.5) both; }
+@keyframes sp-glow { from { opacity: 0; transform: scale(0.4); } }
+@keyframes sp-breathe { to { transform: scale(1.12); } }
+@keyframes sp-rise { from { opacity: 0; transform: translateY(9%) scale(0.82); } }
+@keyframes sp-start { from { transform: rotate(-150deg); } }
+@keyframes sp-turn { to { transform: rotate(1turn); } }
+@keyframes sp-arm { from { opacity: 0; transform: rotate(-4deg); } 30% { opacity: 1; } }
+@keyframes sp-name { from { opacity: 0; transform: translateY(10px); } }
+@keyframes sp-out { to { opacity: 0; } }
+@keyframes sp-dive { 60% { opacity: 1; } to { opacity: 0; transform: scale(5); } }
+@media (prefers-reduced-motion: reduce) { #splash, #splash *, #splash *::after { animation: none !important; } }
+html[data-motion="off"] #splash *, html[data-motion="off"] #splash *::after { animation: none !important; }

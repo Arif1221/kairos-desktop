@@ -78,6 +78,21 @@ export function spotifySong(html: string): Wanted {
   return { title: str(t.title) || str(t.name), artist: (t.artists as Record<string, Json>[]).map((a) => str(a.name)).join(", "), seconds: ms && ms / 1000 };
 }
 
+/** The guest token in that same page, which lets a website's player ask for the songs after the first 100. */
+export const spotifyToken = (html: string) => html.match(/"accessToken"\s*:\s*"([\w-]{40,})"/)?.[1];
+
+/** One page of what Spotify's web player asks for: 100 songs of a playlist. */
+export function spotifyPage(json: Json): { songs: Wanted[]; total: number } {
+  const list = objects(json, (o) => Array.isArray(o.items) && typeof o.totalCount === "number")[0];
+  if (!list) throw new Error("Spotify didn't show the rest of that playlist.");
+  const songs = objects(list.items, (o) => typeof o.name === "string" && "trackDuration" in o).map((t) => {
+    const ms = num((t.trackDuration as Record<string, Json> | null)?.totalMilliseconds);
+    const by = (t.artists as { items?: { profile?: { name?: Json } }[] } | undefined)?.items ?? [];
+    return { title: str(t.name), artist: by.map((a) => str(a.profile?.name)).filter(Boolean).join(", "), seconds: ms && ms / 1000 };
+  });
+  return { songs: songs.filter((s) => s.title), total: list.totalCount as number };
+}
+
 /** The page Spotify makes for embedding a playlist in a website. It lists the first 100 songs. */
 export function spotifySongs(html: string): Listing {
   const list = objects(pageJson(html, "__NEXT_DATA__"), (o) => Array.isArray(o.trackList))[0];

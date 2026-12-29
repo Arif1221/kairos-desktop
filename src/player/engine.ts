@@ -12,6 +12,7 @@
 import { playerCover } from "../lib/picture";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { usePlayer } from "./store";
+import { room } from "./room";
 import { yt } from "../yt/client";
 import { AUDIO_CLIENTS, findVideo, forgetInfo, likelyVideos, otherUpload, resolveAudio, resolveVideo, searchVideos, upNext, videoHits } from "../yt/music";
 import type { VideoHit } from "../lib/videoMatch";
@@ -71,7 +72,7 @@ const skipLocal = new Set<string>(); // saved files that failed to play this ses
 const store = usePlayer;
 
 const PREF_KEY = "kairos.audioClient";
-let preferred = Math.max(0, AUDIO_CLIENTS.indexOf(localStorage.getItem(PREF_KEY) as never));
+let preferred = Math.max(0, ["VISIONOS", "ANDROID_VR"].indexOf(localStorage.getItem(PREF_KEY)!));
 
 async function link(id: string, client: number, quality: Quality = useSettings.getState().quality): Promise<AudioSource> {
   const key = `${AUDIO_CLIENTS[client]}:${id}:${quality}`;
@@ -174,7 +175,6 @@ type VideoMode = {
   map: Record<string, string>; // song id -> its video's id, "" when it has none
   looking: string | null; // the song whose video is being looked for
   failed: Record<string, true>; // songs whose video wouldn't play
-  cap: number | null; // a lower quality for now, when the connection can't keep up
   theater: boolean; // the video over the whole player, instead of inside its layout
 };
 
@@ -186,7 +186,7 @@ const found = (): Record<string, string> => {
     return {};
   }
 };
-export const useVideo = create<VideoMode>(() => ({ on: false, map: found(), looking: null, failed: {}, cap: null, theater: false }));
+export const useVideo = create<VideoMode>(() => ({ on: false, map: found(), looking: null, failed: {}, theater: false }));
 
 function rememberVideo(song: string, video: string) {
   const map = { ...useVideo.getState().map };
@@ -294,7 +294,7 @@ export function chooseVideo(t: Track, id: string) {
 }
 
 export async function setVideoMode(on: boolean) {
-  useVideo.setState({ on, failed: {}, cap: null });
+  useVideo.setState({ on, failed: {} });
   const cur = store.getState().current();
   if (!cur) return;
   if (on) await ensureVideo(cur);
@@ -326,8 +326,7 @@ const pictures = new Map<string, { at: number; url: Promise<string> }>(); // the
 /** The address of a song's picture. `skip` starts at a later client, after one failed. */
 export function videoUrlFor(videoId: string, skip = 0, song?: string): Promise<string> {
   if (!skip && song && savedVideo(song) === videoId) return Promise.resolve(`${streamRoot()}file/${song}`);
-  const { videoHeight } = useSettings.getState();
-  const max = Math.min(videoHeight, useVideo.getState().cap ?? videoHeight);
+  const max = useSettings.getState().videoHeight;
   const key = `${videoId}:${max}`;
   const hit = pictures.get(key);
   if (hit && !skip && Date.now() - hit.at < LINK_TTL) return hit.url;
@@ -477,7 +476,7 @@ async function load(track: Track, startAt = 0, autoplay = true, firstClient = pr
       return void load(track, aim.at, aim.play, firstClient);
     }
     if (!source || token !== loadToken) return; // the user already picked another song
-    if (source.kind === "stream" && source.client !== preferred) {
+    if (source.kind === "stream" && source.client !== preferred && AUDIO_CLIENTS[source.client] !== "IOS") { // that one has no Opus, so it only fills in
       preferred = source.client;
       localStorage.setItem(PREF_KEY, AUDIO_CLIENTS[source.client]);
     }
@@ -577,6 +576,7 @@ export function toggle() {
   const s = store.getState();
   const cur = s.current();
   if (!cur) return startSomething();
+  if (room.tap()) return;
   // Still on its way: it starts, or waits, when it's here.
   if (target && !target.live) {
     target.play = !target.play;
@@ -600,7 +600,7 @@ export function pauseNow() {
 }
 
 export function seek(t: number) {
-  if (!isFinite(t)) return;
+  if (!isFinite(t) || room.tap()) return;
   const dur = (between() ? 0 : audio.duration) || store.getState().duration;
   const to = Math.max(0, Math.min(t, dur ? dur - 0.25 : t));
   if (target && !target.live) target.at = to;
@@ -661,9 +661,9 @@ export function goOnSimilar() {
   void moveOn(ended);
 }
 
-export const next = () => void moveOn(false);
+export const next = () => void (room.skip(true) || moveOn(false));
 
-export const prev = () => store.getState().prev();
+export const prev = () => void (room.skip(false) || store.getState().prev());
 
 // ---- sleep timer and playback speed --------------------------------------
 
@@ -745,6 +745,7 @@ function topUpRadio(now = false): Promise<void> {
   const s = store.getState();
   const more = now || s.radio || (useSettings.getState().autoplay && s.repeat === "off");
   if (topping) return topping;
+  if (room.guest) return Promise.resolve();
   if (!more || !s.queue.length || s.index < s.queue.length - 3 || cutOff()) return Promise.resolve();
   // Radio needs a YouTube song to start from; files from this PC can't seed it. When the last song
   // brings nothing new, the ones before it are asked.
@@ -868,6 +869,7 @@ on("ended", () => {
     toast("Sleep timer: stopped after the song");
     return;
   }
+  if (room.guest) return store.getState().patch({ playing: false }); // the host's next song is on its way
   autoNext = true;
   void moveOn(true);
   autoNext = false;
@@ -916,7 +918,7 @@ function updateMediaSession(t: Track) {
 if ("mediaSession" in navigator) {
   const ms = navigator.mediaSession;
   ms.setActionHandler("play", () => toggle());
-  ms.setActionHandler("pause", () => pauseNow());
+  ms.setActionHandler("pause", () => room.tap() || pauseNow());
   ms.setActionHandler("nexttrack", () => next());
   ms.setActionHandler("previoustrack", () => prev());
   ms.setActionHandler("seekto", (d) => d.seekTime != null && seek(d.seekTime));

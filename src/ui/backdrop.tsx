@@ -1,4 +1,4 @@
-// The background behind every page when it's a drawn one (crayonArt.ts), a pixel-art loop (pixelArt.ts), a live wallpaper (liveArt.ts), a still one (stillArt.ts) or your own GIF (library/ownPics.ts). Settings, Appearance, Background.
+// The background behind every page when it's a live wallpaper (liveArt.ts), a still one (stillArt.ts) or your own GIF (library/ownPics.ts). Settings, Appearance, Background.
 
 import { useEffect, useRef, useState } from "react";
 import { feel, follower, pulse, STILL } from "../player/pulse";
@@ -6,11 +6,14 @@ import { useOwnPics } from "../library/ownPics";
 import { usePlayer } from "../player/store";
 import { motionOf, useSettings, type Values } from "../theme/settings";
 import type { Tick, Want } from "./crayon.worker";
-import { DRAWN_IDS, type DrawnId } from "./crayonArt";
-import { isLive, LIVE_IDS, type LiveId } from "./liveArt";
+import { comesPainted, isLive, LIVE_IDS, type LiveId } from "./liveArt";
 import { isStill, STILL_IDS, type StillId } from "./stillArt";
-import { isPixel, PIXEL_IDS, ROWS, type PixelId } from "./pixelArt";
-import { pickFor } from "./sceneArt";
+import { pickFor, SCENE_NAMES } from "./sceneArt";
+import { Scene } from "./scene";
+import { VIEWS } from "./sound";
+import { useSound } from "../player/sound";
+import { useZen } from "../player/mood";
+import { hearing } from "../player/sounds";
 
 /** How fast backgrounds and scenes move: the app's own movement setting, times the slider. */
 export const useSpeed = () => useSettings((s) => (SPEED[motionOf(s)] * s.backSpeed) / 100);
@@ -26,33 +29,42 @@ export function useMine(song = ""): OwnId | null {
 }
 
 /** All that Kairos can draw behind the app. */
-const ALL_IDS = [...LIVE_IDS, ...STILL_IDS, ...PIXEL_IDS, ...DRAWN_IDS];
-const drawnOf = (back: Values["back"], song = "", mine: OwnId | null): BackId | null => (back === "cover" ? null : back === "song" ? pickFor(song, ALL_IDS) : back === "mine" ? mine : back === "live" ? pickFor(song, LIVE_IDS) : back === "still" ? pickFor(song, STILL_IDS) : back === "auto" ? pickFor(song, DRAWN_IDS) : back === "pixels" ? pickFor(song, PIXEL_IDS) : back);
+const ALL_IDS = [...LIVE_IDS, ...STILL_IDS];
+const drawnOf = (back: Values["back"], song = "", mine: OwnId | null): BackId | null => (back === "cover" ? null : back === "song" ? pickFor(song, ALL_IDS) : back === "mine" ? mine : back === "live" ? pickFor(song, LIVE_IDS) : back === "still" ? pickFor(song, STILL_IDS) : back);
+
+/** The picture of the scene you hear, for behind the app; null when that's off, or you hear none. */
+export function useSceneBack() {
+  const mood = useSound((s) => hearing(s).scene);
+  return useSettings((s) => (s.sceneBack && s.theme !== "black" && mood && VIEWS[mood]) || null);
+}
 
 export function Drawn() {
+  const scene = useSceneBack();
+  const under = useZen((z) => z.on); // Zen covers it: it rests
   const back = useSettings((s) => (s.theme === "black" ? "cover" : s.back)); // pure black has nothing behind it
   const song = usePlayer((s) => s.queue[s.index]?.id);
   const id = drawnOf(back, song, useMine(song));
-  return id && <Sheet id={id} />;
+  if (scene && scene in SCENE_NAMES) return <div className="drawn dark-scene"><Scene id={scene} behind /></div>;
+  return (scene || id) && <Sheet id={(scene ?? id) as BackId} rest={under} />;
 }
 
 type OwnId = `own:${number}`;
-export type BackId = DrawnId | PixelId | LiveId | StillId | OwnId;
+export type BackId = LiveId | StillId | OwnId;
 /** One of the backgrounds. With the lyrics (`view`) it's the dark one, sharp to watch or dimmed `behind` the words. */
-export function Sheet({ id, view, idle = false }: { id: BackId; view?: "behind" | "watch"; idle?: boolean }) {
+export function Sheet({ id, view, idle = false, rest = false }: { id: BackId; view?: "behind" | "watch"; idle?: boolean; rest?: boolean }) {
   const box = useRef<HTMLDivElement>(null);
   const speed = useSpeed();
   const beat = useSettings((s) => (s.beatBack && motionOf(s) !== "off" ? s.beat : "off"));
   const dim = useSettings((s) => s.backDim);
   const picked = useSettings((s) => (view === "watch" ? 0 : s.backBlur));
-  const going = usePlayer((s) => s.playing) || idle;
+  const going = (usePlayer((s) => s.playing) || idle) && !rest;
   const [blur, setBlur] = useState(picked);
   useEffect(() => {
     const t = setTimeout(setBlur, 150, picked); // not a new painting for every step of the slider
     return () => clearTimeout(t);
   }, [picked]);
-  const live = useRef({ id, blur, going, speed, wake: () => {} });
-  Object.assign(live.current, { id, blur, going, speed });
+  const live = useRef({ id, blur, going, speed, idle, wake: () => {} });
+  Object.assign(live.current, { id, blur, going, speed, idle });
   useEffect(() => live.current.wake(), [id, blur, going, speed]);
   useEffect(() => {
     const el = box.current!;
@@ -64,11 +76,12 @@ export function Sheet({ id, view, idle = false }: { id: BackId; view?: "behind" 
     const over = canvas.transferControlToOffscreen();
     const worker = new Worker(new URL("./crayon.worker.ts", import.meta.url), { type: "module" });
     worker.postMessage({ canvas: over }, [over]);
-    let made = "", look = "", asked = 0, last = 0, held = Infinity;
+    let made = "", asked = 0, last = 0, held = Infinity;
     const step = () => {
       asked = 0;
-      const { clientWidth: cw, clientHeight: ch } = el;
-      if (!cw || !ch || document.hidden) return void (last = 0);
+      if (!el.clientWidth || !el.clientHeight || document.hidden) return void (last = 0);
+      // A place is always 16 by 9, and the window shows as much of it as fits (object-fit).
+      const wide = comesPainted(now.id) ? Math.max(el.clientWidth, (el.clientHeight * 16) / 9) : 0, cw = wide || el.clientWidth, ch = wide ? (wide * 9) / 16 : el.clientHeight;
       const root = document.documentElement;
       const accent = (getComputedStyle(el).getPropertyValue("--scene") || getComputedStyle(root).getPropertyValue("--accent-fill")).trim() || "240 177 60";
       const day = !view && root.dataset.theme === "light";
@@ -77,14 +90,10 @@ export function Sheet({ id, view, idle = false }: { id: BackId; view?: "behind" 
       const key = `${now.id}|${cw}x${ch}|${own ? "" : accent}|${day}|${now.blur}`;
       if (key !== made) {
         const screen = devicePixelRatio || 1;
-        // Each dot of a loop is a whole number of the screen's, so they all come out equally big.
-        const dot = Math.max(1, Math.round((ch * screen) / ROWS)) / screen, dots: Want["dots"] = [Math.ceil(cw / dot), Math.ceil(ch / dot)];
-        const pixel = isPixel(now.id);
-        look = pixel ? `width:${dots[0] * dot}px;height:${dots[1] * dot}px;${now.blur ? "" : "image-rendering:pixelated"}` : "";
         // A blurred picture needs fewer dots: the blur covers at least two of them, or stretching it would show squares.
-        const scale = pixel ? (now.blur ? Math.min(1, 2 / now.blur) : 1 / dot) : isLive(now.id) ? Math.min(Math.sqrt(MOST / (cw * ch)), now.blur ? 2 / now.blur : 9, screen) : Math.min(devicePixelRatio || 1, Math.sqrt(MOST / (cw * ch)), now.blur ? 3 / now.blur : 9, own ? Math.max(own.w / cw, own.h / ch) : 9);
+        const scale = isLive(now.id) ? Math.min(Math.sqrt(MOST / (cw * ch)), now.blur ? 2 / now.blur : 9, screen) : Math.min(screen, Math.sqrt(MOST / (cw * ch)), now.blur ? 3 / now.blur : 9, own ? Math.max(own.w / cw, own.h / ch) : 9);
         made = key;
-        const want: Want = { id: own ? "own" : (now.id as Exclude<BackId, OwnId>), file: own?.file, w: Math.round((pixel ? dots[0] * dot : cw) * scale), h: Math.round((pixel ? dots[1] * dot : ch) * scale), dots, accent: accent.split(/\s+/).map(Number) as Want["accent"], day, blur: now.blur * scale };
+        const want: Want = { id: own ? "own" : (now.id as Exclude<BackId, OwnId>), file: own?.file, w: Math.round(cw * scale), h: Math.round(ch * scale), accent: accent.split(/\s+/).map(Number) as Want["accent"], day, blur: now.blur * scale };
         worker.postMessage({ want });
       }
       const at = performance.now();
@@ -92,7 +101,9 @@ export function Sheet({ id, view, idle = false }: { id: BackId; view?: "behind" 
       last = at;
       const moving = now.going && now.speed > 0 && !isStill(now.id);
       const { level, kick } = follow(moving && beat !== "off" ? pulse : STILL, dt);
-      const tick: Tick = { speed: moving && at > held ? now.speed : 0, level, kick }; // its first frame is what Zen shows before it (public/pics/zen), so it moves once it has taken over
+      // Every new frame also frosts the panels over it again. To look at, it runs at full rate; behind the app, soft and slow, half of that shows no difference.
+      const rate = now.idle || view === "watch" ? 61 : document.hasFocus() ? 37 : 25;
+      const tick: Tick = { speed: moving && at > held ? now.speed : 0, level, kick, rate }; // its first frame is what Zen shows before it (public/pics/zen), so it moves once it has taken over
       worker.postMessage({ tick });
       if (moving) asked = window.setTimeout(step, EVERY);
       else last = 0;
@@ -100,7 +111,7 @@ export function Sheet({ id, view, idle = false }: { id: BackId; view?: "behind" 
     const wake = () => {
       if (!asked) asked = window.setTimeout(step);
     };
-    worker.onmessage = () => ((canvas.style.cssText = look), (held = Math.min(held, performance.now() + 600)), wake());
+    worker.onmessage = () => ((canvas.style.opacity = ""), (el.dataset.on = ""), (held = Math.min(held, performance.now() + 600)), wake());
     now.wake = wake;
     wake();
     const room = new ResizeObserver(wake);
@@ -119,5 +130,5 @@ export function Sheet({ id, view, idle = false }: { id: BackId; view?: "behind" 
       stop();
     };
   }, [beat, view]);
-  return <div ref={box} className="drawn" style={{ opacity: view === "watch" ? 1 : view ? 0.56 : 1 - dim / 100 }} />;
+  return <div ref={box} className="drawn" style={{ opacity: view === "watch" ? 1 : view ? 0.56 : `calc(1 - ${dim / 100} * var(--fade, 1))` }} />;
 }

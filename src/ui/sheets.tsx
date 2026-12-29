@@ -17,7 +17,7 @@ import { useSettings, type Quality } from "../theme/settings";
 import type { Track } from "../yt/types";
 import { Art } from "./common";
 import { Segs, type Choice } from "./controls";
-import { IClose, IMusic, ISearch, IVideo } from "./icons";
+import { IClock, IClose, IMusic, ISearch, IVideo } from "./icons";
 import { toast } from "./toast";
 
 type Open = { kind: "download"; tracks: Track[] } | { kind: "video"; track: Track } | { kind: "restore" };
@@ -60,7 +60,9 @@ function Sheet({ label, wide, children }: { label: string; wide?: boolean; child
 
 const Head = ({ title, sub, thumb }: { title: string; sub?: string; thumb?: string }) => (
   <header className="sheet-head">
-    {thumb !== undefined && <Art src={thumb} className="t-art" />}
+    {thumb !== undefined
+      ? <span className="sh-sleeve"><span className="hm-disc"><Art round src={thumb} size={56} /></span><Art src={thumb} className="t-art" /></span>
+      : <span className="hm-disc" aria-hidden="true"><i><IClock size={18} /></i></span>}
     <div className="t-text">
       <h2 className="ellipsis">{title}</h2>
       {sub && <p className="muted ellipsis">{sub}</p>}
@@ -144,7 +146,7 @@ function DownloadSheet({ tracks }: { tracks: Track[] }) {
             <button type="button" className="btn sm" onClick={() => cancelDownloads([jobKey(one.id, want.video)])}>Cancel it</button>
           </div>
         ) : (
-          <>
+          <div className="sheet-set">
             {want.video ? <Choose label="Picture, up to" list={HEIGHTS} value={want.height} set={(height) => set({ height })} /> : <Choose label="Sound" list={SOUNDS} value={want.sound} set={(sound) => set({ sound })} />}
             <p className="fine">{want.video ? (one ? "The song's music video, as big as it comes up to this." : "Songs without a video are skipped.") : SOUNDS.find(([v]) => v === want.sound)![2]}</p>
             <div className="sheet-row">
@@ -158,7 +160,7 @@ function DownloadSheet({ tracks }: { tracks: Track[] }) {
               <b>Save to</b>
               <button type="button" className="link ellipsis sheet-folder" title={`${folder}. Click to change.`} onClick={() => void pickFolder()}>{folder}</button>
             </div>
-          </>
+          </div>
         )}
         <div className="sheet-foot">
           {!here && !waiting && <label className="import-keep"><input type="checkbox" className="row-pick" checked={stop} onChange={(e) => setStop(e.target.checked)} /> Always use these, don't ask</label>}

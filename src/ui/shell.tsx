@@ -6,7 +6,7 @@ import { useCutOff } from "../lib/online";
 import { skipUpdate, useUpdate } from "../lib/updates";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { usePlayer } from "../player/store";
-import { next, prev, retryVideo, setVideoMode, shownVideo, toggle, useSpeed, useVideo } from "../player/engine";
+import { next, prev, retryVideo, setVideoMode, shownVideo, toggle, useVideo } from "../player/engine";
 import { useLibrary } from "../library/store";
 import { lite, motionOf, layoutOf, useSettings } from "../theme/settings";
 import { yt } from "../yt/client";
@@ -21,15 +21,13 @@ import { QueueView } from "./queue";
 import { Seek } from "./seek";
 import { miniPlayer } from "../widget/host";
 import { NetPill, NextUp, NothingPlaying, SongTrouble } from "./states";
-import { askDownload } from "./sheets";
-import { BackPanel } from "./backPanel";
 import { ZenSwitch } from "./zen";
-import { BoardButton, showBoard, useSleepLeft } from "./board";
+import { PanelButton as Panel, showBoard } from "./board";
 import { openSettings, UpdateSteps } from "./settings";
 import { pickVideo } from "./sheets";
 import { VideoView } from "./video";
 import {
-  IPalette, IMini, IBack, IClock, IClose, IDownload, IDown, IExpand, IForward, ILyrics, IMute, INext, IPause, IPlay,
+  IMini, IBack, IClose, IDown, IExpand, IForward, ILyrics, IMute, INext, IPause, IPlay,
   IMusic, IPrev, IQueue, IMore, IRepeat, IRepeatOne, ISearch, IShuffle, IVideo, IVideoOff, IVolume,
 } from "./icons";
 
@@ -51,6 +49,38 @@ export function useGrip() {
 const Drag = () => <div className="drag" {...useGrip()} />;
 
 /** The window's buttons (it has no Windows frame), at the end of the header row. In full screen, a bar at the top edge. */
+let night: "dark" | "black" = "dark"; // the dark one you came from
+function turnTheme() {
+  const now = document.documentElement.dataset.theme;
+  if (now === "dark" || now === "black") night = now;
+  useSettings.getState().set({ theme: now === "light" ? night : "light" });
+}
+
+/** While a song plays and nothing moves for a few seconds, the player keeps only what you look at. nowplaying.css hides the rest by `data-rest`. */
+function useRest() {
+  const playing = usePlayer((s) => s.playing);
+  useEffect(() => {
+    if (!playing) return;
+    const root = document.documentElement;
+    let timer = 0;
+    const wake = () => {
+      delete root.dataset.rest;
+      clearTimeout(timer);
+      timer = window.setTimeout(rest, 3000);
+    };
+    // Not while you're on one of them, by pointer or keyboard, or have a panel or menu open.
+    const rest = () => (document.querySelector(".board, .menu, dialog[open], :is(.mq-tools, .mq-tabs, .lyr-tools, .np-head, .np-dock, .mq-row-play, .titlebar):hover, .app.now :focus-visible") ? wake() : (root.dataset.rest = ""));
+    const seen = ["pointermove", "pointerdown", "wheel", "keydown"];
+    wake();
+    for (const e of seen) window.addEventListener(e, wake, { passive: true });
+    return () => {
+      clearTimeout(timer);
+      delete root.dataset.rest;
+      for (const e of seen) window.removeEventListener(e, wake);
+    };
+  }, [playing]);
+}
+
 export function TitleBar() {
   const full = useFull((f) => f.on);
   const depth = useSettings((s) => s.depth);
@@ -62,7 +92,9 @@ export function TitleBar() {
         Kairos Music
       </span>
       <ZenSwitch />
-      <button className="wbtn" aria-label="Background" title="Background" onDoubleClick={(e) => e.stopPropagation()} onClick={(e) => useMenu.getState().show(e, [{ node: <BackPanel /> }])}><IPalette size={16} /></button>
+      <button className="wbtn theme-btn" aria-label="Light or dark" title="Light or dark" onDoubleClick={(e) => e.stopPropagation()} onClick={turnTheme}>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path className="moon" d="M20.500 14.200A8.700 8.700 0 1 1 9.800 3.500a7 7 0 0 0 10.700 10.700z" /><g className="sun"><circle cx="12" cy="12" r="4.200" /><path d="M12 2.500v2M12 19.500v2M2.500 12h2M19.500 12h2M5.300 5.300l1.400 1.400M17.300 17.300l1.400 1.400M5.300 18.700l1.400-1.400M17.300 6.700l1.400-1.400" /></g></svg>
+      </button>
       <button className={`wbtn cube ${depth && !still ? "on" : ""}`} aria-label="3D motion" aria-pressed={depth} disabled={still} title={easy ? "3D motion rests in performance mode" : still ? "3D motion needs movement: Settings, Player, Movement" : depth ? "3D motion is on" : "3D motion is off"} onDoubleClick={(e) => e.stopPropagation()} onClick={() => useSettings.getState().set({ depth: !depth })}>
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true"><path d="M12 2.5l8.500 4.800v9.400L12 21.500l-8.500-4.800V7.300z" /><path className="cube-in" d="M12 12l8.500-4.700M12 12v9.500M12 12L3.500 7.300" /></svg>
       </button>
@@ -276,7 +308,10 @@ export function PlayerBar() {
         <button className={`icon-btn ${nowOpen && panel === "queue" ? "on" : ""}`} title="Queue" disabled={!track} onClick={() => open("queue")}>
           <IQueue size={18} />
         </button>
-        <BoardButton className="icon-btn" size={18} />
+        <Panel id="moods" className="icon-btn" size={18} />
+        <Panel id="sound" className="icon-btn" size={18} />
+        <Panel id="together" className="icon-btn" size={18} />
+        <Panel id="timer" className="icon-btn pb-timer" size={18} />
         <Volume />
         <button className="icon-btn pb-mini" title="Mini player" aria-label="Mini player" disabled={!track} onClick={() => void miniPlayer()}><IMini size={18} /></button>
         <button className="icon-btn" title={nowOpen ? "Close Now Playing" : "Now Playing"} disabled={!track} onClick={toggleNow}>
@@ -328,21 +363,37 @@ function ModeSwitch({ track }: { track: Track }) {
   );
 }
 
-const CoverBox = ({ track }: { track: Track }) => (
+const CoverBox = ({ track, vinyl }: { track: Track; vinyl?: boolean }) => (
   <div className="cover-box">
+    {vinyl && <Vinyl track={track} />}
     <Cover track={track} />
     <ModeSwitch track={track} />
   </div>
 );
 
+/** The record half out of its sleeve. The needle rides inwards as the song goes on, and rests beside the record when it's paused. */
+function Vinyl({ track }: { track: Track }) {
+  const on = useSettings((s) => s.coverShape === "sleeve");
+  const moves = useSettings((s) => motionOf(s) !== "off");
+  const playing = usePlayer((s) => s.playing);
+  const at = usePlayer((s) => Math.round(Math.min(1, s.position / (s.duration || 1)) * 200) / 200);
+  if (!on) return null;
+  return (
+    <div className="np-vinyl" aria-hidden="true">
+      <div key={track.id} className={`hm-out ${playing && moves ? "on" : ""}`}><span className="hm-disc"><Art round src={track.thumb} size={300} /></span></div>
+      <i className="np-arm" style={{ rotate: `${playing ? 9 + at * 19 : 0}deg` }} />
+    </div>
+  );
+}
+
 function Meta({ track, like = true }: { track: Track; like?: boolean }) {
   return (
     <div className="np-meta">
       <div className="t-text">
-        <h1 title={track.title}>{track.title}</h1>
+        <h1 className={track.title.length > 24 ? "long" : ""} title={track.title}>{track.title}</h1>
         <Artists list={track.artists} className="np-artists" />
       </div>
-      {like && <LikeButton track={track} size={20} />}
+      {like && <><LikeButton track={track} size={20} /><AddButton track={track} className="icon-btn np-add" size={20} /></>}
     </div>
   );
 }
@@ -367,12 +418,10 @@ const PanelButton = ({ id, on, onClick }: { id: "lyrics" | "queue"; on: boolean;
   </button>
 );
 
-/** What it's given, then the ⋯ menu. The timer and the speed only get a place of their own while they're in use. */
-function Tools({ track, children }: { track: Track; children?: ReactNode }) {
+/** What it's given, a button for each panel, then the ⋯ menu. `label`: with their names. */
+function Tools({ track, children, label }: { track: Track; children?: ReactNode; label?: boolean }) {
   const patch = usePlayer((s) => s.patch);
   const showMenu = useMenu((s) => s.show);
-  const rate = useSpeed((s) => s.rate);
-  const left = useSleepLeft();
   const share = async () => {
     try {
       await navigator.clipboard.writeText(`https://music.youtube.com/watch?v=${track.id}`);
@@ -384,15 +433,13 @@ function Tools({ track, children }: { track: Track; children?: ReactNode }) {
   return (
       <div className="np-tools">
         {children}
-        <AddButton track={track} className="tool" size={20} />
-        <BoardButton className="tool" size={20} />
-        <button className="tool" title="Mini player" aria-label="Mini player" onClick={() => void miniPlayer()}><IMini size={20} /></button>
-        {left && <button className="tool on" title="Sleep timer" aria-label="Sleep timer" onClick={() => showBoard("timer")}><IClock size={18} />{left}</button>}
-        {rate !== 1 && <button className="tool on" title="Speed" aria-label="Speed" onClick={() => showBoard("effects")}>{rate}×</button>}
+        {(["moods", "sound", "together", "timer"] as const).map((id) => <Panel key={id} id={id} className="tool" size={20} label={label} />)}
+        {label && <Panel id="look" className="tool" size={20} label />}
         <button
           className="tool"
           title="More"
           aria-label="More"
+          data-panel={label ? undefined : "look"}
           onClick={(e) =>
             showMenu(e, [
               ...(isLocalId(track.id)
@@ -403,10 +450,13 @@ function Tools({ track, children }: { track: Track; children?: ReactNode }) {
                     "sep" as const,
                   ]),
               ...trackMenu(track),
+              "sep" as const,
+              ...(label ? [] : [{ label: "Player look…", onClick: () => setTimeout(showBoard, 0, "look") }]),
+              { label: "Mini player", onClick: () => void miniPlayer() },
             ])
           }
         >
-          <IMore size={20} />
+          <IMore size={20} />{label && <span>More</span>}
         </button>
       </div>
   );
@@ -509,6 +559,7 @@ export function NowPlaying({ split, wide }: { split: boolean; wide: boolean }) {
   const theater = useVideo((s) => s.theater) && video;
   const picked = useSettings(layoutOf);
   const shown = usePanel((s) => s.shown);
+  useRest();
   if (!track) return null;
   const lyricsFocus = focus && panel === "lyrics";
   // Sleeve, a video over everything and full-page lyrics have arrangements of their own. Small windows only fit Stage.
@@ -559,17 +610,21 @@ export function NowPlaying({ split, wide }: { split: boolean; wide: boolean }) {
           {side}
         </section>
         <section className="mq-now" aria-label="Player">
-          {video ? <div className="video-slot" /> : <CoverBox track={track} />}
-          <Meta track={track} like={false} />
-          <SongTrouble />
-          <Seek big />
-          <Transport big />
+          <div className={`mq-deck ${video ? "film" : ""}`}>
+            {video ? <div className="video-slot" /> : <CoverBox track={track} vinyl />}
+            <div className="mq-desk">
+              <Meta track={track} />
+              <SongTrouble />
+              <Seek big />
+              <div className="mq-keys">
+                <NextUp onClick={() => patch({ panel: "queue" })} />
+                <Transport big />
+                <Volume />
+              </div>
+            </div>
+          </div>
         </section>
-        <aside className="mq-tools" aria-label="Song tools">
-          <LikeButton track={track} size={20} />
-          {!isLocalId(track.id) && <button className="tool" title="Download" aria-label="Download" onClick={() => askDownload([track])}><IDownload size={20} /></button>}
-          <Tools track={track}><Volume /></Tools>
-        </aside>
+        <aside className="mq-tools" aria-label="Song tools"><Tools track={track} label /></aside>
       </div>
     );
   return (
@@ -608,7 +663,7 @@ export function NowPlaying({ split, wide }: { split: boolean; wide: boolean }) {
             <div className="np-body">
               {!split && !lyricsFocus && (
                 <section className="np-left" aria-label="Player">
-                  {video ? <div className="video-slot" /> : <CoverBox track={track} />}
+                  {video ? <div className="video-slot" /> : <CoverBox track={track} vinyl={layout === "stage"} />}
                   {layout === "centre" && <Meta track={track} />}
                 </section>
               )}

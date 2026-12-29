@@ -9,6 +9,7 @@
 //   and moves to the next one when YouTube refuses. If YouTube changes again,
 //   this list is the place to update.
 
+import { bestFirst } from "../lib/find";
 import { Constants, type Innertube } from "youtubei.js/web";
 import { useSettings } from "../theme/settings";
 import { pickUpload } from "../lib/uploads";
@@ -37,11 +38,11 @@ type Node = any;
 /**
  * App clients to ask for audio, best first (checked Dec 2026):
  * - VISIONOS: newest; yt-dlp made it a default in Aug 2026.
- * - IOS: plain links, but YouTube may ask it for a token.
  * - ANDROID_VR: since about Aug 2026 its links often stop after the first few MB
- *   (yt-dlp issue #17456), so it's the last resort.
+ *   (yt-dlp issue #17456). stream_register finds that out before the song starts.
+ * - IOS: has no Opus, only AAC, so it's the last resort. YouTube may also ask it for a token.
  */
-export const AUDIO_CLIENTS = ["VISIONOS", "IOS", "ANDROID_VR"] as const;
+export const AUDIO_CLIENTS = ["VISIONOS", "ANDROID_VR", "IOS"] as const;
 export type AudioClient = (typeof AUDIO_CLIENTS)[number];
 
 // A link only works with the same User-Agent as the client that asked for it.
@@ -233,21 +234,29 @@ function tilesOf(list: Node[], kind: CardKind): Card[] {
     .filter((c): c is Card => !!c);
 }
 
+/** What YouTube Music shows first: a mix of all kinds, and the one it's surest about. Its list of songs alone fills up with others when the song asked for is only a video. */
+async function searchMixed(yt: Innertube, q: string) {
+  const res: Node = await yt.music.search(q), shelves: Node[] = [...(res.contents ?? [])], card = shelves.find((s) => s?.type === "MusicCardShelf");
+  const rows: Node[] = shelves.flatMap((s) => [...(s?.contents ?? [])]).filter((i) => i?.type === "MusicResponsiveListItem");
+  return { lead: text(card?.title), songs: rows.map((i) => trackFromRow(i)).filter((t): t is Track => !!t) };
+}
+
 export async function search(yt: Innertube, q: string): Promise<SearchResults> {
-  // YouTube's mixed "all" results no longer parse cleanly, so ask for each kind.
   const kinds = ["song", "video", "album", "artist", "playlist"] as const;
-  const [youtube, ...settled] = await Promise.allSettled([twice(() => searchYoutube(yt, q)), ...kinds.map((t) => twice(() => searchOne(yt, q, t)))] as const);
+  const [mixed, youtube, ...settled] = await Promise.allSettled([twice(() => searchMixed(yt, q)), twice(() => searchYoutube(yt, q)), ...kinds.map((t) => twice(() => searchOne(yt, q, t)))] as const);
   // One kind failing still shows the rest; all failing is an error to show,
   // not an empty page.
   const failed = settled.find((r): r is PromiseRejectedResult => r.status === "rejected");
   if (failed && youtube.status === "rejected" && settled.every((r) => r.status === "rejected")) throw failed.reason;
   const [songs, videos, albums, artists, playlists] = settled.map((r) => (r.status === "fulfilled" ? r.value : []));
+  const both = { songs: songs.map((i) => trackFromRow(i)).filter((t): t is Track => !!t), videos: inTurns(songsFrom(videos), youtube.status === "fulfilled" ? youtube.value : []) };
+  const cards = { albums: tilesOf(albums, "album"), artists: tilesOf(artists, "artist"), playlists: tilesOf(playlists, "playlist") };
+  const { lead, songs: first } = mixed.status === "fulfilled" ? mixed.value : { lead: "", songs: [] };
   return {
-    songs: songs.map((i) => trackFromRow(i)).filter((t): t is Track => !!t),
-    videos: inTurns(songsFrom(videos), youtube.status === "fulfilled" ? youtube.value : []),
-    albums: tilesOf(albums, "album"),
-    artists: tilesOf(artists, "artist"),
-    playlists: tilesOf(playlists, "playlist"),
+    ...both,
+    ...cards,
+    top: bestFirst(q, first, both.songs, both.videos).slice(0, 10),
+    lead: lead ? [...cards.artists, ...cards.albums, ...cards.playlists].find((c) => c.title === lead) : undefined,
     missing: !!failed || youtube.status === "rejected",
   };
 }

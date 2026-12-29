@@ -3,6 +3,31 @@
 Each version's notes are also on its [release page](https://github.com/Arif1221/kairos-desktop/releases).
 The release workflow takes them from this file.
 
+## 0.13.0
+
+**New**
+- **Kairos plays records now.** A song is a sleeve with its record beside it, and in the player the record spins under the needle. The app opens with one, and the player opens and closes with it.
+- **A new Home.** What kind of day it is, an artist you play a lot, your minutes today, records to put on, and Jump back in as a crate you flick through.
+- **Listen together.** Send a friend a link and you both hear the same second of the same song. They tap it, or paste it into Listen together. No account, and the messages are encrypted.
+- **My devices.** Scan a code once and your Android phone is a remote for this PC: the queue, the volume, any song. The music moves between the two at the same second, over your own Wi-Fi. It needs Kairos for Android 0.9.4.31, out on 1 January 2027.
+- **Save your own mixes.** A mix of sounds gets a name and sits with the scenes, beside your music and in Zen.
+- **Five new scenes** in place of the weakest ones, a waterfall among them, and many now have depth.
+
+**Better**
+- **Search finds the song you mean.** The best matches of all kinds come first, with your own songs beside them.
+- **Longer Spotify playlists.** The importer now brings the songs after the first 100 too.
+- **Zen opens gently**, with the name of the place while it loads.
+- **Better sound.** The best quality YouTube has is asked for first, the equaliser presets no longer hollow out the voice, and the scenes' sounds are clearer.
+- **The side menu** folds with a smooth animation, and its buttons stay where they are.
+- **Settings, pages and panels are restyled**, with calmer colours, and each panel opens beside its button.
+- Light mode is crisper, and backgrounds are a little brighter.
+- Scrolling, Home and the heavier scenes run smoother, and performance mode does more for older PCs.
+- Starting Kairos twice brings up the window that is already open.
+
+**Fixed**
+- In the Studio look, the time left was hidden behind a button.
+- A flicker after closing the player.
+
 ## 0.12.1
 
 **New**

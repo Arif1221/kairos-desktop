@@ -1,8 +1,11 @@
 mod backup;
+mod clock;
 mod files;
+mod link;
 mod local;
 mod offline;
 mod place;
+mod remote;
 mod stream;
 mod taskbar;
 mod update;
@@ -10,7 +13,11 @@ mod widget;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let app = tauri::Builder::default();
+    // One Kairos at a time, first of all plugins. A development build may run beside the installed one.
+    #[cfg(not(debug_assertions))]
+    let app = app.plugin(tauri_plugin_single_instance::init(link::again));
+    app
         // fetch() for the webview that runs in Rust, so YouTube's API isn't blocked by CORS.
         .plugin(tauri_plugin_http::init())
         // Save and Open dialogs for backups.
@@ -22,10 +29,21 @@ pub fn run() {
         .manage(local::Library::default())
         .manage(update::Updater::default())
         .manage(place::Last::default())
-        .setup(|app| Ok(place::restore(app)?))
+        .manage(remote::Remote::default())
+        .manage(link::Link::default())
+        .setup(|app| {
+            link::keep(app.handle(), std::env::args());
+            Ok(place::restore(app)?)
+        })
         .invoke_handler(tauri::generate_handler![
             stream::stream_register,
             stream::stream_forget,
+            clock::clock_offset,
+            link::link_take,
+            remote::remote_find,
+            remote::remote_connect,
+            remote::remote_send,
+            remote::remote_close,
             backup::backup_write,
             backup::backup_read,
             backup::backup_auto,

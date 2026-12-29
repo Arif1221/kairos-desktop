@@ -11,7 +11,7 @@ No Google account, no ads, no tracking.
 
 [**Website**](https://kairos-music.vercel.app/windows) · [**Download for Windows**](https://github.com/Arif1221/kairos-desktop/releases/latest) · [What's new](CHANGELOG.md) · [Report a bug](https://github.com/Arif1221/kairos-desktop/issues)
 
-![Home in the Marquee look, with a big artist picture](docs/screenshots/home.webp)
+![Home: the artist of the day on a sleeve, records to put on and a crate of what you played last](docs/screenshots/home.webp)
 
 </div>
 
@@ -22,17 +22,23 @@ itself from Settings, About.
 
 ## Screenshots
 
-| Player with synced lyrics | Big cover layout |
+| Player, with the record under the needle | Light theme |
 |---|---|
-| ![Marquee's player: the lyrics in a panel beside the cover](docs/screenshots/player.webp) | ![The cover fills half the window and fades into the lyrics](docs/screenshots/cover.webp) |
-| **Centre layout** | **Stack, one of 7 lyric styles** |
-| ![The playing cover between the ones around it](docs/screenshots/centre.webp) | ![Lyrics in large stacked words](docs/screenshots/kinetic.webp) |
-| **Lyrics on a scene** | **A song without words** |
-| ![Lyrics over sky lanterns rising above a village](docs/screenshots/scene.webp) | ![A campfire with a cat, in the place of the lyrics](docs/screenshots/no-lyrics.webp) |
+| ![The player: a sleeve with its record beside it, and the lyrics in a panel](docs/screenshots/player.webp) | ![Home in the light theme, over a sunny meadow](docs/screenshots/light.webp) |
+| **Zen mode** | **Scenes with real sounds** |
+| ![Zen: a stag of light in a golden wood, and the time](docs/screenshots/zen.webp) | ![The Scenes panel over Home](docs/screenshots/scenes.webp) |
+| **Listen together** | **Search** |
+| ![A room is open, with the link to send](docs/screenshots/together.webp) | ![The top result beside the best matches](docs/screenshots/search.webp) |
+| **Big cover layout** | **Centre layout** |
+| ![The cover fills half the window and fades into the lyrics](docs/screenshots/cover.webp) | ![The playing cover in front of the next one](docs/screenshots/centre.webp) |
 | **Sleeve look** | **Studio look** |
-| ![Sleeve look with the player at the side](docs/screenshots/sleeve.webp) | ![Studio look, a compact window coloured by the cover](docs/screenshots/studio.webp) |
-| **Downloads as audio or video** | **Seven pets** |
-| ![The download sheet](docs/screenshots/download.webp) | ![The pets: Nova, Ren, Lumi, Nemu, Kage, the cat and the ghost](docs/screenshots/pets.webp) |
+| ![Sleeve look with the player at the side](docs/screenshots/sleeve.webp) | ![Studio look over a golden wood](docs/screenshots/studio.webp) |
+| **Downloads as audio or video** | **Stack, one of 7 lyric styles** |
+| ![The download sheet](docs/screenshots/download.webp) | ![The lyrics in large stacked words](docs/screenshots/kinetic.webp) |
+
+**Seven pets**
+
+![The pets: Nova, Ren, Lumi, Nemu, Kage, the cat and the ghost](docs/screenshots/pets.webp)
 
 The songs, artists and covers in these pictures are made up.
 
@@ -47,17 +53,18 @@ The songs, artists and covers in these pictures are made up.
 
 **Moods and sounds**
 - Mix 23 sounds with the music, each with its own volume, nearly all of them real recordings: six kinds of rain, waves, a fire, a stream, birds, wind in pines, a train, a café, white, green and brown noise and more. Zen mode also has soft piano, guitar, warm pads and lofi beats
+- Save a mix of your own by name: it sits with the scenes, beside your music and in Zen mode
 - Reverb: a room, a plate, a concert hall, a church, a stadium, a forest or a valley, as much as you like
 - A ten-band equaliser you draw as a curve, with presets and your own saved curves
 - Make the song itself sound warm, lofi, like an old radio, underwater or like it's playing in the next room, and slow it down or speed it up with or without the pitch
-- All of it in one control panel, with lyrics, video, timer and look: the sliders button in the bottom bar and the player, or the E key
+- Scenes, sound, the sleep timer and the look each have a button of their own in the player, and E opens the sound
 - Zen mode, a switch at the top: the app gives way to one of 21 scenes, each with sounds of its own. Rest with a clock and a timer that fades everything out, breathe with a flower that opens and closes, or focus in rounds
 - All 21 scenes beside your music. Each one also changes the song as if it played there, and Blend sets how loud the sounds are against it
 
 **Lyrics**
 - Synced lyrics from LRCLIB, KuGou, NetEase and YouTube Music, word by word where available
-- Moving backgrounds behind the whole app, with speed, blur and fade to choose: places (a gramophone that plays petals, a stag of light among lanterns, a windmill that turns a record, whales in a sea of clouds, balloons past a house on a cliff, a story that streams out of its book, a café with carp swimming by, a dandelion for a moon), live wallpapers in the colours of the cover (silk, a northern sky, a moonlit sea, a nebula, rain on glass, a winter night), still ones (birds on the wires like notes, a ring with another sky in it, paper cranes, satin, paper waves, a flower, marble, smoke, ribbed glass, dunes, a soft glow), pixel-art loops (a rainy room, the last train, a sunset coast, a waterfall, a noodle shop) and crayon drawings (a night town, underwater, flower hills)
-- Six drawn scenes that move with the music, such as a night drive or northern lights, behind the lyrics or in their place. Any background of the app can go there too
+- Moving backgrounds behind the whole app, with speed, blur and fade to choose: places (a gramophone that plays petals, a stag of light among lanterns, a windmill that turns a record, whales in a sea of clouds, balloons past a house on a cliff, a story that streams out of its book, a café with carp swimming by, a dandelion for a moon), live wallpapers in the colours of the cover (silk, a northern sky, a moonlit sea, a nebula, rain on glass, a winter night), still ones (birds on the wires like notes, a ring with another sky in it, paper cranes, satin, paper waves, a flower, marble, smoke, ribbed glass, dunes, a soft glow), or a GIF of your own
+- A song without lyrics gets one of them in their place, or a village under sky lanterns that move with the music
 - 7 styles, from a scrolling list to karaoke, with a live preview in Settings
 - Translation, your own edits, and a timing offset for each song
 
@@ -65,17 +72,20 @@ The songs, artists and covers in these pictures are made up.
 - Liked songs, playlists, history and listening stats, all kept on your PC
 - Import playlists from Spotify, Apple Music, Deezer and YouTube: press **+** next to Playlists
 - Downloads as normal files (Opus, M4A or MP4) with the title, cover and lyrics inside, several at a time
+- Listen together: send a friend a link and you both hear the same second of the same song, on PC or Android. Tapping the link opens Kairos
+- My devices: scan a code once and your phone is a remote for the PC, and the music moves between the two (with Kairos for Android 0.9.4.31, out on 1 January 2027)
 - An offline mode, music files from your PC, and backups that make themselves every week
 
-A Spotify link brings at most 100 songs, because that is all its public page lists. For a longer
-playlist, select the songs in Spotify's desktop app (Ctrl+A), copy them (Ctrl+C) and paste them into the importer.
+Spotify's public page lists only 100 songs, so for a longer playlist Kairos asks for the rest as a guest of
+Spotify's web player, without an account. That way isn't official: if Spotify changes it, or for a private playlist,
+select the songs in Spotify's desktop app (Ctrl+A), copy them (Ctrl+C) and paste them into the importer.
 
 **Your look**
-- Performance mode for older PCs: backgrounds hold still and effects rest, and it comes on by itself on a weak PC
+- Performance mode for older PCs: backgrounds hold still, effects rest and pages open at once, and it comes on by itself on a weak PC
 - Three looks (Marquee, Studio and Sleeve) in light, dark, black or whatever Windows uses, coloured by the album art
 - Four player layouts: Marquee, Stage, Big cover and Centre
 - The blurred cover behind the app, as strong and as soft as you like
-- 3D covers: a CD case, or a record that slides out of its sleeve. Covers and artist pictures lean towards the mouse, and the cover turns over to the next song
+- 3D covers: a record on its sleeve, spinning while it plays, or a CD case. Covers and artist pictures lean towards the mouse, and the cover turns over to the next song
 - A side menu you can resize, in three designs
 - 15 seek bars that move with the beat, beat effects and a visualiser
 - Seven pets, five of them anime characters, that dance, sing along and can be stroked or thrown; two can sing a duet
@@ -112,7 +122,7 @@ youtubei.js ── fetch() ────────────────▶ H
   YouTube Music's own API. A webview isn't allowed to call youtube.com
   directly (CORS), so its requests are sent by Rust through Tauri's HTTP plugin.
 - **Audio:** the link comes from one of YouTube's app clients (`AUDIO_CLIENTS`
-  in `src/yt/music.ts`: visionOS, then iOS, then Android VR), which give
+  in `src/yt/music.ts`: visionOS, then Android VR, then iOS), which give
   ready-to-use links. Those links only work with the same User-Agent, which
   `<audio>` can't set, so `src-tauri/src/stream.rs` fetches the bytes and hands
   them to `<audio>`. Before playing, Rust checks YouTube will serve the whole
@@ -128,6 +138,11 @@ youtubei.js ── fetch() ────────────────▶ H
 - **Downloads:** Rust fetches the streams into temporary files; the page then puts them
   into one normal file with [Mediabunny](https://mediabunny.dev), without encoding anything
   again (`src/library/fetchFile.ts`, `src/library/mux.ts`, `src-tauri/src/files.rs`).
+- **Listen together:** only while you use it, encrypted messages (what plays, and where in the song) go through
+  [ntfy.sh](https://ntfy.sh), a free public relay. The key is in the link, after the `#`, so neither the relay nor the website it opens can read them
+  (`src/lib/together.ts`, `src/player/together.ts`).
+- **My devices:** the PC and your phone talk straight to each other over your own Wi-Fi, encrypted with the key
+  in the code you scan (`src-tauri/src/remote.rs`, `src/player/remote.ts`).
 - **Your library:** liked songs, playlists, history and the queue are kept in
   the app's local storage on your PC.
 
@@ -198,10 +213,8 @@ linked to a Vercel project from the old web version.
 | `src/theme/settings.ts` | Every setting and its default |
 | `src/ui/` | Screens and components |
 | `src/player/sounds.ts` | The rain, waves and other sounds, and the few that are made in the app |
-| `src/ui/sceneArt.ts` | The scenes to watch, drawn on a canvas |
-| `src/ui/crayonArt.ts` | The crayon backgrounds behind the app |
+| `src/ui/sceneArt.ts` | The sky lanterns, drawn on a canvas |
 | `src/ui/liveArt.ts` | The live wallpapers behind the app |
-| `src/ui/pixelArt.ts` | The pixel-art loops behind the app |
 | `src-tauri/src/stream.rs` | The `stream://` audio protocol |
 
 ## Known risks
