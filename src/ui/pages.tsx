@@ -105,8 +105,8 @@ export function Home() {
   const top = useRef<HTMLDivElement>(null);
   const template = useSettings((s) => s.template), studio = template === "studio";
   const { liked, known, plays } = useLibrary();
-  const stage = useMemo(() => (template === "sleeve" ? history.slice(0, 24) : []), [template, history]);
-  const crate = useMemo(() => history.slice(0, 14), [history]);
+  const stage = useMemo(() => (template === "sleeve" ? history.slice(0, 30) : []), [template, history]);
+  const crate = useMemo(() => history.slice(0, 30), [history]);
   const cut = useCutOff();
   const kept = useOffline((s) => s.saved);
   const here = useMemo(() => Object.values(kept).sort((a, b) => Number(b.kind === "download") - Number(a.kind === "download") || b.at - a.at).map((x) => x.track), [kept]);

@@ -40,7 +40,7 @@
 .aside .qrow { grid-template-columns: 40px minmax(0, 1fr) auto; gap: 10px; }
 .aside .qrow .art { width: 40px; }
 /* Info */
-.as-info { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; display: flex; flex-direction: column; gap: 22px; padding: 6px 18px 28px; }
+.as-info { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 22px; padding: 6px 18px 28px; }
 .as-info > * { flex: none; }
 .as-song > .art { width: 100%; border-radius: var(--r-lg); }
 .as-song > div:last-child { display: flex; align-items: center; margin-top: 12px; }

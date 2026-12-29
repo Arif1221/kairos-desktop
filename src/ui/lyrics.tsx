@@ -151,7 +151,8 @@ function glideTo(list: HTMLElement, line: HTMLElement, cur: number, gap: number,
   const top = list.scrollTop - Math.abs(moved) - 100;
   const bottom = list.scrollTop + list.clientHeight + Math.abs(moved) + 100;
   let i = 0;
-  const glides: [HTMLElement, number, number, number][] = [];
+  // All is read before anything moves: asking a line for its animations after starting one on another works out every style again.
+  const glides: [HTMLElement, Animation | undefined, number, number, number][] = [];
   for (const el of list.children as HTMLCollectionOf<HTMLElement>) {
     if (el.dataset.i) i = Number(el.dataset.i);
     const y = el.offsetTop - list.offsetTop;
@@ -159,12 +160,13 @@ function glideTo(list: HTMLElement, line: HTMLElement, cur: number, gap: number,
     const side = el.style.getPropertyValue("--side");
     const before = side && was.cur >= 0 ? Math.sign(i - was.cur) || (el.dataset.i ? 0 : 1) : 0;
     // Still gliding: on from where it is now.
-    const at = el.getAnimations().some((a) => a.id === "glide") ? parseFloat(getComputedStyle(el).translate.split(" ")[1]) || 0 : before * was.room;
+    const old = el.getAnimations().find((a) => a.id === "glide");
+    const at = old ? parseFloat(getComputedStyle(el).translate.split(" ")[1]) || 0 : before * was.room;
     const to = Number(side) * room;
-    if (Math.abs(at + moved - to) >= 0.5) glides.push([el, at + moved, to, Math.max(0, moved >= 0 ? i - cur : cur - i)]);
+    if (Math.abs(at + moved - to) >= 0.5) glides.push([el, old, at + moved, to, Math.max(0, moved >= 0 ? i - cur : cur - i)]);
   }
-  for (const [el, at, to, behind] of glides) {
-    for (const a of el.getAnimations()) if (a.id === "glide") a.cancel();
+  for (const [el, old, at, to, behind] of glides) {
+    old?.cancel();
     el.animate([{ translate: `0 ${at}px` }, { translate: `0 ${to}px` }], { id: "glide", duration: 1000, delay: Math.min(10, behind) * gap, easing: SPRING, fill: "backwards" });
   }
 }

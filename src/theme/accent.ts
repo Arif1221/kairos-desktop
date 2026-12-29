@@ -236,7 +236,7 @@ export async function readCover(url: string, blur: number, pale: boolean): Promi
     // Blurred once here, then only stretched, so the background costs nothing while it's on screen.
     const soft = document.createElement("canvas");
     soft.width = soft.height = 256;
-    const sctx = soft.getContext("2d");
+    const sctx = soft.getContext("2d", { willReadFrequently: true });
     if (!sctx) return null;
     sctx.filter = `blur(${blur}px) saturate(1.6)`;
     const edge = blur * 2.5;

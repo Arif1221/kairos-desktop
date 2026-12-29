@@ -386,6 +386,18 @@ export default function App() {
       el?.removeEventListener("scroll", on);
     };
   }, []);
+  // A scrollbar shows while its list moves, and a second longer.
+  useEffect(() => {
+    const bars = new Map<Element, number>();
+    const on = ({ target: el }: Event) => {
+      if (!(el instanceof Element)) return;
+      if (!bars.has(el)) el.setAttribute("data-bar", "");
+      clearTimeout(bars.get(el));
+      bars.set(el, window.setTimeout(() => (bars.delete(el), el.removeAttribute("data-bar")), 1000));
+    };
+    document.addEventListener("scroll", on, { capture: true, passive: true });
+    return () => document.removeEventListener("scroll", on, { capture: true });
+  }, []);
   useEffect(() => {
     if (!inTauri) return;
     const take = () => void invoke<string | null>("link_take").then((link) => link && openInvite(link), () => undefined);

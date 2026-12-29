@@ -3,6 +3,17 @@
 Each version's notes are also on its [release page](https://github.com/Arif1221/kairos-desktop/releases).
 The release workflow takes them from this file.
 
+## 0.16.1
+
+**Better**
+- **Jump back in holds 30 records**, up from 14.
+- **Scrollbars hide** until you scroll or point at them.
+
+**Fixed**
+- **Smoother lyrics and Info beside the page.** Moving to the next line of a song takes less work, and Info no longer redraws itself as it scrolls.
+- Words of the page no longer show through the header in Marquee when you start to scroll.
+- A shorter hitch when the next song starts.
+
 ## 0.16.0
 
 **New**

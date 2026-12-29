@@ -16,10 +16,11 @@
 [data-template="marquee"] .app.now::before { opacity: 0; }
 [data-template="marquee"] .sidebar { grid-row: 1 / 3; z-index: 24; margin: var(--gap) 0 var(--gap) var(--gap); padding: 0 14px; border: 0; border-radius: var(--round); background: var(--night); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.12), 0 14px 44px rgb(0 0 0 / 0.3); }
 [data-template="marquee"] .mq-hero .btn.primary { transition: transform 0.12s var(--out), background-color 0.8s ease; }
-/* A picture can start at the very top, behind the header and the menu. Once the page scrolls it ends under the header instead. */
+/* Pages end under the header, so no words show through it. A page with a picture at its very top reaches behind the header until it scrolls. */
 [data-template="marquee"] .main { grid-area: 1 / 1 / 3 / -1; padding-left: var(--menu); }
-[data-template="marquee"] .app[data-under] > .main { clip-path: inset(var(--head) 0 0); } /* a straight cut under the header: a soft one cost a graphics chip 10 to 20 frames a second */
+[data-template="marquee"] .app:not(:not([data-under]):has(> .main > .page > :is(.mq-hero, .hero))) > .main { clip-path: inset(var(--head) 0 0); } /* a straight cut under the header: a soft one cost a graphics chip 10 to 20 frames a second */
 [data-template="marquee"] .page { padding-top: var(--lead); gap: 34px; }
+[data-template="marquee"] .main::-webkit-scrollbar-track { margin-top: var(--head); }
 [data-template="marquee"] .topbar { position: relative; align-self: start; height: var(--head); }
 [data-template="marquee"] .brand { font-size: 21px; font-weight: 800; letter-spacing: -0.01em; }
 [data-template="marquee"] .search { height: var(--ctl); border-radius: 20px; padding: 0 16px; border-color: transparent; background: rgb(var(--text) / calc(0.1 * var(--up))); }

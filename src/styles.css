@@ -98,7 +98,9 @@ h2 { font-size: 20px; font-weight: 650; line-height: 1.25; }
 .fine, .setting-note, .lyr-note, .lyrics-source, .queue-note { font-size: 13px; }
 .ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 ::-webkit-scrollbar { width: 10px; height: 10px; }
-::-webkit-scrollbar-thumb { background: rgb(var(--text) / 0.22); border-radius: 10px; border: 2px solid transparent; background-clip: padding-box; }
+::-webkit-scrollbar-thumb { border-radius: 10px; border: 2px solid transparent; background-clip: padding-box; }
+/* Only while its list scrolls (App.tsx), or under the pointer. */
+[data-bar]::-webkit-scrollbar-thumb { background-color: rgb(var(--text) / 0.22); }
 ::-webkit-scrollbar-thumb:hover { background-color: rgb(var(--text) / 0.4); }
 
 /* ---- layout ---- */
@@ -138,7 +140,7 @@ h2 { font-size: 20px; font-weight: 650; line-height: 1.25; }
 /* On screens below 150% scaling, Chromium redraws a see-through list on every scroll step, unless it's told to
    give it a layer of its own. Measured at 144 Hz and 125%: 119 frames a second without this, 143 with it.
    Not for long lists: they swap rows as they scroll, and are faster without. */
-:is(.main, .queue):not(:has([data-long])) { will-change: transform; }
+:is(.main, .queue):not(:has([data-long])), .as-info { will-change: transform; }
 /* Rows sliding under a still pointer don't light up one after the other: a clear pane lies over them. App.tsx sets the class.
    Switching off their pointer-events instead had the whole page styled anew, over and over, while it scrolled. */
 .main.scrolling::before { content: ""; display: block; position: sticky; top: 0; z-index: 9; height: 100vh; margin-bottom: -100vh; }
