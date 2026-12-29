@@ -3,6 +3,23 @@
 Each version's notes are also on its [release page](https://github.com/Arif1221/kairos-desktop/releases).
 The release workflow takes them from this file.
 
+## 0.15.0
+
+**New**
+- **Backgrounds of silk and light.** Nine soft, glossy ones behind the app and the player: Silk, Satin, Velvet, Drape, Swirl, Smoke, Flow, Northern lights and Liquid. Each song gets its own, or pick one in Settings, Appearance.
+- **Album colours.** The background takes up to three colours from the cover. A button in the title bar turns it on and off.
+- **The right panel in every layout.** Lyrics, Up next and Info now open beside the page in Marquee and Sleeve too. The full player still opens from the cover.
+- **A new Settings page.** The sections are records along the top, and the cards stand in two columns.
+
+**Better**
+- **The light theme has its colours back.** It's far less white, and the backgrounds keep their shadows and shine.
+- **Smoother scrolling**, and backgrounds that ask much less of your graphics chip.
+- In Jump back in, the record slides out only once you stop scrolling.
+
+**Changed**
+- The scenes are now only in Zen and in a player without lyrics. If you had one behind the app, you get the new backgrounds, a new one for each song.
+- 3D motion and its button are gone.
+
 ## 0.14.0
 
 **New**

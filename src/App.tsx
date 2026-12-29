@@ -21,7 +21,6 @@ import { SheetLayer } from "./ui/sheets";
 import { Import } from "./ui/importer";
 import { Artist, AutoList, Mix, Collection, LocalFiles, History, Home, Library, Liked, LocalPlaylist, Search, Stats } from "./ui/pages";
 import { flyCover } from "./ui/coverFlight";
-import { watchTilt } from "./ui/tilt";
 import { Drawn, useSceneBack } from "./ui/backdrop";
 import { BeatBackdrop } from "./ui/effects";
 import { WindowPet } from "./ui/pets";
@@ -97,7 +96,7 @@ function meltOver() {
  * and --panel, the player's plain colour when there is no picture.
  */
 function useTheme() {
-  const { template, motion, perf, theme: chosen, followArt, accent, back, blur, blurDepth, font, corners } = useSettings();
+  const { template, motion, perf, theme: chosen, followArt, accent, albumBack, back, blur, blurDepth, font, corners } = useSettings();
   const easy = lite({ perf });
   const none = useOwnPics((o) => !o.list.length);
   const scene = useSceneBack();
@@ -134,6 +133,7 @@ function useTheme() {
       css("--bg", base);
       css("--accent", tune(colour, behind, theme));
       css("--accent-fill", pastel(colour));
+      root.style.setProperty("--album", !albumBack ? rgb(accent).join(" ") : (c?.colours.flat().join(" ") ?? "")); // what the silks are dyed with (backdrop.tsx)
       const light = theme === "light";
       const plain = !c ? QUIET : (followArt && c.tone) || SLATE;
       const shade = dark ? cover(BLACK, c.deep.spot, WHITE, 0, 5.6) : 0;
@@ -158,7 +158,7 @@ function useTheme() {
       live = false;
       clearTimeout(again);
     };
-  }, [theme, followArt, accent, thumb, template, motion, easy, behindIs, blur, blurDepth, font, corners]);
+  }, [theme, followArt, accent, albumBack, thumb, template, motion, easy, behindIs, blur, blurDepth, font, corners]);
 }
 
 if (typeof document !== "undefined") document.documentElement.style.setProperty("--grain", grain());
@@ -233,7 +233,7 @@ function useShortcuts() {
         return;
       }
       // The arrows move the slider you are on, not the song.
-      if (e.key.startsWith("Arrow") && el.tagName === "INPUT" && el.closest(".board, .set-cols, .menu")) return;
+      if (e.key.startsWith("Arrow") && el.tagName === "INPUT" && el.closest(".board, .settings, .menu")) return;
       const p = usePlayer.getState();
       switch (e.key) {
         case " ":
@@ -337,7 +337,7 @@ export default function App() {
   const side = useSettings((s) => s.side);
   const rail = template !== "sleeve" && (sideMini || !wide || side === "rail");
   const opened = useSide((s) => s.open);
-  const beside = template === "studio" && playing ? opened : null;
+  const beside = playing ? opened : null;
   const full = useFull((f) => f.on);
   useEffect(() => {
     if (!full) return;
@@ -390,7 +390,6 @@ export default function App() {
     const t = setTimeout(setSettled, 3400, true);
     return () => clearTimeout(t);
   }, []);
-  useEffect(watchTilt, []);
   useTheme();
   useWindow();
   useShortcuts();

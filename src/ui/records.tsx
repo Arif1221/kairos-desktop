@@ -19,12 +19,11 @@ import { nameSize, Soft } from "./marquee";
 type Unit = (n: number) => string;
 const rests: Unit = (n) => `calc(var(--c) * ${n})`;
 
-/** `out`: how far its disc is. In again before the next one comes, as two on the way at once is what turning cost most.
- * Where a record stands when it is `d` places from the one in front, older ones to the right. In between counts too: that makes it one movement. */
+/** Where a record stands when it is `d` places from the one in front, older ones to the right. In between counts too: that makes it one movement. */
 function stand(d: number, u: Unit) {
   const r = Math.min(1, Math.abs(d)), k = r * r * (3 - 2 * r), o = Math.max(0, Math.abs(d) - 1);
   const [x, y, z, turn, tilt] = d > 0 ? [98 * k + 40 * o, 9 * k + 3.5 * o, 0.17 - 0.34 * k - 0.27 * o, -10 - 46 * k, -2 + 6 * k] : [-86 * k - 46 * o, k - o, 0.17 - 0.22 * k - 0.04 * o, -10 - 42 * k - 3 * o, -2 - 2 * k];
-  return { at: `translate3d(${u(x / 100)}, ${u(y / 100)}, ${u(z)}) rotateZ(${tilt}deg) rotateX(4deg) rotateY(${turn}deg)`, out: 1 - Math.min(1, r * 2.6) ** 2 };
+  return `translate3d(${u(x / 100)}, ${u(y / 100)}, ${u(z)}) rotateZ(${tilt}deg) rotateX(4deg) rotateY(${turn}deg)`;
 }
 
 /**
@@ -34,14 +33,15 @@ function stand(d: number, u: Unit) {
  */
 function useSweep(on: number, tracks: Track[], spots: number[], up: boolean) {
   const view = useRef<HTMLDivElement>(null), dial = useRef<HTMLDivElement>(null);
-  const at = useRef({ path: [[Math.min(6, tracks.length - 1), 0]], since: 0, first: true, was: tracks }); // it begins further back and comes to the newest
+  const at = useRef({ path: [[Math.min(6, tracks.length - 1), 0]], since: 0, first: true, was: tracks, disc: null as Element | null, out: (_: number) => 0 }); // it begins further back and comes to the newest
   const still = useSettings((s) => motionOf(s) === "off") || matchMedia("(prefers-reduced-motion: reduce)").matches;
   useLayoutEffect(() => {
     const s = at.current, box = view.current;
     if (!box) return; // the list is up
     const all = [...box.children] as HTMLElement[], c = all[0].offsetWidth, stage = !!box.closest(".rc-stage");
     const [before, after] = stage ? [4, 6.5] : [5, 9]; // how many show: large ones, slanted, are what a built-in graphics chip is slowest at
-    let [p, v] = s.path[Math.max(0, Math.min(s.path.length - 1, Math.floor((performance.now() - s.since) / STEP_MS)))];
+    const been = Math.max(0, Math.floor((performance.now() - s.since) / STEP_MS));
+    let [p, v] = s.path[Math.min(s.path.length - 1, been)];
     // A song you play goes to the front of the list: whatever stood in front stays there, and the row moves on from it.
     if (s.was !== tracks) {
       const from = Math.round(p), now = tracks.indexOf(tracks.find((t) => t.id === s.was[from]?.id) ?? tracks[from]);
@@ -55,28 +55,34 @@ function useSweep(on: number, tracks: Track[], spots: number[], up: boolean) {
       path.push([p, v]);
     }
     path.push([on, 0]);
+    // The disc comes out once the row has stopped at its record, not from each one that passes; the one that was out goes in at once.
+    const front = all[on].children[0], had = s.disc, left = s.out(been), stop = path.findLastIndex(([p]) => Math.abs(on - p) > 0.03) + 1;
+    const ease = (k: number, steps: number) => 1 - (1 - Math.max(0, Math.min(1, k / steps))) ** 3;
+    const out = (disc: Element, k: number) => (disc === front ? (still ? 1 : had === disc ? left + (1 - left) * ease(k - stop, OUT) : ease(k - stop, OUT)) : disc === had ? left * (1 - ease(k, 8)) : 0);
+    while (!still && path.length <= stop + OUT) path.push([on, 0]);
+    Object.assign(s, { disc: front, out: (k: number) => out(front, k) });
     const ps = path.map(([p]) => p), low = Math.min(...ps), high = Math.max(...ps);
     const moves: Animation[] = [];
     /** Where it ends, and the way there unless it stands still. */
-    const go = (el: HTMLElement, look: (p: number, u: Unit) => { transform?: string; opacity?: number }) => {
-      const way = ps.map((p) => look(p, (n) => `${n * c}px`)), end = way[way.length - 1];
-      Object.assign(el.style, look(on, rests));
+    const go = (el: HTMLElement, look: (p: number, u: Unit, k: number) => { transform?: string; opacity?: number }) => {
+      const way = ps.map((p, k) => look(p, (n) => `${n * c}px`, k)), end = way[way.length - 1];
+      Object.assign(el.style, look(on, rests, ps.length));
       if (way.some((w) => w.transform !== end.transform || w.opacity !== end.opacity)) moves.push(el.animate(way as Keyframe[], { duration: (ps.length - 1) * STEP_MS, fill: "backwards" }));
     };
     const show = (el: HTMLElement, yes: boolean) => (el.style.visibility = yes ? "" : "hidden");
     const order = (p: number) => all.forEach((one, i) => (one.style.zIndex = `${100 - Math.round((i - p) * 2)}`));
     all.forEach((one, i) => {
       const [disc, edge, art] = one.children as unknown as HTMLElement[];
-      const near = i === on || i === Math.round(ps[0]), seen = i > low - before && i < high + after;
+      const near = disc === front || disc === had, seen = i > low - before && i < high + after;
       show(one, seen);
       show(disc, near);
       if (!seen) return;
       // The far ones fade by their cover and edge: fading a whole record has it painted on its own first, all of them every frame.
       const far = (p: number) => Math.max(0, Math.min(1, before + i - p, after - i + p));
-      go(one, (p, u) => ({ transform: stand(i - p, u).at }));
+      go(one, (p, u) => ({ transform: stand(i - p, u) }));
       go(art, (p) => ({ opacity: far(p) }));
-      go(edge, (p) => ({ opacity: far(p) * (1 - stand(i - p, rests).out) })); // not while the disc comes through it
-      go(disc, (p, u) => ({ opacity: +(stand(i - p, u).out > 0), transform: `translate3d(${u(0.494 * stand(i - p, u).out)}, 0px, ${u(-0.014)})` }));
+      go(edge, (p, _, k) => ({ opacity: far(p) * (1 - out(disc, k)) })); // not while the disc comes through it
+      go(disc, (_, u, k) => ({ opacity: +(out(disc, k) > 0), transform: `translate3d(${u(0.494 * out(disc, k))}, 0px, ${u(-0.014)})` }));
     });
     // Nothing is newer than the first, so in Sleeve the row makes room for the older ones.
     const wide = box.offsetWidth / c;
@@ -90,19 +96,21 @@ function useSweep(on: number, tracks: Track[], spots: number[], up: boolean) {
       const p = Math.max(0, Math.min(tracks.length - 1, at)), i = Math.floor(p), a = spots[i];
       return { transform: `rotate(${(a + ((spots[i + 1] ?? a) - a) * (p - i)) * STEP}deg)` };
     });
+    // The fade at the words is for records that have gone by. Without one it only costs, on every step of scrolling.
+    box.toggleAttribute("data-past", high > 0.02);
     // Which lies over which changes on the way too, halfway between two records.
     order(ps[0]);
     const wait = s.first && !still ? 260 : 0;
     Object.assign(s, { path, since: performance.now() + wait });
     for (const m of moves) if (wait) m.effect!.updateTiming({ delay: wait });
     const timers = ps.flatMap((p, k) => (k && Math.round(p) !== Math.round(ps[k - 1]) ? [setTimeout(order, wait + k * STEP_MS, Math.round(p))] : []));
-    timers.push(setTimeout(() => (s.first = false), wait));
+    timers.push(setTimeout(() => (s.first = false), wait), setTimeout(() => box.toggleAttribute("data-past", on > 0), wait + ps.length * STEP_MS));
     return () => (timers.forEach(clearTimeout), moves.forEach((m) => m.cancel()));
   }, [on, tracks, spots, still, up]);
   return { view, dial };
 }
 
-const STEP_MS = 20;
+const STEP_MS = 20, OUT = 22; // steps a disc takes to come out
 
 /* The ruler is a slice of a huge circle, turned around its middle. A day is STEP degrees. */
 const R = 10000, STEP = 0.75;

@@ -226,12 +226,6 @@
 .news-tile.wide .news-art { position: absolute; inset: 0 0 0 auto; width: 168px; }
 .news-art .way { color: #fff; }
 .news-tile.big { background: rgb(var(--text) / calc(0.07 * var(--up))); }
-.news-player { width: 100%; height: 100%; display: grid; place-items: center; overflow: hidden; background: rgb(var(--song) / 0.24); }
-.news-player > .back { position: absolute; inset: -12%; width: auto; height: auto; border-radius: 0; filter: blur(40px) brightness(0.72); }
-.news-player > span { position: relative; width: 46%; aspect-ratio: 1; margin-right: 22%; }
-.news-player .hm-out { position: absolute; inset: 3%; margin: 0; translate: 50% 0; animation: news-out 1.1s var(--out) 0.5s backwards; }
-@keyframes news-out { from { translate: 0 0; } }
-.news .news-player .t-art { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 6px; box-shadow: 0 20px 50px rgb(0 0 0 / 0.45); }
 .news-tile { animation: news-in 0.6s var(--out) 0.12s backwards; }
 .news-tile:nth-child(2) { animation-delay: 0.2s; }
 .news-tile:nth-child(3) { animation-delay: 0.28s; }

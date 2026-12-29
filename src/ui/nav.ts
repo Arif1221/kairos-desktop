@@ -37,7 +37,7 @@ type Nav = {
 /** In the Centre layout the lyrics and Up next open on demand: whether they are. */
 export const usePanel = create<{ shown: boolean }>(() => ({ shown: false }));
 
-/** What stands in Studio's right sidebar (aside.tsx). */
+/** What stands in the right sidebar (aside.tsx). */
 export type SideId = "lyrics" | "queue" | "info";
 export const useSide = create<{ open: SideId | null }>(() => ({ open: null }));
 

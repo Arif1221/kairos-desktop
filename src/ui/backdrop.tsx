@@ -1,4 +1,4 @@
-// The background behind every page when it's a live wallpaper (liveArt.ts), a still one (stillArt.ts) or your own GIF (library/ownPics.ts). Settings, Appearance, Background.
+// The background behind every page when it's one of the silks (silkArt.ts) or your own GIF (library/ownPics.ts), and the pictures of Zen (liveArt.ts). Settings, Appearance, Background.
 
 import { useEffect, useRef, useState } from "react";
 import { feel, follower, pulse, STILL } from "../player/pulse";
@@ -6,8 +6,8 @@ import { useOwnPics } from "../library/ownPics";
 import { usePlayer } from "../player/store";
 import { motionOf, useSettings, type Values } from "../theme/settings";
 import type { Tick, Want } from "./crayon.worker";
-import { comesPainted, isLive, LIVE_IDS, type LiveId } from "./liveArt";
-import { isStill, STILL_IDS, type StillId } from "./stillArt";
+import { comesPainted, type LiveId } from "./liveArt";
+import { isSilk, SILK_IDS } from "./silkArt";
 import { pickFor, SCENE_NAMES } from "./sceneArt";
 import { Scene } from "./scene";
 import { VIEWS } from "./sound";
@@ -28,9 +28,7 @@ export function useMine(song = ""): OwnId | null {
   return useOwnPics(({ list }) => (list.length ? (`own:${list.some((p) => p.id === mine) ? mine : pickFor(song, list).id}` as const) : null));
 }
 
-/** All that Kairos can draw behind the app. */
-const ALL_IDS = [...LIVE_IDS, ...STILL_IDS];
-const drawnOf = (back: Values["back"], song = "", mine: OwnId | null): BackId | null => (back === "cover" ? null : back === "song" ? pickFor(song, ALL_IDS) : back === "mine" ? mine : back === "live" ? pickFor(song, LIVE_IDS) : back === "still" ? pickFor(song, STILL_IDS) : back);
+const drawnOf = (back: Values["back"], song = "", mine: OwnId | null): BackId | null => (back === "cover" ? null : back === "song" ? pickFor(song, SILK_IDS) : back === "mine" ? mine : back);
 
 /** The picture of the scene you hear, for behind the app; null when that's off, or you hear none. */
 export function useSceneBack() {
@@ -49,7 +47,7 @@ export function Drawn() {
 }
 
 type OwnId = `own:${number}`;
-export type BackId = LiveId | StillId | OwnId;
+export type BackId = LiveId | OwnId;
 /** One of the backgrounds. With the lyrics (`view`) it's the dark one, sharp to watch or dimmed `behind` the words. */
 export function Sheet({ id, view, idle = false, rest = false }: { id: BackId; view?: "behind" | "watch"; idle?: boolean; rest?: boolean }) {
   const box = useRef<HTMLDivElement>(null);
@@ -83,27 +81,29 @@ export function Sheet({ id, view, idle = false, rest = false }: { id: BackId; vi
       // A place is always 16 by 9, and the window shows as much of it as fits (object-fit).
       const wide = comesPainted(now.id) ? Math.max(el.clientWidth, (el.clientHeight * 16) / 9) : 0, cw = wide || el.clientWidth, ch = wide ? (wide * 9) / 16 : el.clientHeight;
       const root = document.documentElement;
-      const accent = (getComputedStyle(el).getPropertyValue("--scene") || getComputedStyle(root).getPropertyValue("--accent-fill")).trim() || "240 177 60";
+      const accent = (getComputedStyle(el).getPropertyValue("--scene") || (isSilk(now.id) && root.style.getPropertyValue("--album")) || getComputedStyle(root).getPropertyValue("--accent-fill")).trim() || "240 177 60";
       const day = !view && root.dataset.theme === "light";
       const own = now.id.startsWith("own:") ? useOwnPics.getState().list.find((p) => `own:${p.id}` === now.id) : undefined;
       if (now.id.startsWith("own:") && !own) return void (last = 0); // just removed
       const key = `${now.id}|${cw}x${ch}|${own ? "" : accent}|${day}|${now.blur}`;
       if (key !== made) {
         const screen = devicePixelRatio || 1;
-        // A blurred picture needs fewer dots: the blur covers at least two of them, or stretching it would show squares.
-        const scale = isLive(now.id) ? Math.min(Math.sqrt(MOST / (cw * ch)), now.blur ? 2 / now.blur : 9, screen) : Math.min(screen, Math.sqrt(MOST / (cw * ch)), now.blur ? 3 / now.blur : 9, own ? Math.max(own.w / cw, own.h / ch) : 9);
+        // A blurred picture needs fewer dots: the blur covers at least two of them, or stretching it would show squares. A silk is soft all over, so stretching a small one is all the blur it needs.
+        const silk = isSilk(now.id) && now.blur > 0, most = Math.min(Math.sqrt(MOST / (cw * ch)), screen);
+        const scale = own ? Math.min(most, now.blur ? 3 / now.blur : 9, Math.max(own.w / cw, own.h / ch)) : silk ? Math.min(0.5, Math.max(0.2, 1.2 / now.blur)) : Math.min(most, now.blur ? 2 / now.blur : 9);
         made = key;
-        const want: Want = { id: own ? "own" : (now.id as Exclude<BackId, OwnId>), file: own?.file, w: Math.round(cw * scale), h: Math.round(ch * scale), accent: accent.split(/\s+/).map(Number) as Want["accent"], day, blur: now.blur * scale };
+        const want: Want = { id: own ? "own" : (now.id as Exclude<BackId, OwnId>), file: own?.file, w: Math.round(cw * scale), h: Math.round(ch * scale), accent: accent.split(/\s+/).map(Number), day, blur: silk && now.blur <= 6 ? 0 : now.blur * scale };
         worker.postMessage({ want });
       }
       const at = performance.now();
       const dt = last ? Math.min(0.2, (at - last) / 1000) : 0;
       last = at;
-      const moving = now.going && now.speed > 0 && !isStill(now.id);
+      const moving = now.going && now.speed > 0;
       const { level, kick } = follow(moving && beat !== "off" ? pulse : STILL, dt);
       // Every new frame also frosts the panels over it again. To look at, it runs at full rate; behind the app, soft and slow, half of that shows no difference.
-      const rate = now.idle || view === "watch" ? 61 : document.hasFocus() ? 37 : 25;
-      const tick: Tick = { speed: moving && at > held ? now.speed : 0, level, kick, rate }; // its first frame is what Zen shows before it (public/pics/zen), so it moves once it has taken over
+      const rate = now.idle || view === "watch" ? 61 : document.hasFocus() && !isSilk(now.id) ? 37 : 25;
+      const rests = !!document.querySelector(".main.scrolling"); // it drifts on once the page stands still: both at once is more than a built-in graphics chip keeps up with
+      const tick: Tick = { speed: moving && !rests && at > held ? now.speed : 0, level, kick, rate: rests ? 12 : rate }; // its first frame is what Zen shows before it (public/pics/zen), so it moves once it has taken over
       worker.postMessage({ tick });
       if (moving) asked = window.setTimeout(step, EVERY);
       else last = 0;

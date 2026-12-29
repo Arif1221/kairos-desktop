@@ -4,7 +4,7 @@
 .home { container: home / inline-size; }
 .page { --glass: rgb(30 30 35 / 0.6); --track: rgb(var(--text) / 0.2); --edge: inset 0 0 0 1px rgb(255 255 255 / 0.11), 0 12px 34px rgb(0 0 0 / 0.16); --wave: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='132' height='30'%3E%3Cpath d='M2 12v6M8 9v12M14 11v8M20 6v18M26 9v12M32 3v24M38 8v14M44 5v20M50 10v10M56 7v16M62 2v26M68 8v14M74 4v22M80 10v10M86 12v6M92 6v18M98 9v12M104 3v24M110 8v14M116 11v8M122 9v12M128 12v6' stroke='%23000' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E"); }
 [data-theme="black"] .page { --glass: rgb(10 10 11 / 0.82); }
-[data-theme="light"] .page { --glass: rgb(255 255 255 / 0.84); --track: rgb(20 20 30 / 0.15); --edge: 0 0 0 1px rgb(20 20 40 / 0.05), 0 12px 34px rgb(20 20 40 / 0.12); }
+[data-theme="light"] .page { --glass: rgb(255 255 255 / 0.68); --track: rgb(20 20 30 / 0.15); --edge: 0 0 0 1px rgb(20 20 40 / 0.05), 0 12px 34px rgb(20 20 40 / 0.12); }
 .hm-top { display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); gap: 56px; padding: 8px 0 14px; }
 .hm-left { display: flex; flex-direction: column; min-width: 0; }
 .hm-date { margin-bottom: 8px; font-size: 14px; font-weight: 550; color: rgb(var(--muted)); }
@@ -104,7 +104,7 @@
 :is(html .home, [data-template="marquee"] .page) .shelf > .carousel { padding-right: 20px; scroll-padding-right: 20px; }
 /* No sheet here: a wash behind the words, and the scene in full to the right of it. */
 [data-template="marquee"] .app:has(.home)::before { box-shadow: none; background: linear-gradient(100deg, rgb(18 18 22 / 0.54), rgb(18 18 22 / 0.22) 44%, transparent 66%); }
-[data-theme="light"][data-template="marquee"] .app:has(.home)::before { box-shadow: none; background: linear-gradient(100deg, rgb(255 255 255 / 0.82), rgb(255 255 255 / 0.5) 42%, transparent 66%); }
+[data-theme="light"][data-template="marquee"] .app:has(.home)::before { box-shadow: none; background: linear-gradient(100deg, rgb(255 255 255 / 0.34), rgb(255 255 255 / 0.18) 42%, transparent 66%); }
 
 @container home (max-width: 900px) {
   .hm-top { gap: 32px; }
@@ -195,40 +195,49 @@
 .st-clock path.on { stroke: rgb(var(--ink)); }
 .st-clock path.now { stroke: rgb(var(--hot)); }
 
-/* ---- settings: a list like the menu, and each page under its own record ---- */
-.settings .set-nav { max-height: calc(100vh - 172px); padding: 14px 12px; overflow: hidden auto; border-radius: 28px; background: var(--glass); box-shadow: var(--edge); }
-.settings .set-nav > * { flex: none; }
-.set-group + .set-group { padding-top: 12px; border-top: 1px solid rgb(var(--line)); }
-.set-group button { display: flex; align-items: center; gap: 10px; height: 38px; padding: 0 10px 0 4px; border-radius: 99px; text-align: left; font-weight: 600; white-space: nowrap; }
-.set-group button i { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: rgb(var(--text) / calc(0.09 * var(--up))); }
-.set-group button:hover { background: rgb(var(--hover)); }
-.set-group button.on { background: rgb(var(--hot) / 0.2); font-weight: 700; }
-.set-group button.on i { background: rgb(var(--hot)); color: var(--on-hot); }
-.set-title { justify-content: flex-start; }
-.settings .set-title h2 { flex: 1; font-size: 30px; font-weight: 800; letter-spacing: -0.035em; line-height: 1.1; }
-.set-title .hm-disc { flex: none; width: 48px; box-shadow: 0 10px 22px rgb(0 0 0 / 0.3); }
-:is(.set-title, .board > header, .sheet-head) .hm-disc i { display: grid; place-items: center; width: 58%; aspect-ratio: 1; border-radius: 50%; background: rgb(var(--hot)); color: var(--on-hot); animation: set-in 0.7s var(--out); }
-:is(.set-title, .board > header, .dial) .hm-disc::after, .sheet-head > .hm-disc::after { content: none; }
+/* ---- settings: a record for each section, and its cards in two columns ---- */
+.settings { container-type: inline-size; }
+:root[data-template] .page.settings { gap: 22px; }
+.settings .s-row { justify-content: flex-start; } /* choices that don't fit beside their name begin under it */
+.settings .s-text:not(:has(.setting-note)) { flex-basis: 110px; }
+.set-top { display: flex; align-items: center; justify-content: space-between; gap: 24px; }
+.set-top .search { flex: 0 1 300px; margin: 0; }
+.set-nav { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 18px 24px; padding: 2px 4px; }
+.set-nav > div { display: flex; gap: clamp(8px, 1.4cqi, 22px); }
+.set-nav button { position: relative; display: flex; flex-direction: column; align-items: center; gap: 9px; width: 84px; font-size: 13px; font-weight: 550; line-height: 1.25; text-align: center; text-wrap: balance; color: rgb(var(--muted)); }
+.set-nav .hm-disc { width: 62px; box-shadow: 0 8px 18px rgb(0 0 0 / 0.26); transition: transform 0.25s var(--out); }
+.set-nav .hm-disc::after { content: none; }
+.set-nav .hm-disc i { display: grid; place-items: center; width: 58%; aspect-ratio: 1; border-radius: 50%; background: #3b3a41; color: #fff; transition: background-color 0.2s ease; }
+.set-nav button:hover { color: rgb(var(--text)); }
+.set-nav button:hover .hm-disc { transform: translateY(-3px); }
+.set-nav button.on { color: rgb(var(--text)); font-weight: 700; }
+.set-nav button.on .hm-disc { transform: translateY(-3px) scale(1.1); }
+.set-nav button.on .hm-disc i { background: rgb(var(--song)); color: var(--on-song); animation: set-in 0.7s var(--out); }
+.set-nav .set-dot { position: absolute; top: 0; right: 12px; }
+@container (max-width: 980px) {
+  .set-nav { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 4px; padding-inline: 0; }
+  .set-nav > div { display: contents; }
+  .set-nav button { width: auto; font-size: 12px; }
+  .set-nav .hm-disc { width: min(54px, 90%); }
+}
+.settings .set-tabs { align-self: flex-start; border-radius: 20px; background: var(--glass); box-shadow: var(--edge); }
+.set-cards { display: flex; flex-direction: column; gap: 14px; }
+@container (min-width: 900px) {
+  .set-cards { display: block; columns: 2; column-gap: 14px; }
+  .set-cards > * { break-inside: avoid; margin-bottom: 14px; }
+  .set-cards > .right { break-before: column; }
+  .set-cards > :is(.seek-demo, .lyr-preview, :only-child) { column-span: all; }
+}
+.set-foot { display: flex; gap: 22px; padding: 0 4px; }
+.set-foot button { font-size: 13.5px; color: rgb(var(--muted)); }
+.set-foot button:hover { color: rgb(var(--text)); text-decoration: underline; text-underline-offset: 3px; }
+:is(.board > header, .sheet-head) .hm-disc i { display: grid; place-items: center; width: 58%; aspect-ratio: 1; border-radius: 50%; background: rgb(var(--hot)); color: var(--on-hot); animation: set-in 0.7s var(--out); }
+:is(.board > header, .dial) .hm-disc::after, .sheet-head > .hm-disc::after { content: none; }
 @keyframes set-in { from { rotate: -160deg; } }
-.settings .set-tabs { border-radius: 20px; background: var(--glass); box-shadow: var(--edge); }
 .settings .s-card { padding: 20px 24px; border-radius: 26px; background: var(--glass); box-shadow: var(--edge); }
-.settings .s-card h2 { font-size: 19px; font-weight: 750; letter-spacing: -0.015em; }
+.settings .s-card h2 { font-size: 18px; font-weight: 750; letter-spacing: -0.015em; }
 .settings .lyr-preview { border-radius: 26px; background: var(--glass); box-shadow: var(--edge); }
 .settings .seek-demo { border-radius: 26px; }
-@media (max-width: 1180px) {
-  .settings .set-nav { max-height: none; }
-  .set-group + .set-group { padding: 0; border: 0; }
-  .settings .set-title h2 { font-size: 26px; }
-}
-/* A short window still shows the whole list. */
-@media (min-width: 1181px) and (max-height: 800px) {
-  .settings .set-nav { gap: 7px; padding-block: 10px; }
-  .set-group + .set-group { padding-top: 7px; }
-  .set-group { gap: 0; }
-  .set-group button { height: 35px; font-size: 15px; }
-  .set-group button i { width: 29px; height: 29px; }
-  .set-reset-all { padding-block: 4px; }
-}
 
 /* ---- the panels, dialogs and menus: one family, headed by a record ---- */
 :is(.board, .ask, .menu) { --accent: var(--hot); --accent-fill: var(--hot); --tile: rgb(var(--text) / calc(0.07 * var(--up))); }
@@ -304,7 +313,7 @@ html .main .hm-room > .hm-go { background: rgb(255 255 255 / 0.94); color: #1616
 html .main :is(.qp, .track, .qrow).current :is(.t-title, .num) { color: rgb(var(--song-text)); }
 html[data-theme][data-template="marquee"] :is(.track, .qp, .qrow).current { background: rgb(var(--text) / calc(0.1 * var(--up))) !important; }
 html[data-template="marquee"] :is(.home-pair .qp, .qrow).current::after { background: rgb(var(--song)); }
-:is(.set-title, .board > header, .sheet-head, .dial) .hm-disc i { background: rgb(var(--song)); color: var(--on-song); }
+:is(.board > header, .sheet-head, .dial) .hm-disc i { background: rgb(var(--song)); color: var(--on-song); }
 .timer.on .dial { background: conic-gradient(rgb(var(--song)) calc(var(--part) * 1turn), rgb(var(--text) / 0.16) 0); }
 html .main .hero-art.blank { background: linear-gradient(140deg, rgb(var(--song)), color-mix(in oklch, rgb(var(--song)) 55%, #40203a)); color: var(--on-song); }
 /* on ink, a white knob would be lost */

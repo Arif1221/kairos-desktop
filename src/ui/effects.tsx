@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { onBeat, onSound } from "../player/beat";
 import { usePlayer } from "../player/store";
-import { lite, motionOf, useSettings } from "../theme/settings";
+import { motionOf, useSettings } from "../theme/settings";
 import { loadPicture, playerCover } from "../lib/picture";
 import type { Track } from "../yt/types";
 import { Art } from "./common";
@@ -28,23 +28,17 @@ export function useBeat(target: RefObject<Element | null> | string, on: boolean,
   }, [target, on, power, amount]);
 }
 
-/** The two sides of the cover. The next song is put on the back, and once its picture is here the cover turns over. */
-function useSides(track?: Track) {
-  const index = usePlayer((s) => s.index);
-  const last = useRef(index);
-  const [side, setSide] = useState<{ turns: number; front?: Track; back?: Track }>({ turns: 0, front: track });
+/** The song on the cover: the last one stays until the picture of the next is here. */
+function useShown(track?: Track) {
+  const [shown, setShown] = useState(track);
   useEffect(() => {
-    const way = index < last.current ? -1 : 1; // Previous turns it the other way
-    last.current = index;
-    if (track?.id === side.front?.id) return;
     let here = true;
-    setSide((s) => ({ ...s, back: track }));
-    void loadPicture(playerCover(track?.thumb), 1200).then(() => here && setSide((s) => ({ turns: s.turns + way, front: track, back: s.front })));
+    void loadPicture(playerCover(track?.thumb), 1200).then(() => here && setShown(track));
     return () => {
       here = false;
     };
   }, [track?.id]);
-  return track?.id === side.front?.id ? { ...side, front: track } : side; // its details may have been filled in since
+  return track?.id === shown?.id ? track : shown; // its details may have been filled in since
 }
 
 /** The big cover: plain (shell.tsx puts the record beside it for "sleeve"), in a frame, as a record that turns while music plays, or as a CD case or sleeve in 3D. */
@@ -52,32 +46,23 @@ export function Cover({ track }: { track?: Track }) {
   const shape = useSettings((s) => s.coverShape);
   const pulse = useSettings((s) => s.beatCover);
   const playing = usePlayer((s) => s.playing);
-  const depth = useSettings((s) => s.depth && !lite(s));
-  const { turns, front, back } = useSides(track);
+  const t = useShown(track);
   const solid = shape === "case" || shape === "vinyl";
   const ref = useRef<HTMLDivElement>(null);
   useBeat(ref, pulse, 0.022);
   return (
-    <div ref={ref} className={`cover cover-${shape === "sleeve" ? "cover" : shape} ${playing ? "" : "still"} ${depth ? "" : "no-depth"}`}>
+    <div ref={ref} className={`cover cover-${shape === "sleeve" ? "cover" : shape} ${playing ? "" : "still"}`}>
       {shape === "record" ? (
         <Art src={track?.thumb} size={900} className="np-art" />
       ) : (
         <div className="pose">
-          <div className="turn" style={{ transform: `rotateY(${turns * 180}deg)` }}>
-            {[0, 1].map((n) => {
-              const up = (turns & 1) === n;
-              const t = up ? front : back;
-              return (
-                <div key={n} className={`half ${up ? "up" : ""}`} aria-hidden={!up}>
-                  <Art src={t?.thumb} size={900} className="np-art" />
-                  {solid && <div className="glass" />}
-                  {solid && <div className="spine" aria-hidden="true"><span>{t?.title}<small>{t?.artists[0]?.name}</small></span></div>}
-                  {shape === "vinyl" && <div className="disc" aria-hidden="true"><Art src={t?.thumb} size={300} /></div>}
-                </div>
-              );
-            })}
-            {solid && <><div className="lid" /><div className="lid" /></>}
+          <div className="half">
+            <Art src={t?.thumb} size={900} className="np-art" />
+            {solid && <div className="glass" />}
+            {solid && <div className="spine" aria-hidden="true"><span>{t?.title}<small>{t?.artists[0]?.name}</small></span></div>}
+            {shape === "vinyl" && <div className="disc" aria-hidden="true"><Art src={t?.thumb} size={300} /></div>}
           </div>
+          {solid && <><div className="lid" /><div className="lid" /></>}
         </div>
       )}
     </div>

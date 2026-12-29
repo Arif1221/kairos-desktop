@@ -9,12 +9,11 @@ import { IBack, IForward } from "./icons";
 import { makeScene, pickFor, SCENE_NAMES, type SceneId } from "./sceneArt";
 import { Sheet, useMine, useSpeed, type BackId } from "./backdrop";
 import { LIVE_NAMES } from "./liveArt";
-import { isStill, STILL_NAMES } from "./stillArt";
 
 export type ViewId = SceneId | BackId;
 type NamedId = Exclude<ViewId, `own:${number}`>;
 /** Everything that can be behind the lyrics: the scenes, and the app's backgrounds. */
-export const VIEW_NAMES: Record<NamedId, string> = { ...SCENE_NAMES, ...LIVE_NAMES, ...STILL_NAMES };
+export const VIEW_NAMES: Record<NamedId, string> = { ...SCENE_NAMES, ...LIVE_NAMES };
 const VIEW_IDS = Object.keys(VIEW_NAMES) as NamedId[];
 const viewOf = (song: string): ViewId => pickFor(song, VIEW_IDS);
 const nameOf = (id: ViewId) => (id in VIEW_NAMES ? VIEW_NAMES[id as NamedId] : "Your own");
@@ -38,7 +37,7 @@ export function useSceneOf(song: string): ViewId {
 /** `behind`: words lie over it, so it is darker, and drawn in less detail. */
 export function Scene({ id, idle, behind }: { id: ViewId; idle?: boolean; behind?: boolean }) {
   if (id in SCENE_NAMES) return <Drawing id={id as SceneId} idle={idle} behind={behind} />;
-  return <div className="scene" role="img" aria-label={isStill(id) ? nameOf(id) : `${nameOf(id)}, moving with the music`}><Sheet id={id as BackId} view={behind ? "behind" : "watch"} idle={idle} /></div>;
+  return <div className="scene" role="img" aria-label={`${nameOf(id)}, moving with the music`}><Sheet id={id as BackId} view={behind ? "behind" : "watch"} idle={idle} /></div>;
 }
 
 function Drawing({ id, idle = false, behind = false }: { id: SceneId; idle?: boolean; behind?: boolean }) {

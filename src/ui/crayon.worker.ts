@@ -1,10 +1,9 @@
 // Paints and shows the background behind the app (backdrop.tsx) away from the page: one painting is up to a second of work.
 
 import { live, ready, rested as chipRested, type LiveId } from "./liveArt";
-import { isStill, type StillId } from "./stillArt";
 
-/** The background that's wanted. Your own GIF comes as a `file`. */
-export type Want = { id: LiveId | StillId | "own"; file?: Blob; w: number; h: number; accent: [number, number, number]; day: boolean; blur: number };
+/** The background that's wanted. `accent`: its colour, or up to three for a silk, one after the other. Your own GIF comes as a `file`. */
+export type Want = { id: LiveId | "own"; file?: Blob; w: number; h: number; accent: number[]; day: boolean; blur: number };
 /** The music, and how fast it moves now: 0 is still. While it moves, one comes at least every second. */
 export type Tick = { speed: number; level: number; kick: number; rate: number }; // rate: the most frames a second
 
@@ -96,23 +95,12 @@ async function play(file: Blob, day: boolean): Promise<{ frame: Frame; free: () 
   };
 }
 
-/** A still wallpaper: worked out once, and forgotten when it has melted in. */
-function hold(id: StillId, { w, h, accent, day }: Want): Frame {
-  let pic: OffscreenCanvas | null = null, done = false;
-  return (g, t, p) => {
-    if (done) return false;
-    if (!pic) live(id, w, h, accent, day)((pic = new OffscreenCanvas(w, h)).getContext("2d", { alpha: false })!, t, p);
-    g.drawImage(pic, 0, 0);
-    if (!old) (pic = null), (done = true);
-  };
-}
-
 async function paint(mine: Want) {
   const { id, w, h, accent, day } = mine;
   if (id !== "own") await ready(id, w, h, day);
   if (want !== mine) return;
   const own = id === "own" ? await play(mine.file!, day) : null;
-  const next = own ? own.frame : isStill(id) ? hold(id, mine) : live(id as LiveId, w, h, accent, day);
+  const next = own ? own.frame : live(id as LiveId, w, h, accent, day);
   if ("begin" in next) {
     held = true;
     for (const _ of (next as ReturnType<typeof live>).begin(t, now)) {

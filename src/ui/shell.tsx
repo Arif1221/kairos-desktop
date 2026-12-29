@@ -8,7 +8,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { usePlayer } from "../player/store";
 import { next, prev, retryVideo, setVideoMode, shownVideo, toggle, useVideo } from "../player/engine";
 import { useLibrary } from "../library/store";
-import { lite, motionOf, layoutOf, useSettings } from "../theme/settings";
+import { motionOf, layoutOf, useSettings } from "../theme/settings";
 import { time } from "../lib/format";
 import { picture } from "../lib/picture";
 import { yt } from "../yt/client";
@@ -87,9 +87,8 @@ function useRest() {
 
 export function TitleBar() {
   const full = useFull((f) => f.on);
-  const depth = useSettings((s) => s.depth);
-  const still = useSettings((s) => motionOf(s) === "off");
-  const easy = useSettings(lite);
+  const album = useSettings((s) => s.albumBack);
+  const silk = useSettings((s) => s.theme !== "black" && s.back !== "cover" && s.back !== "mine");
   return (
     <div className="titlebar">
       <span className="titlebar-name" {...useGrip()}>
@@ -99,8 +98,8 @@ export function TitleBar() {
       <button className="wbtn theme-btn" aria-label="Light or dark" title="Light or dark" onDoubleClick={(e) => e.stopPropagation()} onClick={turnTheme}>
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path className="moon" d="M20.500 14.200A8.700 8.700 0 1 1 9.800 3.500a7 7 0 0 0 10.700 10.700z" /><g className="sun"><circle cx="12" cy="12" r="4.200" /><path d="M12 2.500v2M12 19.500v2M2.500 12h2M19.500 12h2M5.300 5.300l1.400 1.400M17.300 17.300l1.400 1.400M5.300 18.700l1.400-1.400M17.300 6.700l1.400-1.400" /></g></svg>
       </button>
-      <button className={`wbtn cube ${depth && !still ? "on" : ""}`} aria-label="3D motion" aria-pressed={depth} disabled={still} title={easy ? "3D motion rests in performance mode" : still ? "3D motion needs movement: Settings, Player, Movement" : depth ? "3D motion is on" : "3D motion is off"} onDoubleClick={(e) => e.stopPropagation()} onClick={() => useSettings.getState().set({ depth: !depth })}>
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true"><path d="M12 2.5l8.500 4.800v9.400L12 21.500l-8.500-4.800V7.300z" /><path className="cube-in" d="M12 12l8.500-4.700M12 12v9.500M12 12L3.500 7.300" /></svg>
+      <button className={`wbtn dye ${album && silk ? "on" : ""}`} aria-label="Album colours in the background" aria-pressed={album} disabled={!silk} title={!silk ? "Album colours are for the Silk backgrounds" : album ? "The background has the album's colours" : "The background has your own colour"} onDoubleClick={(e) => e.stopPropagation()} onClick={() => useSettings.getState().set({ albumBack: !album })}>
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true"><path d="M12 2.500c3.800 4.500 6.500 7.900 6.500 11.700a6.500 6.500 0 0 1-13 0c0-3.800 2.700-7.200 6.500-11.700z" /></svg>
       </button>
       <button className="wbtn" aria-label={full ? "Leave full screen" : "Full screen"} title={full ? "Leave full screen (F11)" : "Full screen (F11)"} onDoubleClick={(e) => e.stopPropagation()} onClick={(e) => (e.currentTarget.blur(), useFull.setState({ on: !full }))}>
         <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.2" aria-hidden="true">
@@ -272,7 +271,7 @@ export function PlayerBar() {
   const grip = useGrip();
   const top = useSettings((s) => s.template === "studio"); // it is the window's header there
   const side = useSide((s) => s.open);
-  const lit = (id: "lyrics" | "queue") => (nowOpen ? panel === id : top && side === id);
+  const lit = (id: "lyrics" | "queue") => (nowOpen ? panel === id : side === id);
   const toggleNow = () => {
     usePanel.setState({ shown: false });
     patch({ nowOpen: !nowOpen });
@@ -312,7 +311,7 @@ export function PlayerBar() {
         <button className={`icon-btn ${lit("queue") ? "on" : ""}`} title="Queue" disabled={!track} onClick={() => openPanel("queue")}>
           <IQueue size={18} />
         </button>
-        {top && !nowOpen && <button className={`icon-btn ${side === "info" ? "on" : ""}`} title="Song info" aria-label="Song info" disabled={!track} onClick={() => toggleSide("info")}><IInfo size={18} /></button>}
+        {!nowOpen && <button className={`icon-btn ${side === "info" ? "on" : ""}`} title="Song info" aria-label="Song info" disabled={!track} onClick={() => toggleSide("info")}><IInfo size={18} /></button>}
         <Panel id="moods" className="icon-btn" size={18} />
         <Panel id="sound" className="icon-btn" size={18} />
         <Panel id="together" className="icon-btn" size={18} />

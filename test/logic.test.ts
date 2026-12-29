@@ -15,6 +15,7 @@ import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { bestFirst, mine } from "../src/lib/find.ts";
 import { PLACES } from "../src/ui/placeArt.ts";
+import { dye, palette, SILKS } from "../src/ui/silkArt.ts";
 import { beatFinder } from "../src/player/beatFinder.ts";
 import { clean, DEFAULTS, motionOf, weak } from "../src/theme/settings.ts";
 
@@ -300,10 +301,11 @@ test("a restart finds the same song in a long queue", () => {
 });
 
 test("background settings keep to what the sliders allow", () => {
-  assert.deepEqual(clean({ back: "study", backBlur: 12, backDim: 45 }), { back: "study", backBlur: 12, backDim: 45 });
+  assert.deepEqual(clean({ back: "flow", backBlur: 12, backDim: 45 }), { back: "flow", backBlur: 12, backDim: 45 });
   assert.deepEqual(clean({ back: "moon", backBlur: 31, backDim: 5 }), {});
-  assert.deepEqual([DEFAULTS.backBlur, DEFAULTS.backDim, DEFAULTS.depth], [4, 15, false]);
-  assert.deepEqual(clean({ back: "snow", scene: "snow", backSpeed: 0 }), { back: "snow", scene: "snow", backSpeed: 0 });
+  assert.deepEqual([DEFAULTS.backBlur, DEFAULTS.backDim, DEFAULTS.albumBack], [4, 15, true]);
+  assert.deepEqual(clean({ back: "satin", scene: "snow", backSpeed: 0 }), { back: "satin", scene: "snow", backSpeed: 0 });
+  assert.deepEqual(clean({ back: "snow", scene: "dunes" }), {}); // places are for Zen, and some are gone
   assert.deepEqual(clean({ backSpeed: 301 }), {});
   assert.deepEqual(clean({ backBlur: "9", backDim: Number.NaN }), {});
 });
@@ -313,6 +315,7 @@ test("every sound to mix in has its files", () => {
 });
 
 test("every place has its painted sheets", () => {
+  for (const id of Object.keys(SILKS)) assert.ok(existsSync(`public/pics/${id}.webp`), id); // the small picture you pick it by
   for (const id of ["snow0", "snowday0"]) assert.ok(existsSync(`public/pics/layers/${id}.webp`), id);
   for (const [id, { sheets = 0 }] of Object.entries(PLACES)) for (let n = 0; n < sheets; n++) assert.ok(existsSync(`public/pics/layers/${id}${n}.webp`), `${id} ${n}`);
 });
@@ -480,4 +483,13 @@ test("records stand on the ruler by the day they were last played", () => {
   assert.equal(last.get("a"), on(28, 23));
   assert.equal(count.get("a"), 2);
   assert.deepEqual(dayline([{ id: "never" }], [], on(29, 12)).days, [on(29, 0)]);
+});
+
+test("a silk takes the real colours of the cover", () => {
+  const px = (...parts: [number[], number][]) => parts.flatMap(([c, n]) => Array.from({ length: n }, () => [...c, 255]).flat());
+  assert.deepEqual(palette(px([[200, 40, 40], 600], [[30, 90, 200], 300], [[10, 10, 10], 124])), [[200, 40, 40], [30, 90, 200]]);
+  assert.deepEqual(palette(px([[90, 90, 90], 1024])), [[90, 90, 90]]); // black and white
+  const hues = (album: number[]) => dye(SILKS.silk.colours, album, false).map((c) => c.match(/[\d.]+/g)!.map(Number));
+  assert.ok(hues([90, 90, 90]).every(([, rich]) => rich === 0));
+  assert.ok(Math.abs(hues([200, 40, 40, 30, 90, 200])[4][0] - 219) < 12); // its second colour is in there
 });

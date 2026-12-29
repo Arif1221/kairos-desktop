@@ -39,7 +39,7 @@
 .rc-go .icon-btn { background: rgb(var(--text) / calc(0.12 * var(--up, 1))); }
 .rc-go .icon-btn:hover:not(:disabled) { background: rgb(var(--text) / calc(0.2 * var(--up, 1))); }
 /* The words stand at the left, so the newer records go off behind them. */
-.rc:not(.rc-stage) .rc-view { mask-image: linear-gradient(90deg, transparent 27%, #000 34%); }
+.rc:not(.rc-stage) .rc-view[data-past] { mask-image: linear-gradient(90deg, transparent 27%, #000 34%); }
 
 /* ---- Sleeve: all of Home's first screen, straight on the background ---- */
 .rc.rc-stage { --tall: calc(100vh - var(--top-h) - var(--bar-h)); --c: min(20.5cqi, var(--tall) * 0.435); --x: 49%; --view: calc(var(--tall) * 0.6); height: var(--tall); margin: -18px calc(var(--pad) * -1) 0; border-radius: 0; background: none; box-shadow: none; }

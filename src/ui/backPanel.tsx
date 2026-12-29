@@ -2,14 +2,12 @@
 
 import { lite, useSettings, type Values } from "../theme/settings";
 import { pickOwnPics, removeOwnPic, useOwnPics } from "../library/ownPics";
-import { backPic, named, Part, Pick, Segs, Slider } from "./controls";
+import { backPic, named, Part, Pick, Segs, Slider, Switch } from "./controls";
 import { IPlus, ITrash } from "./icons";
-import { LIVE_NAMES } from "./liveArt";
-import { STILL_NAMES } from "./stillArt";
+import { SILK_NAMES } from "./silkArt";
 
-type Kind = "song" | "cover" | "live" | "still" | "mine"; // each is also the setting that goes by song
-const LISTS = { live: LIVE_NAMES, still: STILL_NAMES } as const;
-const kindOf = (back: Values["back"]): Kind => (Object.keys(LISTS) as (keyof typeof LISTS)[]).find((k) => k === back || back in LISTS[k]) ?? (back === "mine" || back === "song" ? back : "cover");
+type Kind = "song" | "cover" | "mine"; // each is also a setting; "song" stands for all the silks
+const kindOf = (back: Values["back"]): Kind => (back === "cover" || back === "mine" ? back : "song");
 
 /** Your own GIFs: pick one, add some, take one out. */
 export function OwnPics() {
@@ -41,11 +39,13 @@ export function BackPanel() {
   const easy = useSettings(lite);
   const bare = useSettings((s) => s.blur === "off");
   const set = useSettings((s) => s.set);
+  const album = useSettings((s) => s.albumBack);
+  const accent = useSettings((s) => s.accent);
   const kind = kindOf(back);
   return (
     <>
       <Part title="Background">
-        <Segs label="Kind of background" list={[["song", "By song"], ["cover", "Cover"], ["live", "Live"], ["still", "Still"], ["mine", "Yours"]]} value={kind} set={(k: Kind) => set({ back: k })} />
+        <Segs label="Kind of background" list={[["song", "Silk"], ["cover", "Cover"], ["mine", "Yours"]]} value={kind} set={(k: Kind) => set({ back: k })} />
       </Part>
       {!black && easy && <p className="fine">Performance mode is on, so it stays still.</p>}
       {black && <p className="fine">The Pure black theme keeps this black. Pick another theme to see it.</p>}
@@ -56,9 +56,11 @@ export function BackPanel() {
         </>
       ) : (
         <>
-          {kind === "mine" ? <OwnPics /> : kind === "song" ? <p className="fine">Each song has its own, out of all of them.</p> : <Segs label="Background" list={[[kind, "By song"], ...named(LISTS[kind] as Record<Values["back"], string>)]} value={back} set={(v) => set({ back: v })} pic={backPic} />}
+          {kind === "mine" ? <OwnPics /> : <Segs label="Background" list={[["song", "By song"], ...named(SILK_NAMES)]} value={back} set={(v) => set({ back: v })} pic={backPic} />}
+          {kind === "song" && <Switch of="albumBack" title="Album colours" note="The background is dyed in the colours of the cover" />}
+          {kind === "song" && !album && <label className="swatch-own"><input type="color" value={accent} onChange={(e) => set({ accent: e.target.value })} />Your own</label>}
           <div className="back-sliders">
-            {kind !== "still" && !easy && <Slider of="backSpeed" title="Speed" min={0} max={300} unit="%" />}
+            {!easy && <Slider of="backSpeed" title="Speed" min={0} max={300} unit="%" />}
             <Slider of="backBlur" title="Blur" min={0} max={30} unit=" px" />
             <Slider of="backDim" title="Fade" min={10} max={90} unit="%" />
           </div>

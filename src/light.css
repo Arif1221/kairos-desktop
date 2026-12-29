@@ -4,7 +4,7 @@
 [data-theme="light"] {
   --line: 20 20 40 / 0.13;
   --hover: 20 20 40 / 0.07;
-  --fade: 0.4; /* fading to white costs a picture its colour much sooner than fading to black */
+  --fade: 0.15; /* fading to white costs a picture its colour much sooner than fading to black */
   --raise: 0 0 0 1px rgb(20 20 40 / 0.055), 0 1px 3px rgb(20 20 40 / 0.07);
   --lifted: 0 0 0 1px rgb(20 20 40 / 0.07), 0 10px 32px rgb(20 20 40 / 0.18);
 }
@@ -19,7 +19,7 @@
 
 /* White cards */
 [data-theme="light"][data-template="marquee"] .home-pair .qp:not(.current),
-[data-theme="light"] :is(.sd-home, .sd-tiles button, .sd-tabs button):not(.on), [data-theme="light"][data-template] :is(.topbar, .set-nav) .search,
+[data-theme="light"] :is(.sd-home, .sd-tiles button, .sd-tabs button):not(.on), [data-theme="light"][data-template] :is(.topbar, .set-top) .search,
 [data-theme="light"] .next-up, [data-theme="light"][data-template] .main :is(.btn:not(.primary, .ghost, .dark), .chip:not(.on), .pill:not(.on), .select, .text-input) { background-color: rgb(255 255 255 / 0.85); border-color: transparent; box-shadow: var(--raise); }
 [data-theme="light"][data-template="marquee"] .home-pair .qp:not(.current):hover,
 [data-theme="light"] :is(.sd-home, .sd-tiles button, .sd-tabs button):not(.on):hover,
@@ -78,14 +78,14 @@
 [data-theme="light"] .app:not(:has(> .watch)) .lyr-wrap .word-glow .w.at { filter: drop-shadow(0 0 0.05em #fff) drop-shadow(0 0 0.34em rgb(var(--glow) / 0.85)); }
 
 /* The drawing stays strong right down to the buttons. */
-[data-theme="light"][data-back="drawn"] .app:not(:has(> .watch)) > .backdrop::after { background: linear-gradient(transparent 62%, rgb(var(--bg) / 0.6) 94%); }
+[data-theme="light"][data-back="drawn"] .app:not(:has(> .watch)) > .backdrop::after { background: linear-gradient(transparent 70%, rgb(var(--bg) / 0.25) 96%); }
 /* Words never stand on the drawing itself: each part of a page, and the player, is a sheet of paper on it. */
-[data-theme="light"][data-back="drawn"]:not([data-template="studio"]) .main :is(.shelf, .tracklist) { margin-inline: 0; padding: 18px 20px; border-radius: 28px; background: rgb(255 255 255 / 0.84); box-shadow: var(--raise); }
+[data-theme="light"][data-back="drawn"]:not([data-template="studio"]) .main :is(.shelf, .tracklist) { margin-inline: 0; padding: 18px 20px; border-radius: 28px; background: rgb(255 255 255 / 0.68); box-shadow: var(--raise); }
 [data-theme="light"][data-back="drawn"]:not([data-template="studio"]) .main .shelf .tracklist { padding: 0; background: none; box-shadow: none; }
 [data-theme="light"][data-back="drawn"]:not([data-template="studio"]) .main .shelf:has(> .carousel) { padding-right: 0; overflow: clip; }
 [data-theme="light"][data-back="drawn"]:not([data-template="studio"]) .main .shelf:has(> .carousel) > .shelf-head { padding-right: 20px; }
 [data-theme="light"][data-back="drawn"]:not([data-template="studio"]) .main .shelf > .carousel { padding-right: 20px; scroll-padding-right: 20px; }
-[data-theme="light"][data-back="drawn"] .app:not(:has(> .watch)) .lay-cover :is(.np-dock, .np-right) { border-radius: 14px; background: rgb(255 255 255 / 0.84); box-shadow: 0 0 0 12px rgb(255 255 255 / 0.84); }
+[data-theme="light"][data-back="drawn"] .app:not(:has(> .watch)) .lay-cover :is(.np-dock, .np-right) { border-radius: 14px; background: rgb(255 255 255 / 0.68); box-shadow: 0 0 0 12px rgb(255 255 255 / 0.68); }
 [data-theme="light"][data-back="drawn"] .app:not(:has(> .watch)) .lay-cover .np-right { padding: 0 26px; box-shadow: none; }
 [data-theme="light"][data-back="drawn"] .rc-stage { background: linear-gradient(transparent 40%, rgb(255 255 255 / 0.62) 74%); }
 [data-theme="light"][data-back="drawn"] .nowplaying:has(> .mq-soft) { background: rgb(255 255 255 / 0.56); }

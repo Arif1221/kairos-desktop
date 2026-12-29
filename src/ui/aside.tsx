@@ -1,4 +1,4 @@
-// Studio's right sidebar: the lyrics, what's up next, or all about the song, beside the page.
+// The right sidebar: the lyrics, what's up next, or all about the song, beside the page.
 
 import { useMemo, type ReactNode } from "react";
 import { time } from "../lib/format";
@@ -6,7 +6,6 @@ import { isLocalId } from "../library/localFiles";
 import { useOffline } from "../library/offline";
 import { useLibrary } from "../library/store";
 import { usePlayer } from "../player/store";
-import { useSettings } from "../theme/settings";
 import { yt } from "../yt/client";
 import * as music from "../yt/music";
 import type { Track } from "../yt/types";
@@ -19,12 +18,12 @@ import { QueueView } from "./queue";
 import { openSettings } from "./settings";
 import { useAsync } from "../lib/useAsync";
 
-/** Lyrics or Up next, from the bar or the keyboard: beside the page in Studio, in the full player elsewhere. Again closes it. */
+/** Lyrics or Up next, from the bar or the keyboard: beside the page, or in the full player while that's open. Again closes it. */
 export function openPanel(id: "lyrics" | "queue") {
   const { nowOpen, panel, patch } = usePlayer.getState();
-  if (useSettings.getState().template === "studio" && !nowOpen) return toggleSide(id);
+  if (!nowOpen) return toggleSide(id);
   usePanel.setState({ shown: true });
-  patch(nowOpen && panel === id ? { nowOpen: false } : { nowOpen: true, panel: id });
+  patch(panel === id ? { nowOpen: false } : { panel: id });
 }
 export const toggleSide = (id: SideId) => useSide.setState((s) => ({ open: s.open === id ? null : id }));
 

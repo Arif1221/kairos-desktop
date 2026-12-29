@@ -24,7 +24,7 @@ itself from Settings, About.
 
 | Player, with the record under the needle | Light theme |
 |---|---|
-| ![The player: a sleeve with its record beside it, and the lyrics in a panel](docs/screenshots/player.webp) | ![Home in the light theme, over a sunny meadow](docs/screenshots/light.webp) |
+| ![The player: a sleeve with its record beside it, and the lyrics in a panel](docs/screenshots/player.webp) | ![Home in the light theme, over satin in the colours of the cover](docs/screenshots/light.webp) |
 | **Zen mode** | **Scenes with real sounds** |
 | ![Zen: a stag of light in a golden wood, and the time](docs/screenshots/zen.webp) | ![The Scenes panel over Home](docs/screenshots/scenes.webp) |
 | **Listen together** | **Search** |
@@ -63,7 +63,7 @@ The songs, artists and covers in these pictures are made up.
 
 **Lyrics**
 - Synced lyrics from LRCLIB, KuGou, NetEase and YouTube Music, word by word where available
-- Moving backgrounds behind the whole app, with speed, blur and fade to choose: places (a gramophone that plays petals, a stag of light among lanterns, a windmill that turns a record, whales in a sea of clouds, balloons past a house on a cliff, a story that streams out of its book, a café with carp swimming by, a dandelion for a moon), live wallpapers in the colours of the cover (silk, a northern sky, a moonlit sea, a nebula, rain on glass, a winter night), still ones (birds on the wires like notes, a ring with another sky in it, paper cranes, satin, paper waves, a flower, marble, smoke, ribbed glass, dunes, a soft glow), or a GIF of your own
+- Soft moving backgrounds behind the app and the player, in the colours of the cover: silk, satin, velvet, drape, swirl, smoke, flow, northern lights and liquid, with speed, blur and fade to choose. Or the blurred cover, or a GIF of your own
 - A song without lyrics gets one of them in their place, or a village under sky lanterns that move with the music
 - 7 styles, from a scrolling list to karaoke, with a live preview in Settings
 - Translation, your own edits, and a timing offset for each song
@@ -85,7 +85,7 @@ select the songs in Spotify's desktop app (Ctrl+A), copy them (Ctrl+C) and paste
 - Three looks (Marquee, Studio and Sleeve) in light, dark, black or whatever Windows uses, coloured by the album art
 - Four player layouts: Marquee, Stage, Big cover and Centre
 - The blurred cover behind the app, as strong and as soft as you like
-- 3D covers: a record on its sleeve, spinning while it plays, or a CD case. Covers and artist pictures lean towards the mouse, and the cover turns over to the next song
+- 3D covers: a record on its sleeve, spinning while it plays, or a CD case.
 - A side menu you can resize, in three designs
 - 15 seek bars that move with the beat, beat effects and a visualiser
 - Seven pets, five of them anime characters, that dance, sing along and can be stroked or thrown; two can sing a duet
@@ -214,7 +214,8 @@ linked to a Vercel project from the old web version.
 | `src/ui/` | Screens and components |
 | `src/player/sounds.ts` | The rain, waves and other sounds, and the few that are made in the app |
 | `src/ui/sceneArt.ts` | The sky lanterns, drawn on a canvas |
-| `src/ui/liveArt.ts` | The live wallpapers behind the app |
+| `src/ui/silkArt.ts` | The silk backgrounds behind the app and the player |
+| `src/ui/liveArt.ts` | Draws those, and the scenes of Zen |
 | `src-tauri/src/stream.rs` | The `stream://` audio protocol |
 
 ## Known risks

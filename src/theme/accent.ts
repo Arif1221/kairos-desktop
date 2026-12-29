@@ -8,12 +8,13 @@
 // site's image ("tainted canvas").
 
 import { httpFetch } from "../lib/http";
+import { palette } from "../ui/silkArt";
 
 export type RGB = [number, number, number];
 type Mode = "dark" | "light" | "black";
 /** A blurred copy to lie behind text. `spot` is its hardest place to read on: the lightest of a dark one, the darkest of a light one. */
 export type Backdrop = { url: string; spot: RGB };
-export type Cover = { accent: RGB; tone: RGB; deep: Backdrop; pale?: Backdrop };
+export type Cover = { accent: RGB; tone: RGB; colours: RGB[]; deep: Backdrop; pale?: Backdrop };
 
 const cache = new Map<string, Cover>();
 const MAX_COVERS = 60;
@@ -264,7 +265,7 @@ export async function readCover(url: string, blur: number, pale: boolean): Promi
       sctx.putImageData(out, 0, 0);
       return { url: soft.toDataURL("image/jpeg", 0.92), spot };
     };
-    const cover: Cover = { accent: avg, tone: all.map((v) => Math.round(v / n)) as RGB, deep: backdrop(false), ...(pale && { pale: backdrop(true) }) };
+    const cover: Cover = { accent: avg, colours: palette(px), tone: all.map((v) => Math.round(v / n)) as RGB, deep: backdrop(false), ...(pale && { pale: backdrop(true) }) };
     if (cache.size >= MAX_COVERS) cache.delete(cache.keys().next().value!);
     cache.set(key, cover);
     return cover;

@@ -10,7 +10,7 @@ export const LOOKS = ["marquee", "studio", "sleeve"] as const;
 export const CHOICES = {
   theme: ["dark", "light", "black", "system"], // system: light or dark, whichever Windows uses
   template: LOOKS, // overall look: layout, corners, type
-  back: ["song", "cover", "live", "meadow", "grove", "farm", "above", "cliff", "ribbon", "cafe", "dandelion", "study", "camp", "thunder", "rails", "loft", "cascade", "reef", "hearth", "silk", "aurora", "ocean", "nebula", "glass", "snow", "still", "field", "prism", "sunup", "satin", "waves", "bloom", "marble", "smoke", "reeded", "dunes", "aura", "mine"], // what is behind the app: each song its own out of all drawn ones ("song"), the blurred cover, a live wallpaper, a still one, a pixel-art loop, a crayon drawing (live, still, pixels, auto: each song has its own) or your own GIF
+  back: ["song", "silk", "satin", "velvet", "drape", "swirl", "smoke", "flow", "north", "liquid", "cover", "mine"], // what is behind the app: one of the silks (each song its own: "song"), the blurred cover or your own GIF
   blur: ["soft", "strong", "off"], // how much of the blurred cover shows behind the app
   blurDepth: ["clear", "soft", "dreamy"], // how blurred it is
   font: ["look", "urbanist", "segoe", "serif", "mono"],
@@ -34,7 +34,7 @@ export const CHOICES = {
   motion: ["off", "slow", "normal", "fast"], // how fast scene animations run
   beat: ["off", "gentle", "normal", "strong"], // effects that follow the sound
   perf: ["auto", "on", "off"], // performance mode: nothing moves by itself and nothing is frosted; auto: on for a weak PC
-  scene: ["auto", "lanterns", "meadow", "grove", "farm", "above", "cliff", "ribbon", "cafe", "dandelion", "study", "camp", "thunder", "rails", "loft", "cascade", "reef", "hearth", "silk", "aurora", "ocean", "nebula", "glass", "snow", "field", "prism", "sunup", "satin", "waves", "bloom", "marble", "smoke", "reeded", "dunes", "aura", "mine"], // the picture to watch: a scene, or one of the backgrounds; auto: each song has its own
+  scene: ["auto", "lanterns", "meadow", "grove", "farm", "above", "cliff", "ribbon", "cafe", "dandelion", "study", "camp", "thunder", "rails", "loft", "cascade", "reef", "hearth", "silk", "aurora", "ocean", "glass", "snow", "satin", "velvet", "drape", "swirl", "smoke", "flow", "north", "liquid", "mine"], // the picture to watch: a scene, or one of the backgrounds; auto: each song has its own
 
   visual: ["off", "bars", "wave", "dots"], // moving picture of the sound behind the full player
   widgetLook: ["card", "slim", "cover", "record", "poster", "tape", "lyrics", "line", "scene", "breathe", "focus"], // the design of the desktop widget
@@ -69,8 +69,8 @@ export type Values = { [K in keyof typeof CHOICES]: Pick<K> } & {
   backDim: number; // how much of the page's own colour lies over it, in percent
   timeLeft: boolean; // seek bar shows time left instead of the length
   scenes: boolean; // a scene where a song has no lyrics
+  albumBack: boolean; // the silks take the colours of the cover; otherwise your own accent
   sceneBack: boolean; // the picture of the scene you hear (player/sound.ts) is behind the app
-  depth: boolean; // covers and pictures lean towards the mouse, and the big cover turns over to the next song
   beatCover: boolean;
   beatBack: boolean;
   beatLyrics: boolean;
@@ -149,7 +149,8 @@ export const DEFAULTS: Values = {
   visual: "off",
   scene: "auto",
   scenes: true,
-  sceneBack: true,
+  albumBack: true,
+  sceneBack: false,
   pet: "off",
   pet2: "off",
   petPlace: "roam",
@@ -165,7 +166,6 @@ export const DEFAULTS: Values = {
   backSpeed: 100,
   backDim: 15,
   timeLeft: true,
-  depth: false,
   beatCover: true,
   beatBack: true,
   beatLyrics: true,
@@ -261,7 +261,7 @@ type Settings = Values & { set: (patch: Partial<Values>) => void };
 export const useSettings = create<Settings>()(
   persist((set) => ({ ...DEFAULTS, set: (patch) => set(patch) }), {
     name: "kairos.settings.v2",
-    version: 20,
+    version: 25,
     // Version 0 had other templates (Kairos, Meadow, Midnight, Mono). Midnight was always dark.
     // Version 4 took most animals out; clean() gives you another pet instead.
     // Version 5 centres the lyrics; before it "left" was only how they came.
@@ -270,15 +270,16 @@ export const useSettings = create<Settings>()(
     // Version 8: a few notes, moving silkily. The versions between were never out, so nobody chose the others yet.
     // Version 9: the new side menu wants a little more room.
     // Version 10 lets every look use every player layout. "Stage" was only how it came, and Marquee ignored it.
-    // Version 11: 3D is off until you turn it on, and drawings are clearer. Neither was ever out, so nobody chose them yet.
+    // Version 11: drawings are clearer. That was never out, so nobody chose it yet.
     // Version 12: backgrounds are blurred by 4 pixels; 2 was how they came.
     // Version 13: every song has its own background; the cover was only how it came.
     // Version 17: backgrounds are brighter, 15 where 25 was how they came. 16, which was never out, blurred them by 8 pixels.
     // Version 19: Studio starts its lyrics at the left, and the others in the middle; "center" was only how they came.
     // Version 20: videos come in 720p; 1080p was how they came, and 4K in 14, which was never out.
+    // Version 21: only silks are behind the app; clean() lets go of the places, which are for Zen now. The scene you hear stays there too, unless you ask for it.
     migrate: (old, from) => {
       const s = (old ?? {}) as Record<string, unknown>;
-      return { ...clean(s), ...(from < 13 && s.back === "cover" && { back: "song" }), ...(s.template === "midnight" && { theme: "dark" }), ...((from < 20 && s.videoHeight === 1080 || from === 14 && s.videoHeight === 2160) && { videoHeight: 720 }), ...(from < 10 && s.playerLayout === "stage" && { playerLayout: "own" }), ...((from < 5 && s.lyricsAlign === "left" || from < 19 && s.lyricsAlign === "center") && { lyricsAlign: "look" }), ...(from < 7 && s.seekScene === "classic" && { seekScene: "glow" }), ...(from < 8 && { seekFx: "notes", seekFxAmount: "few", seekSmooth: "silky" }), ...(from < 9 && { sideWidth: SIDE.usual }), ...(from < 11 && { depth: false }), ...((from < 11 || from < 12 && s.backBlur === 2 || from === 16 && s.backBlur === 8) && { backBlur: 4 }), ...((from < 11 || from < 17 && s.backDim === 25) && { backDim: 15 }), ...(from < 18 && s.coverShape === "cover" && { coverShape: "sleeve" }) } as Settings;
+      return { ...clean(s), ...(from < 21 && { sceneBack: false }), ...(from < 13 && s.back === "cover" && { back: "song" }), ...(s.template === "midnight" && { theme: "dark" }), ...((from < 20 && s.videoHeight === 1080 || from === 14 && s.videoHeight === 2160) && { videoHeight: 720 }), ...(from < 10 && s.playerLayout === "stage" && { playerLayout: "own" }), ...((from < 5 && s.lyricsAlign === "left" || from < 19 && s.lyricsAlign === "center") && { lyricsAlign: "look" }), ...(from < 7 && s.seekScene === "classic" && { seekScene: "glow" }), ...(from < 8 && { seekFx: "notes", seekFxAmount: "few", seekSmooth: "silky" }), ...(from < 9 && { sideWidth: SIDE.usual }), ...((from < 11 || from < 12 && s.backBlur === 2 || from === 16 && s.backBlur === 8) && { backBlur: 4 }), ...((from < 11 || from < 17 && s.backDim === 25) && { backDim: 15 }), ...(from < 18 && s.coverShape === "cover" && { coverShape: "sleeve" }) } as Settings;
     },
   }),
 );

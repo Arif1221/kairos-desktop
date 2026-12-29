@@ -2,15 +2,13 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { NEWS, useSeen } from "../lib/seen";
-import { usePlayer } from "../player/store";
 import { LOOKS, useSettings, type Values } from "../theme/settings";
 import { type BackId } from "./backdrop";
 import { showBoard, useBoard } from "./board";
-import { Art } from "./common";
 import { backPic, Part, Pick } from "./controls";
 import { IClose, IForward, IMini, IPalette, IPeople, IRain, ISearch } from "./icons";
-import { useNav, type Route } from "./nav";
-import { LIVE_NAMES } from "./liveArt";
+import { useNav, useSide, type Route } from "./nav";
+import { SILK_NAMES } from "./silkArt";
 import { LOOK_INFO, THEMES } from "./settings";
 import { useAlone, View } from "./zen";
 
@@ -21,11 +19,11 @@ const CLAIMS: [BackId, string, string][] = [
   ["aurora", "No ads. No\u00a0account.", "There's nothing to sign up for. What you play stays on this PC."],
   ["loft", "Lyrics made for singing.", "Word by word, in seven styles, with a translation if you want one."],
   ["glass", "Rain, whenever you like.", "Real recordings to mix with your music, and a Zen mode for when it should stop."],
-  ["cliff", "Whole worlds behind it.", "They move with the music in the colours of the cover. Your own GIFs can too."],
+  ["cliff", "Whole worlds to rest in.", "Zen mode has 21 of them, each with its own sounds."],
   ["silk", "Kairos.", "It's Greek for the right moment. This one is yours."],
 ];
 const EACH = 4200; // ms for one of them
-const PICKS: Values["back"][] = ["cover", "silk", "aurora", "ocean", "study", "cafe", "cliff"];
+const PICKS: Values["back"][] = ["song", "silk", "satin", "drape", "smoke", "flow", "cover"];
 
 export function Tour() {
   const [step, setStep] = useState<"show" | "look" | "start">("show");
@@ -97,7 +95,7 @@ export function Tour() {
     </section>
   );
 }
-const BACK_NAMES: Partial<Record<Values["back"], string>> = { cover: "Album cover", silk: "Silk", aurora: "Northern sky", ocean: "Moonlit sea", study: LIVE_NAMES.study, cafe: LIVE_NAMES.cafe, cliff: LIVE_NAMES.cliff };
+const BACK_NAMES: Partial<Record<Values["back"], string>> = { ...SILK_NAMES, song: "By song", cover: "Album cover" };
 
 // ---- what's new ----
 
@@ -113,13 +111,6 @@ const Tile = ({ className = "", art, title, text, go, run }: { className?: strin
   </article>
 );
 
-/** The new player, with the song you're on. */
-function NewPlayer() {
-  const thumb = usePlayer((p) => p.queue[p.index]?.thumb) ?? "/pics/aurora.webp";
-  return <div className="news-player"><Art src={thumb} className="back" /><span><span className="hm-out on"><span className="hm-disc"><Art round src={thumb} size={160} /></span></span><Art src={thumb} size={400} className="t-art" /></span></div>;
-}
-
-const look = (template: Values["template"]) => (useSettings.getState().set({ template }), useNav.getState().go({ name: "home" }));
 const together = (page: string) => (useBoard.setState((d) => ({ page: { ...d.page, together: page } })), showBoard("together"));
 
 export function News() {
@@ -130,11 +121,11 @@ export function News() {
   }, []);
   return (
     <dialog ref={box} tabIndex={-1} className="ask sheet news" aria-label="What's new in Kairos" onCancel={(e) => (e.preventDefault(), close())} onKeyDown={(e) => e.stopPropagation()} onPointerDown={(e) => e.target === box.current && close()}>
-      <header><h2>Flick through your records</h2><button className="icon-btn" aria-label="Close" onClick={close}><IClose size={20} /></button></header>
+      <header><h2>New backgrounds, in your album's colours</h2><button className="icon-btn" aria-label="Close" onClick={close}><IClose size={20} /></button></header>
       <div className="news-grid">
-        <Tile className="big" art={<NewPlayer />} title="Your last songs, in their sleeves" text="Scroll through them on Home in Sleeve, or in Marquee's Jump back in. The one in front slides out." go="Try it in Sleeve" run={() => look("sleeve")} />
-        <Tile className="wide" art={<img src="/pics/grove.webp" alt="" />} title="Studio, rebuilt" text="A quiet menu, a wide Home, and the lyrics or the song's story on the right." go="Try Studio" run={() => look("studio")} />
-        <Tile className="wide" art={<img src="/pics/ribbon.webp" alt="" />} title="Smoother all over" text="Videos, lyrics and records no longer stutter over a moving background." go="See the player" run={() => usePlayer.getState().patch({ nowOpen: true })} />
+        <Tile className="big" art={<img src="/pics/drape.webp" alt="" />} title="Silk, satin and northern lights" text="Nine glossy backgrounds, dyed in the colours of the cover. Each song gets its own, or pick one." go="Choose one" run={() => (useBoard.setState((d) => ({ page: { ...d.page, look: "Background" } })), showBoard("look"))} />
+        <Tile className="wide" art={<img src="/pics/flow.webp" alt="" />} title="Lyrics beside the page" text="Lyrics, Up next and Info open in a panel on the right, in every layout." go="Open lyrics" run={() => useSide.setState({ open: "lyrics" })} />
+        <Tile className="wide" art={<img src="/pics/north.webp" alt="" />} title="A new Settings page" text="Sections as records along the top, and everything closer together." go="Take a look" run={() => useNav.getState().go({ name: "settings" })} />
       </div>
       <ul className="news-more">
         <li><button onClick={then(() => together("With friends"))}><IPeople size={22} /><span><b>Listen together</b>Send a friend a link and hear the same song</span></button></li>
