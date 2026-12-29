@@ -2,17 +2,17 @@
 
 import { useState, type ReactNode } from "react";
 import { usePlayer } from "../player/store";
-import { goOnSimilar, isHere, next, startSomething, tryAgain } from "../player/engine";
+import { goOnSimilar, isHere, next, tryAgain } from "../player/engine";
 import { useLibrary } from "../library/store";
 import { useOffline } from "../library/offline";
-import { cutOff, useCutOff } from "../lib/online";
+import { useCutOff } from "../lib/online";
 import { blockText, endRest, isBlock, useRest } from "../lib/rest";
 import { nextThat, TROUBLES } from "../lib/trouble";
 import { useSettings } from "../theme/settings";
 import { useNav } from "./nav";
 import { Art, Artists } from "./common";
-import { Scene, SceneView, useSceneOf } from "./scene";
-import { IDisc, IMicOff, IMusic, IQueue, IRadio, IWarn, IWifiOff } from "./icons";
+import { SceneView } from "./scene";
+import { IMicOff, IMusic, IQueue, IRadio, IWarn, IWifiOff } from "./icons";
 
 type Icon = (p: { size?: number }) => ReactNode;
 
@@ -185,31 +185,6 @@ export const LyricsWait = () => (
     {[52, 70, 60, 84, 66, 48].map((w, i) => <i key={i} className="skel" style={{ width: `${w}%` }} />)}
   </div>
 );
-
-/** The player before you've picked anything: on from last time, or your liked songs. */
-export function NothingPlaying() {
-  const recent = useLibrary((s) => s.history[0]);
-  const liked = useLibrary((s) => s.liked.length);
-  const scenes = useSettings((s) => s.scenes);
-  const scene = useSceneOf(recent?.id ?? "");
-  return (
-    <div className="nothing">
-      {scenes && <Scene id={scene} idle />}
-      <span className="nothing-disc" aria-hidden="true">{recent ? <Art src={recent.thumb} round /> : <IDisc size={72} />}</span>
-      <h2>Nothing playing</h2>
-      {recent ? <p>You last played {recent.title}.</p> : <p>Search for a song, or import a playlist.</p>}
-      <div className="empty-acts">
-        {recent && <button className="btn primary" onClick={startSomething}>Carry on</button>}
-        {liked > 0 && <button className={`btn ${recent ? "" : "primary"}`} onClick={() => {
-          const { liked: list } = useLibrary.getState();
-          const can = cutOff() ? list.filter(isHere) : list;
-          usePlayer.getState().playList(can, Math.floor(Math.random() * can.length), { shuffle: true });
-        }}>Shuffle liked songs</button>}
-        {!recent && !liked && <button className="btn primary" onClick={() => document.getElementById("search")?.focus()}>Search</button>}
-      </div>
-    </div>
-  );
-}
 
 /** For an empty playlist: songs you play and like, with a button to add each. */
 export function AddSongs({ id }: { id: string }) {

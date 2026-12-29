@@ -160,11 +160,10 @@ function Collection({ m }: { m: MenuData }) {
   );
 }
 
-/** Collapses the side: the menu to the floating rail, or in Sleeve the player panel to the bar at the bottom. */
+/** Collapses the menu to the floating rail. */
 function SideToggle() {
   const mini = useSettings((s) => s.sideMini);
-  const sleeve = useSettings((s) => s.template === "sleeve");
-  const label = sleeve ? (mini ? "Show the player panel" : "Put the player panel away") : mini ? "Open the menu" : "Collapse the menu";
+  const label = mini ? "Open the menu" : "Collapse the menu";
   return (
     <button className="icon-btn side-toggle" title={`${label} (Ctrl+B)`} aria-label={label} aria-expanded={!mini} onClick={() => useSettings.getState().set({ sideMini: !mini })}>
       <ISide size={18} />
@@ -198,14 +197,13 @@ function NavPill({ at }: { at: string }) {
   return <span ref={pill} className="nav-pill" aria-hidden="true" />;
 }
 
-const Brand = ({ opens = true, last }: { opens?: boolean; last?: boolean }) => {
+const Brand = ({ opens = true }: { opens?: boolean }) => {
   const grip = useGrip();
   return (
     <div className="brand" {...grip}>
-      {opens && !last && <SideToggle />}
+      {opens && <SideToggle />}
       <img src="/icon.webp" alt="Kairos" />
       <span className="lbl">Kairos</span>
-      {last && <SideToggle />}
     </div>
   );
 };
@@ -307,7 +305,7 @@ function Fly({ m }: { m: MenuData }) {
   return <section ref={el} className="sd-fly" aria-label="Your library"><Collection m={m} /></section>;
 }
 
-/** Sleeve's: a row over the page. Only the open page shows its name. */
+/** Sleeve's: a row over the page. */
 function TopMenu({ m }: { m: MenuData }) {
   const item = (name: "home" | "library" | "settings" | Place["name"], title: string, icon: ReactNode, extra = false) => (
     <button key={name} title={title} className={`nav-item ${extra ? "extra" : ""} ${m.on(name) ? "on" : ""}`} onClick={() => m.go({ name })}>{icon} <span className="lbl">{title}</span><Busy m={m} at={name} /></button>
@@ -315,7 +313,7 @@ function TopMenu({ m }: { m: MenuData }) {
   return (
     <>
       <NavPill at={`${JSON.stringify(m.route)}${m.places.length}`} />
-      <Brand last />
+      <Brand opens={false} />
       {item("home", "Home", <IHome />)}
       {item("library", "Library", <IShelf />)}
       {m.places.map((p) => item(p.name, p.title, <p.Icon size={22} />, p.name !== "liked"))}
@@ -374,20 +372,20 @@ export function Sidebar({ rail, wide }: { rail: boolean; wide: boolean }) {
 }
 
 /**
- * The edge of the menu, or of Sleeve's player panel: pull it to change the width, double-click it for the usual one.
+ * The edge of the menu: pull it to change the width, double-click it for the usual one.
  * Pulled in far enough, the side collapses; pulled out again, it opens.
  */
-export function SideGrip({ split }: { split: boolean }) {
+export function SideGrip() {
   const mini = useSettings((s) => s.sideMini);
-  const width = useSettings((s) => (split ? s.panelWidth : s.sideWidth));
+  const width = useSettings((s) => s.sideWidth);
   const sleeve = useSettings((s) => s.template === "sleeve");
   const el = useRef<HTMLDivElement>(null);
   const [held, setHeld] = useState(false);
   const moved = useRef(false); // a plain click changes nothing
   const rail = useSettings((s) => s.side === "rail");
-  if (sleeve ? !split : rail) return null; // Sleeve's menu runs along the top, and the rail has one width
+  if (sleeve || rail) return null; // Sleeve's menu runs along the top, and the rail has one width
   const { set } = useSettings.getState();
-  const [least, most] = split ? [260, 640] : [SIDE.least, SIDE.most];
+  const [least, most] = [SIDE.least, SIDE.most];
   const app = () => el.current!.parentElement!;
   const to = (x: number, done: boolean) => {
     const shut = x < least - 60;
@@ -395,15 +393,13 @@ export function SideGrip({ split }: { split: boolean }) {
     if (shut) return;
     const w = Math.round(Math.min(most, Math.max(least, x)));
     // While pulling, only the style changes; the setting follows at the end.
-    app().style.setProperty(split ? "--panel-w" : "--side-w", split ? `min(${w}px, 44vw)` : `${w}px`);
-    if (done) set(split ? { panelWidth: w } : { sideWidth: w });
+    app().style.setProperty("--side-w", `${w}px`);
+    if (done) set({ sideWidth: w });
   };
-  const gap = split ? 10 : 0; // the panel floats a little off the edges
-  const x = (e: { clientX: number }) => e.clientX - app().getBoundingClientRect().left - gap;
-  const edge = () => el.current!.offsetLeft + 5 - gap;
-  const label = split ? "Width of the player panel" : "Width of the menu";
+  const x = (e: { clientX: number }) => e.clientX - app().getBoundingClientRect().left;
+  const edge = () => el.current!.offsetLeft + 5;
   return (
-    <div ref={el} className={`side-grip ${held ? "held" : ""}`} role="separator" aria-orientation="vertical" tabIndex={0} aria-label={label} aria-valuenow={width} title="Pull to resize, double-click for the usual size"
+    <div ref={el} className={`side-grip ${held ? "held" : ""}`} role="separator" aria-orientation="vertical" tabIndex={0} aria-label="Width of the menu" aria-valuenow={width} title="Pull to resize, double-click for the usual size"
       onPointerDown={(e) => {
         if (e.button !== 0) return;
         e.currentTarget.setPointerCapture(e.pointerId);
@@ -421,7 +417,7 @@ export function SideGrip({ split }: { split: boolean }) {
         if (moved.current) to(x(e), true);
       }}
       onPointerCancel={() => setHeld(false)}
-      onDoubleClick={() => set(split ? { panelWidth: 0 } : { sideWidth: SIDE.usual, sideMini: false })}
+      onDoubleClick={() => set({ sideWidth: SIDE.usual, sideMini: false })}
       onKeyDown={(e) => {
         const by = e.key === "ArrowRight" ? 16 : e.key === "ArrowLeft" ? -16 : 0;
         if (!by) return;

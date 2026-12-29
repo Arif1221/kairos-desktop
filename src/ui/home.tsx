@@ -1,17 +1,17 @@
 // The top of Home, a listening room on the live background: what kind of day it is, the sleeve of an artist you play a lot,
-// records to put on, your listening in numbers, and a crate with what you played last.
+// records to put on, and your listening in numbers. What you played last is in records.tsx.
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type CSSProperties } from "react";
-import { lastWeek, stats, usualDay } from "../library/insights";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { lastWeek, streak, usualDay } from "../library/insights";
 import { useLibrary } from "../library/store";
 import { loadPicture, picture } from "../lib/picture";
 import { usePlayer } from "../player/store";
 import { isBlank } from "../theme/accent";
 import { motionOf, useSettings } from "../theme/settings";
 import type { ArtistPage, Track } from "../yt/types";
-import { Art, trackMenu, useMenu } from "./common";
+import { Art, Carousel } from "./common";
 import { IPlay } from "./icons";
-import { cut, useColoursOf, Wide } from "./marquee";
+import { cut, Soft, useColoursOf, Wide } from "./marquee";
 import { useNav } from "./nav";
 
 export type Star = { name: string; id: string; songs: Track[]; page?: ArtistPage };
@@ -20,8 +20,7 @@ export type Start = { label: string; note?: string; thumb?: string; icon?: React
 /** How far today is on the way to a usual day, as a waveform that fills, and a button that starts music for you. */
 export function Today({ play }: { play?: () => void }) {
   const { plays, known } = useLibrary();
-  const today = lastWeek(plays, known).today;
-  const usual = usualDay(plays, known);
+  const [today, usual] = useMemo(() => [lastWeek(plays, known).today, usualDay(plays, known)], [plays, known]);
   return (
     <section className="hm-today" aria-label="Today">
       {play && <button className="hm-go" title="Play music for you" aria-label="Play music for you" onClick={play}><IPlay size={24} /></button>}
@@ -37,6 +36,23 @@ export function Today({ play }: { play?: () => void }) {
 export const Starts = ({ list }: { list: Start[] }) => (
   <div className="hm-starts">
     {list.map((s) => <button key={s.label} onClick={s.go}><span className="hm-disc">{s.icon ? <i>{s.icon}</i> : <Art small round src={s.thumb} />}</span><span className="ellipsis">{s.label}</span>{s.note && <small>{s.note}</small>}</button>)}
+  </div>
+);
+
+export type Pick = { id: string; label: string; title: string; note: string; thumb?: string; open: () => void; play: () => void };
+/** Studio's first row: tall cards, their words on the cover's own colours. */
+export const Picks = ({ list }: { list: Pick[] }) => (
+  <div className="st-top">
+    <Carousel title="Top picks">
+      {list.map((p) => (
+        <div key={p.id} className="st-pick" role="button" tabIndex={0} aria-label={p.title} onClick={p.open} onKeyDown={(e) => e.key === "Enter" && e.target === e.currentTarget && p.open()}>
+          {p.thumb && <Soft src={picture(p.thumb, 96, undefined, 1)!} />}
+          <Art src={p.thumb} size={300} />
+          <span><span className="ellipsis">{p.label}</span><b className="ellipsis">{p.title}</b><span className="ellipsis">{p.note}</span></span>
+          <button className="card-play" title={`Play ${p.title}`} aria-label={`Play ${p.title}`} onClick={(e) => (e.stopPropagation(), p.play())}><IPlay size={20} /></button>
+        </div>
+      ))}
+    </Carousel>
   </div>
 );
 
@@ -131,75 +147,6 @@ export function Room({ stars, part, children }: { stars: Star[]; part: string; c
   );
 }
 
-/** Where a sleeve stands when it is `d` places from the one in front. In between counts too: that is what makes it one movement. */
-export function pose(d: number, sway: number) {
-  const near = Math.max(0, 1 - Math.abs(d)), front = near * near * (3 - 2 * near);
-  const out = Math.max(0, (front - 0.6) / 0.4); // the record waits until its sleeve has nearly turned
-  const x = d <= 0 ? Math.max(d, -1) * 6 : d < 1 ? d * 34 : Math.max(4, 43 - 9 * d);
-  const lean = (d < 0 ? 46 : 34) * (1 - front) + sway * Math.exp(-Math.abs(d) / 2.5);
-  return {
-    sleeve: `perspective(900px) translate(${x}px, ${-14 * front}px) rotateY(${lean}deg) scale(${0.93 + 0.09 * front})`,
-    record: `translate(${x + 32 * out}px, ${-14 * front}px) rotate(${out * 150}deg) scale(0.96)`,
-    out: out > 0,
-  };
-}
-
-/** Flicks through the crate to `on` like a hand would: the sleeves have weight, and lean along with the speed. */
-function useFlick(on: number, tracks: Track[]) {
-  const box = useRef<HTMLDivElement>(null);
-  const at = useRef({ p: Math.min(7, tracks.length - 1), v: 0, first: true }); // it begins further back and comes to the newest
-  const still = useSettings((s) => motionOf(s) === "off") || matchMedia("(prefers-reduced-motion: reduce)").matches;
-  useLayoutEffect(() => {
-    const s = at.current, sleeves = [...box.current!.children] as HTMLElement[];
-    const draw = () => sleeves.forEach((el, i) => {
-      const [record, sleeve] = el.children as unknown as HTMLElement[];
-      const to = pose(i - s.p, Math.max(-18, Math.min(18, s.v * 1.3)));
-      sleeve.style.transform = to.sleeve;
-      record.style.transform = to.record;
-      record.style.opacity = to.out ? "1" : "0";
-      el.style.zIndex = i === Math.round(s.p) ? "1" : "";
-    });
-    if (still) Object.assign(s, { p: on, v: 0 });
-    draw();
-    let raf = 0, last = 0;
-    const step = (now: number) => {
-      const dt = Math.min(0.032, last ? (now - last) / 1000 : 0.008);
-      last = now;
-      for (let k = 0; k < 4; k++) {
-        s.v += ((on - s.p) * 170 - s.v * 21) * (dt / 4);
-        s.p += s.v * (dt / 4);
-      }
-      if (Math.abs(on - s.p) < 0.002 && Math.abs(s.v) < 0.02) return Object.assign(s, { p: on, v: 0 }), draw();
-      draw();
-      raf = requestAnimationFrame(step);
-    };
-    const wait = setTimeout(() => {
-      s.first = false;
-      if (s.p !== on) raf = requestAnimationFrame(step);
-    }, s.first && !still ? 380 : 0); // once they have risen
-    return () => (clearTimeout(wait), cancelAnimationFrame(raf));
-  }, [on, tracks, still]);
-  return box;
-}
-
-/** What you played last, standing in a crate. Move over the sleeves to flick through them. */
-export function Crate({ tracks }: { tracks: Track[] }) {
-  const [at, setAt] = useState(0);
-  const on = Math.min(at, tracks.length - 1), now = tracks[on];
-  const box = useFlick(on, tracks);
-  const play = (t: Track) => usePlayer.getState().playTrack(t);
-  return (
-    <section className="hm-crate" aria-label="Played last">
-      <div ref={box} onContextMenu={(e) => useMenu.getState().show(e, trackMenu(now))}>
-        {tracks.map((t, i) => (
-          <button key={t.id} style={{ "--i": i } as CSSProperties} aria-label={`${t.title}, ${t.artists.map((a) => a.name).join(", ")}`} onPointerEnter={() => setAt(i)} onFocus={() => setAt(i)} onClick={() => play(t)}><i /><Art src={t.thumb} /></button>
-        ))}
-      </div>
-      <p className="ellipsis"><span key={now.id}><b>{now.title}</b> {now.artists.map((a) => a.name).join(", ")}</span></p>
-    </section>
-  );
-}
-
 /** The hours of a day around a clock, midnight at the top, longer the more you listened. */
 export const Clock = ({ hours }: { hours: number[] }) => {
   const max = Math.max(1, ...hours), now = new Date().getHours();
@@ -216,9 +163,8 @@ export const hourName = (h: number) => new Date(2026, 0, 1, h).toLocaleTimeStrin
 export function Summary() {
   const { plays, known } = useLibrary();
   const go = useNav((s) => s.go);
-  const { minutes, hours, days } = lastWeek(plays, known);
+  const [{ minutes, hours, days }, run] = useMemo(() => [lastWeek(plays, known), streak(plays)] as const, [plays, known]);
   const most = Math.max(1, ...days.map((d) => d.plays));
-  const run = stats(plays, known).streak;
   return (
     <button className="hm-sum" title="All your stats" onClick={() => go({ name: "stats" })}>
       <Clock hours={hours} />

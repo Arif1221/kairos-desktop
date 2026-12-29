@@ -6,11 +6,12 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { rowsNear } from "../lib/rowsNear";
 
 const ENOUGH = 80; // shorter lists are cheap: draw them whole
+const FIRST = 24; // of a longer one, until it's known how many fit
 
 /** Put `ref` and `style` on the element that holds the rows (data-row={i}, all the same height), and draw from..to. `keep` stays drawn; `start` is the row it opens at. */
 export function useRows(count: number, keep?: number, start?: number) {
   const ref = useRef<HTMLDivElement>(null);
-  const [near, setNear] = useState({ from: 0, to: ENOUGH, height: 0 });
+  const [near, setNear] = useState({ from: 0, to: FIRST, height: 0 });
   const long = count > ENOUGH;
 
   useLayoutEffect(() => {

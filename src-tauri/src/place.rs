@@ -27,6 +27,8 @@ pub fn restore(app: &App) -> tauri::Result<()> {
             w.maximize()?;
         }
     }
+    // The normal Interface size (ZOOM in App.tsx), before anything shows, so the opening never shrinks.
+    w.set_zoom(0.9)?;
     w.show()?;
     w.set_focus()?;
     // Windows doesn't tell when another window comes to lie over this one.

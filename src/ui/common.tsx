@@ -453,10 +453,10 @@ export function TrackList({ tracks, showAlbum = true, showArt = true, numbered =
   };
   return (
     <div className={`tracklist ${showAlbum ? "with-album" : ""}`} role="list" data-list data-long={rows.long || undefined} ref={rows.ref} style={rows.style}>
-      {tracks.slice(rows.from, rows.to).map((t, n) => {
+      {tracks.slice(rows.from, rows.to).map((t, n, shown) => {
         const i = rows.from + n;
         return (
-          <TrackRow key={`${t.id}-${i}`} t={t} i={i} count={tracks.length} current={t.id === current} playing={t.id === current && playing} picked={picked?.(i)}
+          <TrackRow key={shown.findIndex((x) => x.id === t.id) === n ? t.id : `${t.id}-${i}`} t={t} i={i} count={tracks.length} current={t.id === current} playing={t.id === current && playing} picked={picked?.(i)}
             mark={mark(i)} showAlbum={showAlbum} showArt={showArt} numbered={numbered} note={note?.(t)} movable={!!onMove} away={cut && !isLocalId(t.id) && !saved[t.id] && !videos[t.id]} act={act} />
         );
       })}

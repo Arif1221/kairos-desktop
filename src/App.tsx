@@ -12,7 +12,8 @@ import { checkForUpdate } from "./lib/updates";
 import { toast } from "./ui/toast";
 import { colourless, cover, deep, grain, mix, pastel, readCover, tune, vivid, type Cover, type RGB } from "./theme/accent";
 import { picture } from "./lib/picture";
-import { useFly, useFull, useMood, useNav, usePanel, type Route } from "./ui/nav";
+import { Aside, openPanel } from "./ui/aside";
+import { useFly, useFull, useMood, useNav, useSide, type Route } from "./ui/nav";
 import { AskLayer, MenuLayer, useMenu } from "./ui/common";
 import { ErrorBoundary } from "./ui/ErrorBoundary";
 import { Downloads } from "./ui/downloads";
@@ -30,7 +31,7 @@ import { News, Tour } from "./ui/welcome";
 import { Zen } from "./ui/zen";
 import { useZen } from "./player/mood";
 import { MiniVideo, wholeScreen } from "./ui/video";
-import { NowPlaying, PlayerBar, SleevePanel, TitleBar, Toasts, TopBar } from "./ui/shell";
+import { NowPlaying, PlayerBar, TitleBar, Toasts, TopBar } from "./ui/shell";
 import { Sidebar, SideGrip } from "./ui/sidebar";
 
 
@@ -162,7 +163,8 @@ function useTheme() {
 
 if (typeof document !== "undefined") document.documentElement.style.setProperty("--grain", grain());
 
-const ZOOM = { s: 0.9, m: 1, l: 1.12, xl: 1.25 };
+/** Normal is also set in place.rs, so the window opens at it. */
+const ZOOM = { s: 0.8, m: 0.9, l: 1, xl: 1.15 };
 
 /** Interface size, and keeping the screen on while you read along or listen. */
 function useWindow() {
@@ -190,11 +192,11 @@ function useWindow() {
   }, [wanted]);
 }
 
-/** True when there's room for Sleeve's side panel. The same width as the styles' small-window rules. */
+/** True when there's room for the side menu and the full player. The same width as the styles' small-window rules. */
 function useWide() {
-  const [wide, setWide] = useState(() => matchMedia("(min-width: 1101px)").matches);
+  const [wide, setWide] = useState(() => matchMedia("(min-width: 1181px)").matches);
   useEffect(() => {
-    const m = matchMedia("(min-width: 1101px)");
+    const m = matchMedia("(min-width: 1181px)");
     const on = () => setWide(m.matches);
     m.addEventListener("change", on);
     return () => m.removeEventListener("change", on);
@@ -222,7 +224,8 @@ function useShortcuts() {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "b") {
         e.preventDefault();
         const s = useSettings.getState();
-        if (s.side === "rail" && s.template !== "sleeve") return useFly.setState((f) => ({ open: !f.open }));
+        if (s.template === "sleeve") return; // its menu runs along the top
+        if (s.side === "rail") return useFly.setState((f) => ({ open: !f.open }));
         return s.set({ sideMini: !s.sideMini });
       }
       if (typing) {
@@ -261,13 +264,11 @@ function useShortcuts() {
           break;
         case "l":
         case "L":
-          usePanel.setState({ shown: true });
-          p.patch(p.nowOpen && p.panel === "lyrics" ? { nowOpen: false } : { nowOpen: true, panel: "lyrics" });
+          openPanel("lyrics");
           break;
         case "q":
         case "Q":
-          usePanel.setState({ shown: true });
-          p.patch(p.nowOpen && p.panel === "queue" ? { nowOpen: false } : { nowOpen: true, panel: "queue" });
+          openPanel("queue");
           break;
         case "e":
         case "E":
@@ -331,15 +332,12 @@ export default function App() {
   const playing = usePlayer((s) => s.queue[s.index]?.id);
   const template = useSettings((s) => s.template);
   const wide = useWide();
-  // Sleeve keeps the player on the left all the time, so it has no bar and no separate full player.
-  // A video over the whole player has its own controls, so the panel steps aside for it.
-  const watching = useVideo((s) => s.theater && !!shownVideo(playing)(s)) && nowOpen;
   const sideMini = useSettings((s) => s.sideMini);
   const sideWidth = useSettings((s) => s.sideWidth);
-  const panelWidth = useSettings((s) => s.panelWidth);
   const side = useSettings((s) => s.side);
   const rail = template !== "sleeve" && (sideMini || !wide || side === "rail");
-  const split = template === "sleeve" && wide && !watching && !sideMini;
+  const opened = useSide((s) => s.open);
+  const beside = template === "studio" && playing ? opened : null;
   const full = useFull((f) => f.on);
   useEffect(() => {
     if (!full) return;
@@ -407,24 +405,28 @@ export default function App() {
     usePlayer.getState().patch({ nowOpen: false });
   }, [route]);
   return (
-    <div className={`app ${split ? "split" : ""} ${rail ? "rail" : ""} ${wide ? "" : "narrow"} ${nowOpen ? "now" : ""} ${leaving ? "leaving" : ""} ${full ? "fs" : ""} ${sideWidth < 232 ? "slim" : ""}`} style={{ "--side-w": `${sideWidth}px`, "--panel-w": panelWidth ? `min(${panelWidth}px, 44vw)` : "clamp(300px, 27vw, 400px)" } as CSSProperties} onContextMenu={(e) => e.preventDefault()}>
+    <div className={`app ${beside ? "sided" : ""} ${rail ? "rail" : ""} ${wide ? "" : "narrow"} ${nowOpen ? "now" : ""} ${leaving ? "leaving" : ""} ${full ? "fs" : ""} ${sideWidth < 232 ? "slim" : ""}`} style={{ "--side-w": `${sideWidth}px` } as CSSProperties} onContextMenu={(e) => e.preventDefault()}>
       <div className="backdrop" aria-hidden="true"><Drawn /></div>
       <TitleBar />
       <Sidebar rail={rail} wide={wide} />
       <TopBar />
-      {split && <SleevePanel />}
-      {wide && <SideGrip split={split} />}
+      {wide && <SideGrip />}
       <main className="main" data-way={way} ref={main}>
         <ErrorBoundary key={JSON.stringify(route)} label="This page">
           <Page route={route} />
         </ErrorBoundary>
       </main>
-      {(nowOpen || leaving) && (
-        <ErrorBoundary label="Now Playing" onClose={() => usePlayer.getState().patch({ nowOpen: false })}>
-          <NowPlaying split={split} wide={wide} />
+      {beside && (
+        <ErrorBoundary label="The sidebar" onClose={() => useSide.setState({ open: null })}>
+          <Aside open={beside} />
         </ErrorBoundary>
       )}
-      {!split && <PlayerBar />}
+      {(nowOpen || leaving) && (
+        <ErrorBoundary label="Now Playing" onClose={() => usePlayer.getState().patch({ nowOpen: false })}>
+          <NowPlaying wide={wide} />
+        </ErrorBoundary>
+      )}
+      <PlayerBar />
       <MiniVideo />
       <BeatBackdrop />
       <WindowPet />

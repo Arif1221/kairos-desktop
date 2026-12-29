@@ -1,3 +1,4 @@
+import { dayline, songsBy, streak } from "../src/library/insights.ts";
 import { BREATHS, breathAt, focusAt, PLANS } from "../src/player/zenTime.ts";
 import { AIRS, ASIDE, cleanMood, heard, hearing, KINDS, likest, moodName, MOODS, RECORDED, renew, ring, savedAside, SOUND_IDS, SPACES, under, wear, zenTurn } from "../src/player/sounds.ts";
 import { around, calmStorage } from "../src/player/keep.ts";
@@ -456,4 +457,27 @@ test("your saved mixes", () => {
   assert.equal(likest({ murmur: 70 }), "Late café");
   assert.deepEqual(renew({ window: 60 }), { rain: 60 });
   assert.deepEqual(cleanMood({ mixes: { ...mixes, "Rainy day": mixes.Den, None: { mix: {} }, Odd: null, Far: { mix: { waves: 500 }, scene: "Moon" } } }), { mixes: { ...mixes, Far: { mix: { waves: 100 }, scene: "Seaside" } } });
+});
+
+test("an artist's last songs, and days in a row", () => {
+  const t = (id: string, by: string) => ({ id, title: id, artists: [{ name: by, id: by }] });
+  const known = { a: t("a", "x"), b: t("b", "y"), c: t("c", "x") }, day = 86_400_000, now = new Date(2026, 5, 20, 12).getTime();
+  const plays = [["a", 6], ["c", 3], ["a", 2], ["gone", 2], ["b", 1], ["a", 1], ["a", 1]].map(([id, back]) => ({ id: id as string, at: now - Number(back) * day }));
+  assert.deepEqual(songsBy("x", plays, known, [t("d", "x"), t("a", "x"), t("e", "y")]).map((s) => s.id), ["a", "c", "d"]);
+  assert.deepEqual(songsBy("x", plays, known, [t("d", "x")], 2).map((s) => s.id), ["a", "c"]);
+  assert.equal(streak(plays, now), 3, "nothing yet today");
+  assert.equal(streak([...plays, { id: "b", at: now }], now), 4);
+  assert.equal(streak(plays, now + 2 * day), 0);
+  assert.equal(streak([], now), 0);
+});
+
+test("records stand on the ruler by the day they were last played", () => {
+  const on = (d: number, h: number) => new Date(2026, 11, d, h).getTime();
+  const plays = [{ id: "c", at: on(20, 9) }, { id: "a", at: on(26, 8) }, { id: "b", at: on(28, 9) }, { id: "a", at: on(28, 23) }];
+  const { days, spots, last, count } = dayline([{ id: "a" }, { id: "b" }, { id: "c" }, { id: "never" }], plays, on(29, 12));
+  assert.deepEqual(days, [on(28, 0), on(20, 0)]);
+  assert.deepEqual(spots, [0, 0.5, 1, 1.5]); // one without a time goes with the one before it
+  assert.equal(last.get("a"), on(28, 23));
+  assert.equal(count.get("a"), 2);
+  assert.deepEqual(dayline([{ id: "never" }], [], on(29, 12)).days, [on(29, 0)]);
 });

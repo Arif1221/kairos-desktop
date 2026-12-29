@@ -39,6 +39,12 @@
   --winbtns: 338px;          /* the room they take on the right */
   --bar-h: 80px;
   --pad: 32px;
+  /* One scale for every look and page: page titles, lists and artists, section names; buttons and fields; songs. */
+  --h-page: clamp(28px, 2.7vw, 42px);
+  --h-list: clamp(32px, 4.2vw, 68px);
+  --h-sec: 19px;
+  --ctl: 40px;
+  --row: 52px;
   --out: cubic-bezier(0.2, 0.8, 0.2, 1);
   --font: "Urbanist Variable", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   color-scheme: light;
@@ -66,9 +72,9 @@
 /* More of the cover shows, so quiet text needs more weight to stay readable. */
 [data-blur="soft"], [data-blur="strong"], [data-back="drawn"] { --mut: 0.92; }
 
-[data-template="studio"] { --r: 8px; --r-lg: 12px; --top-h: 58px; --bar-h: 88px; --pad: 30px; --font: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
+[data-template="studio"] { --r: 6px; --r-lg: 8px; --font: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
 [data-template="sleeve"] { --r: 10px; --r-lg: 14px; }
-[data-template="marquee"] { --r: 12px; --r-lg: 18px; --top-h: 68px; --bar-h: 88px; --pad: 40px; }
+[data-template="marquee"] { --r: 12px; --r-lg: 18px; --top-h: 62px; --bar-h: 80px; --pad: 36px; }
 
 /* Settings > Look can replace what the layout picked */
 [data-corners="square"] { --r: 0px; --r-lg: 0px; }
@@ -138,13 +144,16 @@ h2 { font-size: 20px; font-weight: 650; line-height: 1.25; }
 .now > .main, .now > .sidebar, .now > .topbar { opacity: 0; visibility: hidden; transition: opacity 0.17s ease, scale 0.6s var(--out), translate 0.6s var(--out), visibility 0s 0.6s; }
 /* The page sinks into the background, which comes nearer; closing the player brings it back up. */
 .now > .main { scale: 0.93; }
-.app:not(.split).now > .sidebar { translate: -36px 0; }
-.app:not(.split).now > .topbar { translate: 0 -20px; }
-.app:not(.split) > .backdrop { transition: transform 1.3s cubic-bezier(0.16, 1, 0.3, 1); }
-.app:not(.split).now > .backdrop { transform: scale(1.07); }
+.app.now > .sidebar { translate: -36px 0; }
+.app.now > .topbar { translate: 0 -20px; }
+/* Of a drawn one only the picture grows: the whole of it, with the shade over it, was put together again for every frame of
+   anything that moves, which took two in three frames from the lyrics. */
+.app > .backdrop:not(:has(.drawn)), .app > .backdrop .drawn canvas { transition: transform 1.3s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.6s ease; }
+.app.now > .backdrop:not(:has(.drawn)), .app.now > .backdrop .drawn canvas { transform: scale(1.07); }
 .leaving > :is(.main, .sidebar, .topbar) { transition-delay: 0.14s; }
 .leaving > .playerbar { animation: fade-in 0.2s ease 0.26s backwards; }
 [data-motion="off"] .app > :is(.main, .sidebar, .topbar, .backdrop) { transition: none; scale: none; translate: none; transform: none; }
+[data-motion="off"] .app > .backdrop .drawn canvas { transform: none; transition: none; }
 
 /* Sleeve: the menu runs along the top */
 [data-template="sleeve"] .app { grid-template-columns: auto minmax(0, 1fr); }
@@ -153,31 +162,23 @@ h2 { font-size: 20px; font-weight: 650; line-height: 1.25; }
 [data-template="sleeve"] .brand .lbl { display: none; }
 [data-template="sleeve"] .topbar { justify-content: flex-end; padding-left: 16px; }
 [data-template="sleeve"] .sidebar .nav-item { width: auto; padding: 0 10px; height: 38px; margin: 0; }
-/* Only the open page shows its name; the rest are icons with tooltips. */
-[data-template="sleeve"] .nav-item:not(.on) .lbl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+/* With little room only the open page shows its name; the rest are icons with tooltips. */
+[data-template="sleeve"] .narrow .nav-item:not(.on) .lbl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 /* A row of icons only has room for the main places. The rest is in Library, and shows here while you're on it. */
 [data-template="sleeve"] .nav-item.extra:not(.on, :has(.nav-count)) { display: none; }
 [data-template="sleeve"] .topbar :is(.icon-btn.round:disabled, kbd) { display: none; }
 [data-template="sleeve"] .brand { padding: 0 8px 0 0; }
 [data-template="sleeve"] .update-note { position: fixed; right: 20px; bottom: calc(var(--bar-h) + 16px); z-index: 60; width: 240px; }
 
-/* Sleeve with room for its panel */
-.app.split { grid-template-columns: var(--panel-w) auto minmax(0, 1fr) !important; grid-template-rows: var(--top-h) minmax(0, 1fr); }
-.split .sidebar { grid-column: 2; }
-.split .topbar { grid-column: 3; }
-.split .main, .split > .crash { grid-column: 2 / -1 !important; grid-row: 2; }
-/* Lyrics and the queue take the place of the navigation too; closing them brings it back. */
-.split .nowplaying { grid-column: 2 / -1 !important; grid-row: 1 / -1; }
-.split { --bar-h: 0px; }
 /* Everything that is the player: white on the cover's own colours. --veil is worked out per cover so white always reads.
    In the light theme only a video looks like this; the rest keeps the theme's own colours. */
 /* Only the parts on screen: recolouring the hidden page as well made opening the player stutter. */
-:where(:root:not([data-theme="light"]) :is(.sleeve, .playerbar, .app.now > :is(.titlebar, .nowplaying, .board, .menu, .toasts), .app.leaving > .nowplaying)),
+:where(:root:not([data-theme="light"]) :is(.playerbar, .app.now > :is(.titlebar, .nowplaying, .board, .menu, .toasts), .app.leaving > .nowplaying)),
 :where(.app:has(> .watch) > :is(.titlebar, .nowplaying, .board, .menu, .toasts)) {
   --text: 255 255 255; --mut: 0.9; --muted: 255 255 255 / var(--mut); --accent: 255 255 255; --accent-fill: 255 255 255; --line: 255 255 255 / 0.2; --hover: 255 255 255 / 0.12; --card: 0 0 0; --card-a: 0.3; --ink: 255 255 255; --ink-on: 20 20 20; --pop: 54 54 60;
   color: rgb(var(--text)); color-scheme: dark;
 }
-.sleeve, .playerbar, .backdrop::after {
+.playerbar, .backdrop::after {
   background: var(--grain) center / 128px, linear-gradient(var(--shift), var(--shift)), linear-gradient(rgb(var(--scrim) / var(--veil)), rgb(var(--scrim) / var(--veil))), var(--cover-player) center / cover, rgb(var(--panel));
 }
 /* Fades in under the open player. Only its opacity changes. */
@@ -188,16 +189,16 @@ h2 { font-size: 20px; font-weight: 650; line-height: 1.25; }
 .drawn, .drawn canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .drawn canvas { object-fit: cover; transition: opacity 0.6s ease; }
 [data-back="drawn"] .app:not(:has(> .watch)) > .backdrop::after { background: linear-gradient(transparent 58%, rgb(var(--bg) / 0.86) 88%); } /* the title and buttons stay readable */
-[data-back="drawn"]:not([data-template="marquee"]) :is(.sleeve, .app:not(.now) > .playerbar) { background: rgb(var(--bg) / 0.72); }
+[data-back="drawn"]:not([data-template="marquee"]) :is(.app:not(.now) > .playerbar) { background: rgb(var(--bg) / 0.72); }
 /* The side menu and the bars let the drawing through, under a thin wash of the page's colour for their text. */
 [data-back="drawn"] { --wash: linear-gradient(rgb(var(--bg) / 0.5) 0 0); }
 [data-back="drawn"]:not([data-template="marquee"]) .app:not(.now) > .sidebar:not(.sd-rail) { background: var(--wash); }
 [data-back="drawn"][data-template="sleeve"] .app > .sidebar { background: none !important; }
 /* Words right on a drawing get a soft edge in the page's colour, so they read on its brightest spots too. */
-[data-back="drawn"] .app > :is(.sidebar, .topbar, .playerbar, .sleeve), [data-back="drawn"] .main :is(h1, h2, .t-title, .t-artists, .card-title, .card-sub, .muted, .fine, .setting-note, .greeting, .link) { text-shadow: 0 0 2px rgb(var(--bg) / 0.9), 0 0 9px rgb(var(--bg) / 0.75); }
+[data-back="drawn"]:not([data-template="studio"]) .app > :is(.sidebar, .topbar, .playerbar), [data-back="drawn"]:not([data-template="studio"]) .main :is(h1, h2, .t-title, .t-artists, .card-title, .card-sub, .muted, .fine, .setting-note, .greeting, .link) { text-shadow: 0 0 2px rgb(var(--bg) / 0.9), 0 0 9px rgb(var(--bg) / 0.75); }
 [data-back="drawn"] .main :is(.current, .btn, .chip, .seg, .mq-hero, .artist-hero) :is(*), [data-back="drawn"] :is(.btn, .chip, .seg, .on, .sd-heart, .mq-hero, .artist-hero) { text-shadow: none !important; }
 [data-back="drawn"] .s-card { background: rgb(var(--pop) / 0.8); }
-[data-theme="black"] :is(.sleeve, .playerbar) { box-shadow: inset 0 0 0 1px rgb(var(--line)); }
+[data-theme="black"] .playerbar { box-shadow: inset 0 0 0 1px rgb(var(--line)); }
 .s-slide { display: flex; align-items: center; gap: 14px; width: min(320px, 100%); font-variant-numeric: tabular-nums; }
 .s-slide b { width: 48px; font-size: 14px; font-weight: 600; }
 .s-row .s-slide b { display: none; } /* the row has its name */
@@ -213,17 +214,6 @@ h2 { font-size: 20px; font-weight: 650; line-height: 1.25; }
 .s-slide input[type="range"]::-webkit-slider-runnable-track { height: 8px; }
 .s-slide input[type="range"]::-webkit-slider-thumb { width: 20px; height: 20px; margin-top: -6px; opacity: 1; background: #fff; border: 5px solid rgb(var(--accent)); box-shadow: 0 1px 5px rgb(0 0 0 / 0.4); }
 .s-slide span { min-width: 58px; padding: 5px 8px; border-radius: 9px; text-align: center; font-size: 14px; font-weight: 600; background: rgb(var(--text) / calc(0.09 * var(--up))); }
-.sleeve {
-  grid-column: 1; grid-row: 1 / -1; min-height: 0; overflow-y: auto; scrollbar-width: none;
-  display: flex; flex-direction: column; gap: 16px; padding: 16px 28px;
-  /* The same slice of the picture as the full window shows, so opening the player has no seam. */
-  background-size: 128px, auto, auto, max(100vw, 100vh) max(100vw, 100vh), auto; background-position: 0 0, 0 0, 0 0, 0 50%, 0 0;
-}
-.sleeve::-webkit-scrollbar { display: none; }
-.sleeve > * { flex: none; }
-.sleeve { --room: 400px; }
-.sleeve:has(.seek-pet) { --room: 438px; }
-.sleeve .cover { width: min(100%, max(150px, 100vh - var(--room))); }
 
 /* ---- light theme ---- */
 [data-theme="light"] .kbw.key { color: rgb(var(--accent)); }
@@ -232,7 +222,6 @@ h2 { font-size: 20px; font-weight: 650; line-height: 1.25; }
 [data-theme="light"] .nav-pill { background: rgb(var(--card) / 0.86); box-shadow: 0 1px 3px rgb(0 0 0 / 0.1); }
 [data-theme="light"] .playerbar { box-shadow: 0 -1px rgb(var(--line)); }
 [data-theme="light"] .playerbar .play-btn { background: rgb(var(--accent)); color: #fff; }
-[data-theme="light"] :is(.sleeve, .split .nowplaying) { box-shadow: none; }
 [data-theme="light"] :is(.menu, .search-hints) { box-shadow: 0 10px 30px rgb(0 0 0 / 0.14); }
 
 /* ---- menu ---- */
@@ -352,7 +341,7 @@ button, .card, .qp { -webkit-tap-highlight-color: transparent; }
 .page > :nth-child(2) { animation-delay: 0.035s; }
 .page > :nth-child(3) { animation-delay: 0.07s; }
 .page > :nth-child(n + 4) { animation-delay: 0.1s; }
-.greeting { font-size: 30px; font-weight: 700; }
+.greeting { font-size: var(--h-page); font-weight: 700; }
 .greeting b { font-weight: inherit; }
 .greeting-box { display: flex; flex-direction: column; gap: 4px; }
 .home-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 24px; }
@@ -417,16 +406,12 @@ button, .card, .qp { -webkit-tap-highlight-color: transparent; }
 .t-title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .t-artists, .t-album { color: rgb(var(--muted)); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-[data-template="studio"] .carousel { grid-auto-columns: 148px; gap: 16px; }
-[data-template="studio"] .page { gap: 28px; }
 
 /* ---- song lists ---- */
 .tracklist { display: flex; flex-direction: column; margin: 0 -8px; }
 .track, .qrow { contain: content; } /* a change in one row redraws only that row */
-.track { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 5px 8px; border-radius: var(--r); min-height: 54px; }
+.track { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 4px 8px; border-radius: var(--r); min-height: var(--row); }
 .tracklist.with-album .track { grid-template-columns: 36px minmax(0, 4fr) minmax(0, 3fr) auto; }
-[data-template="studio"] .track { min-height: 46px; padding-block: 3px; }
-[data-template="studio"] .t-art { width: 36px; }
 [data-template="sleeve"] .track + .track { box-shadow: inset 0 1px rgb(var(--line)); }
 .t-num { position: relative; display: grid; place-items: center; height: 34px; color: rgb(var(--muted)); font-variant-numeric: tabular-nums; }
 .row-play { position: absolute; inset: 0; display: grid; place-items: center; color: rgb(var(--text)); opacity: 0; }
@@ -451,7 +436,6 @@ button, .card, .qp { -webkit-tap-highlight-color: transparent; }
 .hero > .mq-soft { z-index: -1; opacity: 0.55; mask-image: linear-gradient(#000 40%, transparent); }
 .hero + .description-box .folded { -webkit-line-clamp: 2; }
 .hero-art { width: 208px; }
-[data-template="studio"] .hero-art { width: 168px; }
 .hero-text { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .hero h1, .artist-hero h1 { font-size: 40px; line-height: 1.08; padding-bottom: 0.06em; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .eyebrow { font-size: 13px; color: rgb(var(--muted)); }
@@ -588,13 +572,14 @@ button, .card, .qp { -webkit-tap-highlight-color: transparent; }
 .sw-marquee i:nth-child(1) { inset: 0 0 38% 0; background: linear-gradient(100deg, #4b2550, #e2745a 60%, #ffc066); }
 .sw-marquee i:nth-child(2) { inset: 0 80% 0 0; background: rgb(20 10 16 / 0.55); }
 .sw-marquee i:nth-child(3) { left: 27%; right: -6%; top: 48%; height: 30%; background: repeating-linear-gradient(90deg, #ffb865 0 20%, transparent 20% 25%, #6b3a86 25% 45%, transparent 45% 50%); border-radius: 3px; }
-.sw-sleeve i:nth-child(1) { inset: 0 66% 0 0; background: #8f2f20; }
-.sw-sleeve i:nth-child(2) { left: 6%; top: 14%; width: 22%; aspect-ratio: 1; background: #f0b13c; }
-.sw-sleeve i:nth-child(3) { left: 40%; right: 6%; top: 22%; height: 34%; background: repeating-linear-gradient(90deg, #b9b9b4 0 28%, transparent 28% 36%); }
+.sw-sleeve i:nth-child(1) { left: 6%; right: 40%; bottom: 12%; height: 13%; border-radius: 2px; background: #f2efe9; }
+.sw-sleeve i:nth-child(2) { left: 26%; top: 14%; height: 52%; aspect-ratio: 1; background: linear-gradient(#e8764a, #f0b13c); box-shadow: 9px 0 0 -3px #0c0b0e; }
+.sw-sleeve i:nth-child(3) { left: 63%; right: 0; top: 20%; height: 42%; background: repeating-linear-gradient(90deg, #4f7f8f 0 24%, transparent 24% 32%); }
 .sw-studio { background: #1a1a1b; }
-.sw-studio i:nth-child(1) { inset: 6% 3% 22% 22%; border-radius: 5px; background: #2b2b2d; }
-.sw-studio i:nth-child(2) { inset: 83% 3% 5% 3%; border-radius: 4px; background: #f0b13c; }
-.sw-studio i:nth-child(3) { left: 28%; right: 9%; top: 16%; height: 52%; background: repeating-linear-gradient(#5a5a5e 0 8%, transparent 8% 22%); }
+.sw-studio i:nth-child(1) { inset: 22% 0 0 24%; border-radius: 5px 0 0; background: #2b2b2d; }
+.sw-studio i:nth-child(2) { left: 42%; right: 24%; top: 6%; height: 10%; border-radius: 3px; background: #f0b13c; }
+.sw-studio i:nth-child(3) { left: 5%; width: 14%; top: 10%; height: 60%; background: repeating-linear-gradient(#5a5a5e 0 7%, transparent 7% 20%); }
+.sw-studio::after { content: ""; position: absolute; left: 30%; right: 5%; top: 36%; height: 40%; background: repeating-linear-gradient(90deg, #6b6b70 0 26%, transparent 26% 33%); }
 .scene-pick { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .scene-pick button { display: flex; flex-direction: column; gap: 6px; padding: 8px; border-radius: var(--r-lg); border: 2px solid transparent; text-align: left; }
 .scene-pick button:hover { background: rgb(var(--hover)); }
@@ -624,7 +609,6 @@ input[type="range"]:is(:hover, :focus-visible)::-webkit-slider-thumb { opacity: 
 .play-btn.busy { animation: pulse 1s ease-in-out infinite; }
 .seek { display: flex; align-items: center; gap: 8px; width: 100%; max-width: 620px; }
 .time { font-size: 12px; color: rgb(var(--muted)); font-variant-numeric: tabular-nums; min-width: 40px; text-align: center; }
-[data-template="studio"] .pb-center { flex-direction: row; gap: 12px; }
 
 /* ---- full player ---- */
 .nowplaying { --art: clamp(220px, 100vh - 356px, 600px); position: relative; isolation: isolate; min-height: 0; overflow: clip; display: flex; flex-direction: column; padding: 0 var(--pad) 20px; animation: open 0.5s var(--out); }
@@ -643,8 +627,6 @@ input[type="range"]:is(:hover, :focus-visible)::-webkit-slider-thumb { opacity: 
 .cover-record.still .np-art { animation-play-state: paused; }
 [data-motion="off"] .cover-record .np-art { animation: none; }
 .visualiser { position: absolute; z-index: -1; left: 0; bottom: 0; width: 100%; height: 42%; pointer-events: none; }
-/* Beat effects swell the backdrop; Sleeve's panel paints its own slice of it, so the seam must stay put. */
-.split .backdrop { transform-origin: clamp(300px, 27vw, 400px) 50%; }
 .np-meta { display: flex; align-items: center; gap: 12px; }
 .np-meta .t-text { flex: 1; }
 .np-meta h1 { font-size: 24px; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -662,14 +644,11 @@ input[type="range"]:is(:hover, :focus-visible)::-webkit-slider-thumb { opacity: 
 .tool:hover { background: rgb(var(--hover)); color: rgb(var(--text)); }
 .tool.on { background: rgb(var(--hover)); }
 .np-right { min-width: 0; min-height: 0; padding-top: 48px; display: flex; flex-direction: column; gap: 12px; }
-.nowplaying.focus .np-body, .beside .np-body { grid-template-columns: minmax(0, 1fr); }
-/* Beside Sleeve's panel, which has the cover, controls and the Lyrics / Up next switch */
-.beside .np-body { display: flex; flex-direction: column; gap: 0; }
-.beside .np-right { flex: 1; }
+.nowplaying.focus .np-body { grid-template-columns: minmax(0, 1fr); }
 /* The player has its own controls, so the bar only stays for focused lyrics. */
-.app:not(.split) > .nowplaying:not(.focus) { grid-row: 1 / -1; }
-.app:not(.split, .leaving):has(> .nowplaying:not(.focus, [data-coming])) > .playerbar { display: none; }
-.app:not(.split):has(> .nowplaying[data-coming]) > .playerbar { pointer-events: none; animation: np-gone 0.13s ease-out forwards; }
+.app > .nowplaying:not(.focus) { grid-row: 1 / -1; }
+.app:not(.leaving):has(> .nowplaying:not(.focus, [data-coming])) > .playerbar { display: none; }
+.app:has(> .nowplaying[data-coming]) > .playerbar { pointer-events: none; animation: np-gone 0.13s ease-out forwards; }
 
 /* ---- video ---- */
 /* The video over the whole player, with its own controls. */
@@ -753,7 +732,7 @@ input[type="range"]:is(:hover, :focus-visible)::-webkit-slider-thumb { opacity: 
 .dim-bright { --dim: 0.78; }
 .dim-soft { --dim: 0.58; }
 .dim-faint { --dim: 0.34; }
-.lyric { display: block; width: calc(100% / var(--big, 1)); padding: var(--sp) 0; text-align: var(--al); font-size: calc(var(--ls) * 0.8 * var(--lz, 1)); font-weight: 750; line-height: 1.22; letter-spacing: -0.01em; text-wrap: balance; opacity: var(--dim); transform-origin: var(--from) center; transition: opacity 0.5s ease, transform 0.7s var(--soft), translate 0.7s var(--soft); }
+.lyric { display: block; width: calc(100% / var(--big, 1)); padding: var(--sp) 0; text-align: var(--al); font-size: calc(var(--ls) * 0.8 * var(--lz, 1)); font-weight: 750; line-height: 1.22; letter-spacing: -0.01em; text-wrap: balance; opacity: var(--dim); transform-origin: var(--from) center; transition: opacity 0.5s ease, transform 0.7s var(--soft); }
 .lyrics.synced :is(.lyric, .lyr-sub) { translate: 0 calc(var(--side, 0) * var(--room, 0px)); }
 .lyric:hover { opacity: 0.85; }
 .al-center .lyric { margin-inline: auto; }
@@ -767,7 +746,7 @@ input[type="range"]:is(:hover, :focus-visible)::-webkit-slider-thumb { opacity: 
 .lyrics.synced { padding: 0 6%; }
 /* The list cuts off what leaves it, so it reaches past the words: a glow or a swelling word needs the room. */
 .lyrics.synced.al-left, .stage.al-left { margin-left: -36px; padding-left: 36px; }
-.lyric:has(.w) { transition: transform 0.7s var(--soft), translate 0.7s var(--soft); }
+.lyric:has(.w) { transition: transform 0.7s var(--soft); }
 /* A word lifts into place and stays there. One held for long swells and glows until it ends. */
 .lyrics, .stage { --spring: linear(0, 0.105, 0.329, 0.576, 0.787, 0.939, 1.03, 1.07, 1.08, 1.07, 1.05, 1.03, 1.02, 1, 0.997, 0.994, 0.993, 0.994, 0.996, 0.998, 0.999, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1); --soft: linear(0, 0.0502, 0.163, 0.299, 0.435, 0.558, 0.664, 0.75, 0.819, 0.872, 0.911, 0.941, 0.961, 0.976, 0.986, 0.992, 0.997, 0.999, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1); }
 .w { display: inline-block; opacity: 0.5; transform-origin: center 80%; transition: opacity var(--d) ease-out, translate 0.6s var(--soft); }
@@ -791,7 +770,7 @@ input[type="range"]:is(:hover, :focus-visible)::-webkit-slider-thumb { opacity: 
 .lyrics-msg { display: flex; flex-wrap: wrap; gap: 8px; color: rgb(var(--muted)); padding: 40px 0; }
 .lyrics-msg p { flex-basis: 100%; }
 /* Only the lines around the sung one show. All of them come back while you scroll or point at the list. */
-.lyrics.synced :is(.away-3, .away-4) { transition: opacity 0.35s ease, transform 0.7s var(--soft), translate 0.7s var(--soft); }
+.lyrics.synced :is(.away-3, .away-4) { transition: opacity 0.35s ease, transform 0.7s var(--soft); }
 .lyrics.synced:not([data-reading], :hover) .away-3 { opacity: 0.2; }
 .lyrics.synced:not([data-reading], :hover) .away-4 { opacity: 0; }
 .lyrics-source { padding: 18px 0 40px; }
@@ -1024,7 +1003,6 @@ button.time:hover { color: rgb(var(--text)); }
 /* After the opening picture, the window's parts come in around the record (lib/opening.ts sets the class). */
 .intro .app > .backdrop { animation: from-far 1.7s cubic-bezier(0.16, 1, 0.3, 1) backwards; }
 .intro .app > .sidebar { animation: from-left 0.9s var(--out) backwards 0.55s; }
-.intro .app > .sleeve { animation: from-left 0.9s var(--out) backwards 0.45s; }
 .intro .app > .topbar { animation: from-top 0.8s var(--out) backwards 0.7s; }
 .intro .app > .playerbar { animation: from-below 0.9s var(--out) backwards 0.7s; }
 .intro .page > * { animation: from-below 0.9s var(--out) backwards 0.6s; }
@@ -1039,7 +1017,7 @@ button.time:hover { color: rgb(var(--text)); }
 .intro .hm-room > .hm-sleeve { animation: from-right 1s var(--out) backwards 0.4s; }
 .intro .hm-room > :is(.hm-go, .hm-sticker, .hm-who) { animation: hm-stick 0.5s var(--out) backwards 1.15s; }
 .page[data-here] > *, .page[data-here] .hm-out { animation: none; }
-[data-template="sleeve"].intro .app > .sidebar { animation-name: from-top; }
+[data-template="sleeve"].intro .app > .sidebar, [data-template="studio"].intro .app > .playerbar { animation-name: from-top; }
 @keyframes from-far { from { transform: scale(1.14); } }
 @keyframes from-right { from { opacity: 0; transform: translateX(90px); } }
 @keyframes from-left { from { opacity: 0; transform: translateX(-32px); } }
@@ -1068,8 +1046,12 @@ button.time:hover { color: rgb(var(--text)); }
 [data-theme="black"] { --pop-a: 0.72; }
 :is(.menu, .board, .ask, .toast, .search-hints, .sd-fly, .tour-card, .fs > .titlebar) { background: rgb(var(--pop) / var(--pop-a)); backdrop-filter: var(--frost); }
 [data-theme="light"] .ask { --pop-a: 0.93; } /* the page is dimmed under a dialog, which would turn it grey */
-[data-back="drawn"] .app:not(.now) > .playerbar, [data-back="drawn"]:not([data-template="sleeve"]) .app:not(.now) > .sidebar { backdrop-filter: var(--frost); }
-:is(.mq-list, .mq-tools), [data-back="drawn"] .sleeve { backdrop-filter: var(--frost); }
+[data-back="drawn"] .app:not(.now) > .playerbar { backdrop-filter: var(--frost); }
+/* Not the sidebar: only the background is under it, soft already, and frosting all that height again for every frame halved the
+   frame rate of whatever moves on the page. Its colour comes from a tint. */
+[data-back="drawn"]:not([data-template="sleeve"]) .app:not(.now) > .sidebar::before { content: ""; position: absolute; z-index: -1; inset: 0; border-radius: inherit; background: linear-gradient(rgb(var(--accent-fill) / 0.1) 0 0), rgb(var(--pop) / 0.3); pointer-events: none; }
+[data-theme="light"][data-back="drawn"] .app > .sidebar::before { opacity: 0.5; }
+/* Nor the player's own panels: the words on them move, and every step of theirs frosted it all again. */
 /* Performance mode: solid panels, no filters on the lyrics, and everything is there at once. Only what says "wait", and
    the lyrics, may move. */
 [data-lite] :not(.spinner, .busy, .skeleton-page, .looking svg, .lyr-wait, .lyr-wrap *), [data-lite] :not(.lyr-wrap *)::before, [data-lite] :not(.lyr-wrap *)::after { animation: none !important; }
@@ -1224,7 +1206,7 @@ button.time:hover { color: rgb(var(--text)); }
 }
 
 /* ---- small windows ---- */
-@media (max-width: 1100px) {
+@media (max-width: 1180px) {
   :root { --pad: 24px !important; }
   .pb-right :is(.volume, .pb-timer), .search kbd { display: none; }
   .np-body { gap: 32px; }
@@ -1235,6 +1217,11 @@ button.time:hover { color: rgb(var(--text)); }
   .set-nav h1 { flex: 1; }
   .set-nav .search { flex: 0 1 240px; }
   .set-group { display: contents; }
+}
+/* The smallest window with a big interface size: what gives way here is also in the full player and its menu. */
+@media (max-width: 880px) {
+  .playerbar :is(.time, .pb-mini, [data-panel~="moods"], [data-panel~="together"]), .np-dock :is(.volume, .pb-add, [aria-label="Add to playlist"]) { display: none; }
+  .nowplaying .np-dock .transport.big { gap: 0; }
 }
 /* The chosen bar stays in sight while you change it. */
 .seek-demo { position: sticky; top: 8px; z-index: 5; flex: none; justify-content: center; min-height: 104px; padding: 16px 28px; border-radius: 16px; background: rgb(var(--pop)); box-shadow: 0 8px 26px rgb(0 0 0 / 0.2); pointer-events: none; }

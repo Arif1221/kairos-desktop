@@ -18,7 +18,7 @@ export const CHOICES = {
   coverShape: ["sleeve", "cover", "framed", "record", "case", "vinyl"],
   playerLayout: ["own", "split", "stage", "cover", "centre"], // the full player: Marquee's, side by side, a big cover, or the queue's covers in a row. "own": what the look comes with
   lyricsSize: ["s", "m", "l", "xl"],
-  lyricsAlign: ["left", "center", "right"],
+  lyricsAlign: ["look", "left", "center", "right"],
   lyricsMotion: ["grow", "wave", "slide", "glow", "fade"], // how the sung line stands out in the scrolling list
   lyricsSpacing: ["tight", "normal", "airy"],
   lyricsNow: ["same", "bit", "big", "huge"], // size of the sung line next to the others
@@ -84,8 +84,7 @@ export type Values = { [K in keyof typeof CHOICES]: Pick<K> } & {
   widget: boolean; // the small player on the desktop
   widgetTop: boolean; // keep it above other windows
   sideWidth: number; // of the menu, in pixels
-  panelWidth: number; // of Sleeve's player panel; 0: fits the window
-  sideMini: boolean; // the side menu as icons; in Sleeve, the player panel put away
+  sideMini: boolean; // the side menu as icons
   hidden: string[]; // menu items turned off
   cacheMb: number; // keep songs you play, up to this size (0 = off)
   videoSubs: boolean; // lyrics as subtitles over the video
@@ -131,7 +130,7 @@ export const DEFAULTS: Values = {
   coverShape: "sleeve",
   playerLayout: "own",
   lyricsSize: "m",
-  lyricsAlign: "center",
+  lyricsAlign: "look",
   lyricsMotion: "grow",
   lyricsSpacing: "normal",
   lyricsNow: "big",
@@ -181,14 +180,13 @@ export const DEFAULTS: Values = {
   widgetLook: "card",
   widgetTop: true,
   sideWidth: SIDE.usual,
-  panelWidth: 0,
   sideMini: false,
   hidden: [],
   cacheMb: 1024,
   videoSubs: true,
   subBox: false,
   videoMini: true,
-  videoHeight: 1080,
+  videoHeight: 720,
   dlSound: "high",
   autoBackup: "weekly",
   dlAsk: true,
@@ -230,7 +228,6 @@ export function clean(raw: Record<string, unknown>): Partial<Values> {
       : k === "country" ? typeof v === "string" && /^([A-Z]{2})?$/.test(v)
       : k === "fade" ? typeof v === "number" && v >= 0 && v <= 12
       : k === "sideWidth" ? typeof v === "number" && v >= SIDE.least && v <= SIDE.most
-      : k === "panelWidth" ? v === 0 || (typeof v === "number" && v >= 260 && v <= 640)
       : k === "backBlur" ? typeof v === "number" && v >= 0 && v <= 30
       : k === "backSpeed" ? typeof v === "number" && v >= 0 && v <= 300
       : k === "backDim" ? typeof v === "number" && v >= 10 && v <= 90
@@ -245,6 +242,9 @@ export function clean(raw: Record<string, unknown>): Partial<Values> {
 
 /** The player layout in use, also while you haven't picked one. */
 export const layoutOf = (s: { playerLayout: Values["playerLayout"]; template: Values["template"] }) => (s.playerLayout !== "own" ? s.playerLayout : s.template === "marquee" ? "split" : "stage");
+
+/** Where the lyrics stand, also while you haven't picked it. */
+export const alignOf = (s: { lyricsAlign: Values["lyricsAlign"]; template: Values["template"] }) => (s.lyricsAlign !== "look" ? s.lyricsAlign : s.template === "studio" ? "left" : "center");
 
 /** Whether a PC with this many processor threads and GB of memory is better off in performance mode. */
 export const weak = (threads: number, gb = 8) => threads <= 4 || gb <= 4;
@@ -261,7 +261,7 @@ type Settings = Values & { set: (patch: Partial<Values>) => void };
 export const useSettings = create<Settings>()(
   persist((set) => ({ ...DEFAULTS, set: (patch) => set(patch) }), {
     name: "kairos.settings.v2",
-    version: 18,
+    version: 20,
     // Version 0 had other templates (Kairos, Meadow, Midnight, Mono). Midnight was always dark.
     // Version 4 took most animals out; clean() gives you another pet instead.
     // Version 5 centres the lyrics; before it "left" was only how they came.
@@ -273,11 +273,12 @@ export const useSettings = create<Settings>()(
     // Version 11: 3D is off until you turn it on, and drawings are clearer. Neither was ever out, so nobody chose them yet.
     // Version 12: backgrounds are blurred by 4 pixels; 2 was how they came.
     // Version 13: every song has its own background; the cover was only how it came.
-    // Version 15: videos come in 1080p again. 14, which was never out, had 4K; before version 3 it was 720p.
     // Version 17: backgrounds are brighter, 15 where 25 was how they came. 16, which was never out, blurred them by 8 pixels.
+    // Version 19: Studio starts its lyrics at the left, and the others in the middle; "center" was only how they came.
+    // Version 20: videos come in 720p; 1080p was how they came, and 4K in 14, which was never out.
     migrate: (old, from) => {
       const s = (old ?? {}) as Record<string, unknown>;
-      return { ...clean(s), ...(from < 13 && s.back === "cover" && { back: "song" }), ...(s.template === "midnight" && { theme: "dark" }), ...((from < 3 && s.videoHeight === 720 || from === 14 && s.videoHeight === 2160) && { videoHeight: 1080 }), ...(from < 10 && s.playerLayout === "stage" && { playerLayout: "own" }), ...(from < 5 && s.lyricsAlign === "left" && { lyricsAlign: "center" }), ...(from < 7 && s.seekScene === "classic" && { seekScene: "glow" }), ...(from < 8 && { seekFx: "notes", seekFxAmount: "few", seekSmooth: "silky" }), ...(from < 9 && { sideWidth: SIDE.usual }), ...(from < 11 && { depth: false }), ...((from < 11 || from < 12 && s.backBlur === 2 || from === 16 && s.backBlur === 8) && { backBlur: 4 }), ...((from < 11 || from < 17 && s.backDim === 25) && { backDim: 15 }), ...(from < 18 && s.coverShape === "cover" && { coverShape: "sleeve" }) } as Settings;
+      return { ...clean(s), ...(from < 13 && s.back === "cover" && { back: "song" }), ...(s.template === "midnight" && { theme: "dark" }), ...((from < 20 && s.videoHeight === 1080 || from === 14 && s.videoHeight === 2160) && { videoHeight: 720 }), ...(from < 10 && s.playerLayout === "stage" && { playerLayout: "own" }), ...((from < 5 && s.lyricsAlign === "left" || from < 19 && s.lyricsAlign === "center") && { lyricsAlign: "look" }), ...(from < 7 && s.seekScene === "classic" && { seekScene: "glow" }), ...(from < 8 && { seekFx: "notes", seekFxAmount: "few", seekSmooth: "silky" }), ...(from < 9 && { sideWidth: SIDE.usual }), ...(from < 11 && { depth: false }), ...((from < 11 || from < 12 && s.backBlur === 2 || from === 16 && s.backBlur === 8) && { backBlur: 4 }), ...((from < 11 || from < 17 && s.backDim === 25) && { backDim: 15 }), ...(from < 18 && s.coverShape === "cover" && { coverShape: "sleeve" }) } as Settings;
     },
   }),
 );

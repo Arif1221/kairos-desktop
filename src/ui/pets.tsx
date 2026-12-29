@@ -341,12 +341,12 @@ export function WindowPet() {
 const between = (n: number, low = 0.03, high = 0.97) => Math.min(high, Math.max(low, n));
 
 /** What it can stand on, best first: the middle cover, the player's bar, the big cover, the bottom bar. */
-const PERCHES = [".deck .cover", ".np-dock", ".np-left .cover", ".sleeve .cover", ".playerbar"];
+const PERCHES = [".deck .cover", ".np-dock", ".np-left .cover", ".playerbar"];
 type Perch = { on: string; left: number; width: number; y: number };
 function perch(): Perch {
   for (const on of PERCHES) {
     const r = document.querySelector(on)?.getBoundingClientRect();
-    if (r?.width) return { on, left: r.left, width: r.width, y: on.endsWith("cover") ? r.bottom : r.top };
+    if (r?.width && r.bottom > 80) return { on, left: r.left, width: r.width, y: on.endsWith("cover") ? r.bottom : r.top };
   }
   return { on: "window", left: 0, width: window.innerWidth, y: window.innerHeight };
 }

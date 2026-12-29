@@ -20,8 +20,7 @@
 .half + .half { position: absolute; inset: 0; transform: rotateY(180deg); }
 .half > * { backface-visibility: hidden; }
 .flat .pose { transform: none; transition: none; }
-.sleeve .cover-cover .pose { transform: none; }
-.no-depth .turn, [data-motion="off"] .turn, .sleeve .cover-cover .turn { transition: none; } /* Sleeve's plain cover melts into the page: it has no edge to turn on */
+.no-depth .turn, [data-motion="off"] .turn { transition: none; }
 
 /* A CD case, and a sleeve whose record comes out while it plays. --d is half its thickness. */
 :is(.cover-case, .cover-vinyl) .pose { --x: -7deg; --y: 30deg; --size: 0.9; }

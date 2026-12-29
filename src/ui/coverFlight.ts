@@ -13,8 +13,7 @@ let settle = 0;
 const pace = (a: number, b: number) => (t: number) => (t ** a) / (t ** a + (1 - t) ** b);
 
 /** The bar's surface on its way to the panel, under everything else in the player. */
-function drawTogether(bar: DOMRect, panel: HTMLElement, desk: HTMLElement, open: boolean) {
-  const to = desk.getBoundingClientRect(), look = getComputedStyle(desk);
+function drawTogether(bar: DOMRect, panel: HTMLElement, desk: HTMLElement, to: DOMRect, look: { background: string; boxShadow: string; borderRadius: string }, open: boolean) {
   const pane = document.createElement("div");
   Object.assign(pane.style, { position: "fixed", zIndex: "-1", pointerEvents: "none", contain: "strict", background: look.background, boxShadow: look.boxShadow });
   panel.append(pane);
@@ -55,6 +54,9 @@ export function flyCover(open: boolean) {
   // The player itself is sliding in. Undoing that here is cheaper than stopping it to measure.
   const slide = new DOMMatrix(getComputedStyle(panel).transform);
   const from = bar.getBoundingClientRect();
+  // All that has to be measured, before anything changes: each reading after a change lays the window out again.
+  const to = desk?.getBoundingClientRect(), { borderRadius } = getComputedStyle(big);
+  const surface = desk && (({ background, boxShadow, borderRadius }) => ({ background, boxShadow, borderRadius }))(getComputedStyle(desk));
   bar.style.display = "";
   lean?.classList.remove("flat");
   if (!s.width || !seen.width) return;
@@ -67,7 +69,7 @@ export function flyCover(open: boolean) {
     position: "fixed", zIndex: "29", margin: "0", pointerEvents: "none", transformOrigin: "0 0", willChange: "transform",
     left: `${b.left}px`, top: `${b.top}px`, width: `${b.width}px`, height: `${b.height}px`,
     boxShadow: "none", // a wide blurred shadow is slow to draw
-    borderRadius: getComputedStyle(big).borderRadius, ...(picture && { background: `url("${picture}") center / cover` }),
+    borderRadius, ...(picture && { background: `url("${picture}") center / cover` }),
   });
   ghost.setAttribute("aria-hidden", "true");
   document.body.append(ghost); // not in .app: its :has() rules would restyle the whole window
@@ -78,7 +80,7 @@ export function flyCover(open: boolean) {
     const t = i / 24, x = open ? 1 - side(t) : side(t), y = open ? 1 - up(t) : up(t);
     return { transform: `translate(${dx * x}px, ${dy * y}px) scale(${1 + (small1 - 1) * y}) rotate(${Math.sin(Math.PI * y) * -5}deg)` };
   });
-  const clearPane = desk ? drawTogether(from, panel, desk, open) : undefined;
+  const clearPane = desk && to && surface ? drawTogether(from, panel, desk, to, surface, open) : undefined;
   const flight = ghost.animate(way, { duration: open ? TIME.open : TIME.close, fill: "both" });
   stop = () => {
     stop = () => {};

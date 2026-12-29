@@ -54,6 +54,37 @@ export function autoPlaylist(id: AutoId, plays: Play[], known: Record<string, Tr
 
 const dayKey = (t: number) => new Date(t).toDateString();
 
+/** The days with music in them. Plays are in order, so a date is only worked out where another day begins. */
+function daysOf(plays: Play[]): Set<string> {
+  const days = new Set<string>();
+  let from = 0, to = 0;
+  for (const { at } of plays) {
+    if (at >= from && at < to) continue;
+    const d = new Date(at);
+    days.add(dayKey(at));
+    from = d.setHours(0, 0, 0, 0);
+    to = d.setDate(d.getDate() + 1);
+  }
+  return days;
+}
+
+/** Days in a row with at least one play, ending today or yesterday. */
+export function streak(plays: Play[], now = Date.now()): number {
+  const days = daysOf(plays);
+  let n = 0;
+  for (let d = days.has(dayKey(now)) ? now : now - DAY; days.has(dayKey(d)); d -= DAY) n++;
+  return n;
+}
+
+/** The songs of an artist you played last, then the ones you like. */
+export function songsBy(artist: string, plays: Play[], known: Record<string, Track>, liked: Track[], most = 20): Track[] {
+  const found = new Map<string, Track>();
+  const look = (t?: Track) => t && !found.has(t.id) && t.artists.some((a) => a.id === artist) && found.set(t.id, t);
+  for (let i = plays.length - 1; i >= 0 && found.size < most; i--) look(known[plays[i].id]);
+  for (let i = 0; i < liked.length && found.size < most; i++) look(liked[i]);
+  return [...found.values()];
+}
+
 export type Stats = {
   plays: number;
   minutes: number;
@@ -76,14 +107,6 @@ export function stats(plays: Play[], known: Record<string, Track>, now = Date.no
       artists.set(k, cur);
     }
   }
-  // Streak: days in a row with at least one play, ending today or yesterday.
-  const days = new Set(plays.map((p) => dayKey(p.at)));
-  let streak = 0;
-  let d = days.has(dayKey(now)) ? now : now - DAY;
-  while (days.has(dayKey(d))) {
-    streak++;
-    d -= DAY;
-  }
   const week = Array.from({ length: 7 }, (_, i) => {
     const start = new Date(now - (6 - i) * DAY);
     start.setHours(0, 0, 0, 0);
@@ -95,7 +118,7 @@ export function stats(plays: Play[], known: Record<string, Track>, now = Date.no
     plays: plays.length,
     minutes: Math.round(plays.reduce((m, p) => m + len(p.id), 0)),
     songs: all.size,
-    streak,
+    streak: streak(plays, now),
     topSongs: [...all.entries()]
       .filter(([id]) => known[id])
       .sort((a, b) => b[1] - a[1])
@@ -125,7 +148,7 @@ export function lastWeek(plays: Play[], known: Record<string, Track>, now = Date
 export function usualDay(plays: Play[], known: Record<string, Track>, now = Date.now()): number {
   const today = new Date(now).setHours(0, 0, 0, 0);
   const past = plays.filter((p) => p.at < today && p.at >= today - 30 * DAY);
-  const days = new Set(past.map((p) => dayKey(p.at))).size;
+  const days = daysOf(past).size;
   return days ? Math.round(past.reduce((m, p) => m + (known[p.id]?.duration ?? 180) / 60, 0) / days) : 0;
 }
 
@@ -198,4 +221,24 @@ export function blend(lists: Track[][], skip: Set<string>, max: number): Track[]
       if (out.push(t) >= max) return out;
     }
   return out;
+}
+
+/**
+ * Songs, the last played first, on a ruler of the days they were played on: `days` are those days (their midnights, the newest
+ * first), `spots` where each song stands (1.5: half through the second), `last` when each was played, `count` how often.
+ */
+export function dayline(songs: { id: string }[], plays: Play[], now = Date.now()) {
+  const last = new Map<string, number>(), count = new Map<string, number>();
+  for (const p of plays) {
+    last.set(p.id, p.at);
+    count.set(p.id, (count.get(p.id) ?? 0) + 1);
+  }
+  const days: number[] = [], each: number[] = [];
+  for (const { id } of songs) {
+    const at = last.get(id);
+    const day = Math.min(new Date(at ?? days[days.length - 1] ?? now).setHours(0, 0, 0, 0), days[days.length - 1] ?? Infinity); // one without a time goes with the one before it
+    if (day !== days[days.length - 1]) days.push(day), each.push(0);
+    each[each.length - 1]++;
+  }
+  return { days, spots: each.flatMap((n, d) => Array.from({ length: n }, (_, i) => d + i / n)), last, count };
 }

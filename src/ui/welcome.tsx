@@ -8,11 +8,11 @@ import { type BackId } from "./backdrop";
 import { showBoard, useBoard } from "./board";
 import { Art } from "./common";
 import { backPic, Part, Pick } from "./controls";
-import { IClose, IForward, IHome, IPalette, IPeople, IRain, ISearch } from "./icons";
+import { IClose, IForward, IMini, IPalette, IPeople, IRain, ISearch } from "./icons";
 import { useNav, type Route } from "./nav";
 import { LIVE_NAMES } from "./liveArt";
 import { LOOK_INFO, THEMES } from "./settings";
-import { setZen, useAlone, View } from "./zen";
+import { useAlone, View } from "./zen";
 
 // ---- the tour ----
 
@@ -119,11 +119,7 @@ function NewPlayer() {
   return <div className="news-player"><Art src={thumb} className="back" /><span><span className="hm-out on"><span className="hm-disc"><Art round src={thumb} size={160} /></span></span><Art src={thumb} size={400} className="t-art" /></span></div>;
 }
 
-/** This PC and a phone, with that song on both. */
-function TwoDevices() {
-  const art = <Art src={usePlayer((p) => p.queue[p.index]?.thumb) ?? "/pics/aurora.webp"} />;
-  return <div className="news-two">{["pc", "phone"].map((k) => <span key={k} className={`dv-pic ${k}`}><span>{art}</span></span>)}</div>;
-}
+const look = (template: Values["template"]) => (useSettings.getState().set({ template }), useNav.getState().go({ name: "home" }));
 const together = (page: string) => (useBoard.setState((d) => ({ page: { ...d.page, together: page } })), showBoard("together"));
 
 export function News() {
@@ -134,17 +130,17 @@ export function News() {
   }, []);
   return (
     <dialog ref={box} tabIndex={-1} className="ask sheet news" aria-label="What's new in Kairos" onCancel={(e) => (e.preventDefault(), close())} onKeyDown={(e) => e.stopPropagation()} onPointerDown={(e) => e.target === box.current && close()}>
-      <header><h2>Kairos plays records now</h2><button className="icon-btn" aria-label="Close" onClick={close}><IClose size={20} /></button></header>
+      <header><h2>Flick through your records</h2><button className="icon-btn" aria-label="Close" onClick={close}><IClose size={20} /></button></header>
       <div className="news-grid">
-        <Tile className="big" art={<NewPlayer />} title="Your song, on a turntable" text="The record slides out of its sleeve and turns while it plays. The needle shows how far you are." go="See the player" run={() => usePlayer.getState().patch({ nowOpen: true })} />
-        <Tile className="wide two" art={<TwoDevices />} title="Your phone is the remote" text="Scan a code once. Then tap a device, and the music goes there at the same second." go="Pair your phone" run={() => together("My devices")} />
-        <Tile className="wide" art={<img src="/pics/grove.webp" alt="" />} title="A new way into Zen" text="Drift through the mist into the scene. Everything else waits outside." go="Drift in" run={() => setZen(true)} />
+        <Tile className="big" art={<NewPlayer />} title="Your last songs, in their sleeves" text="Scroll through them on Home in Sleeve, or in Marquee's Jump back in. The one in front slides out." go="Try it in Sleeve" run={() => look("sleeve")} />
+        <Tile className="wide" art={<img src="/pics/grove.webp" alt="" />} title="Studio, rebuilt" text="A quiet menu, a wide Home, and the lyrics or the song's story on the right." go="Try Studio" run={() => look("studio")} />
+        <Tile className="wide" art={<img src="/pics/ribbon.webp" alt="" />} title="Smoother all over" text="Videos, lyrics and records no longer stutter over a moving background." go="See the player" run={() => usePlayer.getState().patch({ nowOpen: true })} />
       </div>
       <ul className="news-more">
         <li><button onClick={then(() => together("With friends"))}><IPeople size={22} /><span><b>Listen together</b>Send a friend a link and hear the same song</span></button></li>
         <li><button onClick={then(() => (useBoard.setState((d) => ({ page: { ...d.page, moods: "Mix your own" } })), showBoard("moods")))}><IRain size={22} /><span><b>Mix your own sounds</b>Rain, fire and café together, saved under a name</span></button></li>
-        <li><button onClick={then(() => useNav.getState().go({ name: "home" }))}><IHome size={22} /><span><b>A new Home</b>Your week, your artists and where you left off</span></button></li>
-        <li><button onClick={then(() => showBoard("look"))}><IPalette size={22} /><span><b>Everything restyled</b>Pages, settings and panels, with calmer colours</span></button></li>
+        <li><button onClick={then(() => together("My devices"))}><IMini size={22} /><span><b>Your phone is the remote</b>Scan a code once, and the music goes where you tap</span></button></li>
+        <li><button onClick={then(() => showBoard("look"))}><IPalette size={22} /><span><b>Make it yours</b>Layout, theme and background, in one panel</span></button></li>
       </ul>
     </dialog>
   );

@@ -15,6 +15,8 @@ import "./depth.css";
 import "./zen.css";
 import "./light.css"; // it goes over the looks
 import "./home.css";
+import "./records.css";
+import "./studio.css";
 import "./player/engine"; // starts the audio engine
 import "./player/sound"; // equaliser, built when turned on
 import "./player/mood"; // rain and other sounds beside the song

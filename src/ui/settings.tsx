@@ -257,8 +257,8 @@ function OnlineSettings({ tab }: { tab: number }) {
 }
 
 export const LOOK_INFO: Record<Template, { label: string; about: string }> = {
-  sleeve: { label: "Sleeve", about: "The album you're playing stays on the left" },
-  studio: { label: "Studio", about: "Compact, with a sidebar and lists" },
+  sleeve: { label: "Sleeve", about: "What you played, as records to turn through by the day" },
+  studio: { label: "Studio", about: "Plain pages, a slim menu and the player along the top" },
   marquee: { label: "Marquee", about: "Big artist pictures, coloured by the song that plays" },
 };
 const ACCENTS = ["#f0b13c", "#ff7a59", "#f0577a", "#c678f0", "#7d8cff", "#45b4f0", "#3fc9a4", "#8fcf4a"];
@@ -322,7 +322,7 @@ function LookSettings({ tab }: { tab: number }) {
           ))}
         </div>
         {s.template !== "sleeve" && <Item title="Side menu"><Pick of="side" label="Side menu" list={SIDES} also={() => ({ sideMini: false })} /></Item>}
-        <Switch of="slides" title="Slideshow on Home" />
+        {s.template === "marquee" && <Switch of="slides" title="Slideshow on Home" />}
       </Card>
       <Card title="Text and corners">
         <Item title="Interface size"><Pick of="uiSize" label="Interface size" list={[["s", "Small"], ["m", "Normal"], ["l", "Large"], ["xl", "Huge"]]} /></Item>
@@ -344,7 +344,7 @@ function GeneralSettings() {
             {[["home", "Home"], ["library", "Library"], ["liked", "Liked songs"], ["history", "Recently played"], ["downloads", "Downloads"], ["stats", "Stats"]].map(([id, name]) => <option key={id} value={id}>{name}</option>)}
           </select>
         </Item>
-        <Switch of="sideMini" title="Collapse the side" note="Or press Ctrl+B. Pull its edge to make it wider or narrower." />
+        {s.template !== "sleeve" && <Switch of="sideMini" title="Collapse the side" note="Or press Ctrl+B. Pull its edge to make it wider or narrower." />}
         <Item title="Menu items" note="Hidden pages still open from Library">
           <div className="tabs ticks">
             {MENU.map(([id, label]) => {
@@ -425,7 +425,6 @@ function PlayerSettings({ tab }: { tab: number }) {
   const beat = useSettings((s) => s.seekBeat);
   const still = useSettings((s) => s.motion === "off");
   const easy = useSettings(lite);
-  const sleeve = useSettings((s) => s.template === "sleeve");
   const bars = (list: typeof SIMPLE_SEEKS, kind: string) => (
     <div className="scene-pick">
       {list.map(([scene, label]) => (
@@ -437,7 +436,7 @@ function PlayerSettings({ tab }: { tab: number }) {
     return (
       <>
         <Card title="Player">
-          <Item title="Player layout" note={sleeve ? "Sleeve always keeps its own, with the album on the left. Studio and Marquee can use any of these." : undefined}><Pick of="playerLayout" label="Player layout" list={LAYOUTS} pic={layoutPic} /></Item>
+          <Item title="Player layout"><Pick of="playerLayout" label="Player layout" list={LAYOUTS} pic={layoutPic} /></Item>
           <Item title="Cover"><Pick of="coverShape" label="Cover" list={COVERS} pic={coverPic} /></Item>
           <Switch of="depth" title="3D motion" note="Covers and artist pictures lean towards the mouse, and the big cover turns over to the next song" />
         </Card>
@@ -459,7 +458,7 @@ function PlayerSettings({ tab }: { tab: number }) {
       <Card title="Style">
         {bars(SIMPLE_SEEKS, "simple")}
         <h3 className="s-sub" data-set="Pictures">Pictures</h3>
-        <p className="setting-note">For the big player. The bottom bar shows Glow instead.</p>
+        <p className="setting-note">For the big player. The small one shows Glow instead.</p>
         {bars(SEEK_SCENES, "scene")}
         <Switch of="seekTint" title="Pictures in the accent colour" note="Off gives them their own colours" />
       </Card>
@@ -491,12 +490,11 @@ function Performance() {
 
 /** How the player looks, to change while you see it. */
 export function LookPlayer() {
-  const sleeve = useSettings((s) => s.template === "sleeve");
   const id = usePlayer((p) => p.queue[p.index]?.id ?? "");
   return (
     <div className="board-page">
       <Part title="Theme"><Pick of="theme" label="Theme" list={THEMES} /></Part>
-      {!sleeve && <Part title="Layout"><Pick of="playerLayout" label="Player layout" list={LAYOUTS} pic={layoutPic} /></Part>}
+      <Part title="Layout"><Pick of="playerLayout" label="Player layout" list={LAYOUTS} pic={layoutPic} /></Part>
       <Part title="Cover"><Pick of="coverShape" label="Cover" list={COVERS} pic={coverPic} /></Part>
       <Part title="Seek bar">
         <div className="scene-pick">
@@ -770,7 +768,7 @@ const PAGE_KEYS: Partial<Record<Section, (keyof Values)[]>> = {
   lyrics: ["lyricsSize", "lyricsAlign", "lyricsMotion", "lyricsSpacing", "lyricsNow", "lyricsWord", "lyricsDim", "lyricsFollow", "fromLrclib", "fromKugou", "fromNetease", "fromYoutube"],
   effects: ["beat", "beatCover", "beatBack", "beatLyrics", "visual", "pet", "pet2", "petName", "petPlace", "petSize", "petSing", "petX", "petY", "pet2X", "pet2Y"],
   playback: ["autoplay", "smartShuffle", "resume", "gapless", "prefetch", "fade", "pauseMuted"],
-  general: ["perf", "startPage", "sideMini", "sideWidth", "panelWidth", "hidden", "widget", "widgetLook", "widgetTop", "awake"],
+  general: ["perf", "startPage", "sideMini", "sideWidth", "hidden", "widget", "widgetLook", "widgetTop", "awake"],
   library: ["autoBackup"],
 };
 const SOUND0 = { on: false, preset: "Flat", gains: PRESETS.Flat, bass: 0, level: false, tone: "normal" as const, space: "off" as const, wet: 40, blend: 50, feel: false, own: null, mix: {} };

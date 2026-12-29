@@ -16,19 +16,20 @@ import { usePlayer } from "../player/store";
 import { mine } from "../lib/find";
 import { motionOf, useSettings } from "../theme/settings";
 import { useLibrary, type SavedItem, type SortBy } from "../library/store";
-import { AUTO_LISTS, autoPlaylist, blend, lastWeek, stats, taste, type AutoId, type MixId } from "../library/insights";
+import { AUTO_LISTS, autoPlaylist, blend, lastWeek, songsBy, stats, taste, type AutoId, type MixId } from "../library/insights";
 import { useNav } from "./nav";
 import { toast } from "./toast";
 import { deleteList, inOrder, ManagedList, playlistMenu, renameList, thisHour, useAuto, useMixes } from "./lists";
 import { Art, Artists, confirmed, CardTile, Carousel, Made, QuickPicks, Spinner, TrackList, useMenu } from "./common";
 import { HERO, Soft, nameSize, useColoursOf, useMarquee, Wide } from "./marquee";
-import { Clock, Crate, hourName, Room, Starts, Summary, Today, type Star, type Start } from "./home";
+import { Clock, hourName, Picks, Room, Starts, Summary, Today, type Pick, type Star, type Start } from "./home";
+import { Records } from "./records";
 import { setZen } from "./zen";
 import { AddSongs, Empty, Unreachable } from "./states";
 import { IClock, IDownload, IEdit, IFolder, IStats, IPlus, IHeart, IHeartFill, IMore, IPlay, IRadio, ISearch, IShuffle, ITrash, IWave, IZen } from "./icons";
 
 /** Long album and artist texts start folded to four lines. */
-function Description({ text, long = 320 }: { text: string; long?: number }) {
+export function Description({ text, long = 320 }: { text: string; long?: number }) {
   const [open, setOpen] = useState(false);
   return (
     <div className="description-box">
@@ -53,6 +54,7 @@ function useForYou() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const t = useMemo(() => taste(plays, known, liked, (id) => !isLocalId(id)), [hour, some]);
   const { last } = t;
+  const heard = useMemo(() => t.artists.map((a) => songsBy(a.id, plays, known, liked)), [t, plays, known, liked]);
   const auto = useAuto();
   const mixes = useMixes();
   const [fan, other, ...more] = t.artists;
@@ -80,7 +82,7 @@ function useForYou() {
     because: because.data && { ...because.data, tracks: because.data.tracks.filter((x) => !inMix.has(x.id)).slice(0, 20) },
     // While a new favourite loads, both can be the same artist for a moment.
     artists: [one.data, two.data].filter((a, i, all) => !!a && all.findIndex((x) => x?.id === a.id) === i).filter((a) => !!a),
-    stars: t.artists.map((a): Star => ({ ...a, page: pages.find((p) => p?.id === a.id), songs: [...plays].reverse().map((p) => known[p.id]).concat(liked).filter((x, i, all) => !!x?.artists.some((y) => y.id === a.id) && all.findIndex((y) => y?.id === x.id) === i).slice(0, 20) })),
+    stars: t.artists.map((a, i): Star => ({ ...a, page: pages.find((p) => p?.id === a.id), songs: heard[i] })),
     repeat: useMemo(() => autoPlaylist("on-repeat", plays, known, liked), [plays, known, liked]),
   };
 }
@@ -101,7 +103,10 @@ export function Home() {
   const [picked, setPicked] = useState(lastTab);
   const [shelves, setShelves] = useState(SHELVES);
   const top = useRef<HTMLDivElement>(null);
+  const template = useSettings((s) => s.template), studio = template === "studio";
   const { liked, known, plays } = useLibrary();
+  const stage = useMemo(() => (template === "sleeve" ? history.slice(0, 24) : []), [template, history]);
+  const crate = useMemo(() => history.slice(0, 14), [history]);
   const cut = useCutOff();
   const kept = useOffline((s) => s.saved);
   const here = useMemo(() => Object.values(kept).sort((a, b) => Number(b.kind === "download") - Number(a.kind === "download") || b.at - a.at).map((x) => x.track), [kept]);
@@ -144,14 +149,16 @@ export function Home() {
     { label: "Zen", icon: <IZen size={20} />, go: () => setZen(true) },
     ...(all.length ? [] : [{ label: "Import", icon: <IPlus size={20} />, go: () => nav({ name: "import" }) }, { label: "This PC", icon: <IFolder size={20} />, go: () => nav({ name: "localfiles" }) }]),
   ];
+  const picks = [
+    ...you.mixes.map((m): Pick => ({ id: m.id, label: "Made for you", title: m.title, note: `${m.artist} and more`, thumb: m.seed.thumb, open: () => nav({ name: "mix", id: m.id }), play: () => playList(m.yours, 0, { radio: true }) })),
+    ...you.auto.map((a): Pick => ({ id: a.id, label: "From your listening", title: a.title, note: `${a.tracks.length} songs`, thumb: a.tracks[0].thumb, open: () => nav({ name: "auto", id: a.id }), play: () => playList(a.tracks, 0) })),
+  ];
+  const today = plays.length > 0 && <Today play={mixed.length ? () => playList(mixed, 0, { radio: true }) : undefined} />;
   return (
     <div className="page home" ref={top}>
-      <Room stars={you.stars} part={part}>
-        {plays.length > 0 && <Today play={mixed.length ? () => playList(mixed, 0, { radio: true }) : undefined} />}
-        <Starts list={starts} />
-      </Room>
+      {stage.length > 0 ? <><Records stage tracks={stage} /><div className="rc-under">{today}<Starts list={starts} /></div></> : !studio && <Room stars={you.stars} part={part}>{today}<Starts list={starts} /></Room>}
       <div className="home-head">
-        <h2>{tab === "explore" ? "From YouTube Music" : tab === "artists" ? "From the artists you play most" : "Jump back in"}</h2>
+        {studio ? <h1>Home</h1> : <h2>{tab === "explore" ? "From YouTube Music" : tab === "artists" ? "From the artists you play most" : stage.length ? "For you" : "Jump back in"}</h2>}
         {open.length > 1 && (
           <div className="seg" role="tablist" aria-label="Home">
             {open.map(([id, label]) => (
@@ -162,10 +169,20 @@ export function Home() {
       </div>
       {tab === "you" && (
         <>
-          {history.length > 0 && <Crate tracks={history.slice(0, 14)} />}
-          {plays.length > 0 && <Summary />}
+          {studio ? (
+            <>
+              {picks.length > 0 && <Picks list={picks} />}
+              {!all.length && <Starts list={starts} />}
+              {history.length > 0 && <Carousel title="Recently played">{cards(history.slice(0, 14).map(songCard))}</Carousel>}
+            </>
+          ) : (
+            <>
+              {!stage.length && history.length > 0 && <Records tracks={crate} />}
+              {plays.length > 0 && <Summary />}
+            </>
+          )}
           {cut && here.length > 0 && <QuickPicks title="On this PC" tracks={here} short={8} />}
-          {you.mixes.length + you.auto.length > 0 && (
+          {!studio && you.mixes.length + you.auto.length > 0 && (
             <Carousel title="Your auto playlists">
               {you.mixes.map((m) => <CardTile key={m.id} card={{ kind: "playlist", id: m.id, title: m.title, subtitle: `${m.artist} and more`, thumb: m.seed.thumb }} cover={<Made pics={[m.seed.thumb]} mark={m.title} />} onOpen={() => nav({ name: "mix", id: m.id })} />)}
               {you.auto.map((a) => <CardTile key={a.id} card={{ kind: "playlist", id: a.id, title: a.title, subtitle: `${a.tracks.length} songs`, thumb: a.tracks[0].thumb }} cover={<Made pics={a.tracks.map((t) => t.thumb)} />} onOpen={() => nav({ name: "auto", id: a.id })} />)}
@@ -732,12 +749,10 @@ export function Library() {
   const [sort, setSort] = useState<"added" | "name" | "size">("added");
   const has = (text: string) => text.toLocaleLowerCase().includes(find.trim().toLocaleLowerCase());
   const mixes = useMixes();
+  const auto = useMemo(() => AUTO_LISTS.map((a) => ({ ...a, tracks: autoPlaylist(a.id, plays, known, liked) })), [plays, known, liked]); // not again for every letter you type
   const made = [
     ...mixes.map((m) => ({ id: m.id, title: m.title, subtitle: `${m.artist} and more`, thumb: m.seed.thumb, open: () => go({ name: "mix", id: m.id }) })),
-    ...AUTO_LISTS.flatMap((a) => {
-      const list = autoPlaylist(a.id, plays, known, liked);
-      return list.length ? [{ id: a.id, title: a.title, subtitle: `${list.length} songs`, thumb: list[0].thumb, open: () => go({ name: "auto", id: a.id }) }] : [];
-    }),
+    ...auto.flatMap((a) => (a.tracks.length ? [{ id: a.id, title: a.title, subtitle: `${a.tracks.length} songs`, thumb: a.tracks[0].thumb, open: () => go({ name: "auto", id: a.id }) }] : [])),
   ];
   const byName = (a: string, b: string) => a.localeCompare(b);
   const mine = inOrder(

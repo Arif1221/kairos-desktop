@@ -79,7 +79,7 @@ export const named = <K extends string>(o: Record<K, string>) => (Object.keys(o)
 
 export const SIZES = [["s", "Small"], ["m", "Medium"], ["l", "Large"], ["xl", "Huge"]] as const;
 export const THREE_SIZES = [["s", "Small"], ["m", "Medium"], ["l", "Large"]] as const;
-export const ALIGNS = [["left", "Left"], ["center", "Centre"], ["right", "Right"]] as const;
+export const ALIGNS = [["look", "Usual"], ["left", "Left"], ["center", "Centre"], ["right", "Right"]] as const;
 export const VIDEO_FITS = [["contain", "Whole picture"], ["cover", "Fill the frame"]] as const;
 export const SUB_PLACES = [["bottom", "At the bottom"], ["top", "At the top"]] as const;
 

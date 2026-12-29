@@ -32,7 +32,7 @@ itself from Settings, About.
 | **Big cover layout** | **Centre layout** |
 | ![The cover fills half the window and fades into the lyrics](docs/screenshots/cover.webp) | ![The playing cover in front of the next one](docs/screenshots/centre.webp) |
 | **Sleeve look** | **Studio look** |
-| ![Sleeve look with the player at the side](docs/screenshots/sleeve.webp) | ![Studio look over a golden wood](docs/screenshots/studio.webp) |
+| ![Sleeve look: what you played last, as a sweep of records](docs/screenshots/sleeve.webp) | ![Studio look, with the song in a panel on the right](docs/screenshots/studio.webp) |
 | **Downloads as audio or video** | **Stack, one of 7 lyric styles** |
 | ![The download sheet](docs/screenshots/download.webp) | ![The lyrics in large stacked words](docs/screenshots/kinetic.webp) |
 

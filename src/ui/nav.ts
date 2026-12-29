@@ -37,6 +37,10 @@ type Nav = {
 /** In the Centre layout the lyrics and Up next open on demand: whether they are. */
 export const usePanel = create<{ shown: boolean }>(() => ({ shown: false }));
 
+/** What stands in Studio's right sidebar (aside.tsx). */
+export type SideId = "lyrics" | "queue" | "info";
+export const useSide = create<{ open: SideId | null }>(() => ({ open: null }));
+
 /** In Marquee: the open page's picture. The app takes its colours from it until something plays. */
 export const useMood = create<{ thumb?: string }>(() => ({}));
 

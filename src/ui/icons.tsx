@@ -85,7 +85,6 @@ export function IDownload({ size = 20 }: { size?: number }) {
 export const IWifiOff = make(["M3 3l18 18", "M8.5 16.5a5 5 0 0 1 7 0", "M5 13a10 10 0 0 1 4.5-2.600", "M14.500 10.400A10 10 0 0 1 19 13", "M2 9.500A15 15 0 0 1 6.500 6.600", "M10.500 5.600A15 15 0 0 1 22 9.500", "M12 20h.01"], false);
 export const IWarn = make(["M12 3.500 22 20.500H2z", "M12 10v4.500", "M12 17.500h.01"], false);
 export const IMicOff = make(["M3 3l18 18", "M9 9v2a3 3 0 0 0 4.500 2.600", "M15 11V6a3 3 0 0 0-5.700-1.300", "M5.500 11a6.500 6.500 0 0 0 10.500 5", "M18.500 11a6.500 6.500 0 0 1-.6 2.700", "M12 17.500V21"], false);
-export const IDisc = make(["M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z", "M12 14a2 2 0 1 0 0-4 2 2 0 0 0 0 4z", "M6.500 12A5.500 5.500 0 0 1 12 6.500"], false);
 export const ISide = make(["M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z", "M9.500 4v16"], false);
 export const ICheck = make("M5 12.500l4.500 4.500L19 7.500", false);
 export const IStats = make(["M6 20V10M12 20V4M18 20v-7"], false);

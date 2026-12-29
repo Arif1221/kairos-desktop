@@ -3,6 +3,24 @@
 Each version's notes are also on its [release page](https://github.com/Arif1221/kairos-desktop/releases).
 The release workflow takes them from this file.
 
+## 0.14.0
+
+**New**
+- **Flick through your records.** What you played last stands in a sweep of sleeves, on Sleeve's Home and in Marquee's Jump back in. Scroll, drag or use the arrow keys, and the one in front slides out of its cover.
+- **Studio, rebuilt.** A quiet side menu, a wide Home, and a panel on the right with the lyrics, what's up next or all about the song.
+- **New players for Studio and Sleeve.** Lyrics and Up next are one click apart, and Sleeve's seek bar is a ruler of the song.
+
+**Better**
+- **Videos play smoothly.** With Intel graphics, a quarter of a video's frames could go missing over a moving background.
+- Videos come in 720p unless you pick more in Settings, Online. If you never changed the quality, or had 1080p, yours is 720p now.
+- **Lyrics glide** without jitter, also over a moving background.
+- Everything is a little smaller, so more fits on the screen.
+- Home's top and Marquee's side menu are cleaner.
+- Turning records and opening the player are smoother.
+
+**Fixed**
+- In light mode, the lyrics in the player sat on a white block with their edge cut close.
+
 ## 0.13.0
 
 **New**

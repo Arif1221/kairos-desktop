@@ -9,25 +9,29 @@ import { usePlayer } from "../player/store";
 import { next, prev, retryVideo, setVideoMode, shownVideo, toggle, useVideo } from "../player/engine";
 import { useLibrary } from "../library/store";
 import { lite, motionOf, layoutOf, useSettings } from "../theme/settings";
+import { time } from "../lib/format";
+import { picture } from "../lib/picture";
 import { yt } from "../yt/client";
 import { suggestions } from "../yt/music";
 import type { Track } from "../yt/types";
-import { useFull, useNav, usePanel } from "./nav";
+import { openPanel, toggleSide } from "./aside";
+import { useFull, useNav, usePanel, useSide } from "./nav";
 import { toast, useToasts } from "./toast";
 import { AddButton, Art, Artists, LikeButton, trackMenu, useMenu } from "./common";
 import { Cover, Visualiser } from "./effects";
+import { nameSize, Soft } from "./marquee";
 import { LyricsView, spaced, useSung, useSungLine, wordsOf } from "./lyrics";
 import { QueueView } from "./queue";
 import { Seek } from "./seek";
 import { miniPlayer } from "../widget/host";
-import { NetPill, NextUp, NothingPlaying, SongTrouble } from "./states";
+import { NetPill, NextUp, SongTrouble } from "./states";
 import { ZenSwitch } from "./zen";
 import { PanelButton as Panel, showBoard } from "./board";
 import { openSettings, UpdateSteps } from "./settings";
 import { pickVideo } from "./sheets";
 import { VideoView } from "./video";
 import {
-  IMini, IBack, IClose, IDown, IExpand, IForward, ILyrics, IMute, INext, IPause, IPlay,
+  IInfo, IMini, IBack, IClose, IDown, IExpand, IForward, ILyrics, IMute, INext, IPause, IPlay,
   IMusic, IPrev, IQueue, IMore, IRepeat, IRepeatOne, ISearch, IShuffle, IVideo, IVideoOff, IVolume,
 } from "./icons";
 
@@ -265,16 +269,16 @@ export function PlayerBar() {
   const patch = usePlayer((s) => s.patch);
   const showMenu = useMenu((s) => s.show);
   const heard = useLibrary((s) => s.history.length + s.liked.length > 0);
-  const open = (p: "lyrics" | "queue") => {
-    usePanel.setState({ shown: true });
-    patch(nowOpen && panel === p ? { nowOpen: false } : { nowOpen: true, panel: p });
-  };
+  const grip = useGrip();
+  const top = useSettings((s) => s.template === "studio"); // it is the window's header there
+  const side = useSide((s) => s.open);
+  const lit = (id: "lyrics" | "queue") => (nowOpen ? panel === id : top && side === id);
   const toggleNow = () => {
     usePanel.setState({ shown: false });
     patch({ nowOpen: !nowOpen });
   };
   return (
-    <footer className="playerbar">
+    <footer className="playerbar" {...(top && grip)}>
       <div className="pb-left">
         {track ? (
           <>
@@ -302,12 +306,13 @@ export function PlayerBar() {
         <Seek />
       </div>
       <div className="pb-right">
-        <button className={`icon-btn ${nowOpen && panel === "lyrics" ? "on" : ""}`} title="Lyrics (L)" disabled={!track} onClick={() => open("lyrics")}>
+        <button className={`icon-btn ${lit("lyrics") ? "on" : ""}`} title="Lyrics (L)" disabled={!track} onClick={() => openPanel("lyrics")}>
           <ILyrics size={18} />
         </button>
-        <button className={`icon-btn ${nowOpen && panel === "queue" ? "on" : ""}`} title="Queue" disabled={!track} onClick={() => open("queue")}>
+        <button className={`icon-btn ${lit("queue") ? "on" : ""}`} title="Queue" disabled={!track} onClick={() => openPanel("queue")}>
           <IQueue size={18} />
         </button>
+        {top && !nowOpen && <button className={`icon-btn ${side === "info" ? "on" : ""}`} title="Song info" aria-label="Song info" disabled={!track} onClick={() => toggleSide("info")}><IInfo size={18} /></button>}
         <Panel id="moods" className="icon-btn" size={18} />
         <Panel id="sound" className="icon-btn" size={18} />
         <Panel id="together" className="icon-btn" size={18} />
@@ -399,14 +404,14 @@ function Meta({ track, like = true }: { track: Track; like?: boolean }) {
 }
 
 /** Everything under the cover: title, seek bar, buttons, volume and tools. */
-function Controls({ track, panels }: { track: Track; panels: ReactNode }) {
+function Controls({ track }: { track: Track }) {
   return (
     <>
       <Meta track={track} />
       <SongTrouble />
       <Seek big />
       <Transport big />
-      <Tools track={track}><Volume />{panels}</Tools>
+      <Tools track={track}><Volume /></Tools>
     </>
   );
 }
@@ -514,6 +519,28 @@ function Deck({ track, film }: { track: Track; film: boolean }) {
   );
 }
 
+/** The words or what's next, for beside the cover. */
+function Tabs() {
+  const panel = usePlayer((s) => s.panel);
+  return (
+    <div className="seg np-tabs" role="tablist" aria-label="Beside the cover">
+      {([["lyrics", "Lyrics"], ["queue", "Up next"]] as const).map(([id, label]) => <button key={id} role="tab" aria-selected={panel === id} className={panel === id ? "on" : ""} onClick={() => usePlayer.getState().patch({ panel: id })}>{label}</button>)}
+    </div>
+  );
+}
+
+/** Sleeve's own: the name as large as on its Home, with the song's facts over it. */
+function Words({ track }: { track: Track }) {
+  const plays = useLibrary((s) => s.plays.reduce((n, p) => n + +(p.id === track.id), 0));
+  return (
+    <div className="nr-words">
+      <p className="rc-facts">{!!track.duration && <span>{time(track.duration)}</span>}{!!plays && <span>{plays} {plays === 1 ? "play" : "plays"}</span>}{track.album && <span className="ellipsis">{track.album.name}</span>}</p>
+      <h1 key={track.id} className={nameSize(track.title)} title={track.title}>{track.title}</h1>
+      <Artists list={track.artists} className="np-artists" />
+    </div>
+  );
+}
+
 /** Just the line being sung, word by word. */
 function LineNow({ track }: { track: Track }) {
   const { lines, i, offset } = useSungLine(track);
@@ -523,34 +550,8 @@ function LineNow({ track }: { track: Track }) {
   return <p className="line-now" aria-hidden="true">{words.map((w, k) => <span key={k} className={k < sung ? "on" : ""}>{w.text}</span>)}</p>;
 }
 
-/** Sleeve's left side: the playing album and its controls, always there. */
-export function SleevePanel() {
-  const track = usePlayer((s) => s.queue[s.index]);
-  const nowOpen = usePlayer((s) => s.nowOpen);
-  const panel = usePlayer((s) => s.panel);
-  const patch = usePlayer((s) => s.patch);
-  if (!track) {
-    return (
-      <aside className="sleeve" aria-label="Player">
-        <NothingPlaying />
-      </aside>
-    );
-  }
-  const tab = (id: "lyrics" | "queue") => {
-    const on = nowOpen && panel === id;
-    return <PanelButton id={id} on={on} onClick={() => patch(on ? { nowOpen: false } : { nowOpen: true, panel: id })} />;
-  };
-  return (
-    <aside className="sleeve" aria-label="Player" onContextMenu={(e) => useMenu.getState().show(e, trackMenu(track))}>
-      <CoverBox track={track} />
-      <Controls track={track} panels={<>{tab("lyrics")}{tab("queue")}</>} />
-      <NextUp onClick={() => patch(nowOpen && panel === "queue" ? { nowOpen: false } : { nowOpen: true, panel: "queue" })} />
-    </aside>
-  );
-}
-
-/** Lyrics, the queue and the video. With split (Sleeve) the cover and controls are already in the side panel. */
-export function NowPlaying({ split, wide }: { split: boolean; wide: boolean }) {
+/** Lyrics, the queue and the video. */
+export function NowPlaying({ wide }: { wide: boolean }) {
   const track = usePlayer((s) => s.queue[s.index]);
   const panel = usePlayer((s) => s.panel);
   const patch = usePlayer((s) => s.patch);
@@ -558,14 +559,17 @@ export function NowPlaying({ split, wide }: { split: boolean; wide: boolean }) {
   const video = useVideo((s) => !!shownVideo(track?.id)(s));
   const theater = useVideo((s) => s.theater) && video;
   const picked = useSettings(layoutOf);
+  const look = useSettings((s) => s.template);
   const shown = usePanel((s) => s.shown);
   useRest();
   if (!track) return null;
   const lyricsFocus = focus && panel === "lyrics";
-  // Sleeve, a video over everything and full-page lyrics have arrangements of their own. Small windows only fit Stage.
+  // A video over everything and full-page lyrics have arrangements of their own. Small windows only fit Stage.
   const watch = theater && !lyricsFocus;
-  const layout = split || watch || lyricsFocus ? null : !wide ? "stage" : picked;
+  const layout = watch || lyricsFocus ? null : !wide ? "stage" : picked;
   const deck = layout === "centre" && !shown;
+  const beside = look === "studio" && wide && layout === "stage"; // the controls stand under the cover, and the words get the whole height
+  const record = look === "sleeve" && wide && layout === "stage"; // the record on top, its name and a ruler of the song along the bottom
   // Lyrics are what you see; one button swaps them for the queue. Centre shows its covers until you pick one of the two.
   const tab = (id: "lyrics" | "queue") => {
     const on = !deck && panel === id;
@@ -580,7 +584,8 @@ export function NowPlaying({ split, wide }: { split: boolean; wide: boolean }) {
   const panels = <>{layout === "centre" && tab("lyrics")}{tab("queue")}</>;
   const side = (
     <section className="np-right" aria-label={panel === "lyrics" ? "Lyrics" : "Up next"}>
-      {panel === "lyrics" ? <LyricsView key={track.id} track={track} focus={lyricsFocus} page={{ label: !lyricsFocus ? "Full-page lyrics" : split ? "Normal lyrics" : video ? "Show the video" : "Show the cover", onClick: () => setFocus(!focus) }} settings={() => openSettings("lyrics")} /> : <QueueView />}
+      {(beside || record) && <Tabs />}
+      {panel === "lyrics" ? <LyricsView key={track.id} track={track} focus={lyricsFocus} page={{ label: !lyricsFocus ? "Full-page lyrics" : video ? "Show the video" : "Show the cover", onClick: () => setFocus(!focus) }} settings={() => openSettings("lyrics")} /> : <QueueView />}
     </section>
   );
   const dock = (
@@ -628,9 +633,10 @@ export function NowPlaying({ split, wide }: { split: boolean; wide: boolean }) {
       </div>
     );
   return (
-    <div className={`nowplaying ${split ? "beside" : ""} ${lyricsFocus ? "focus" : watch ? "watch" : video ? "film" : ""} ${layout ? `lay-${layout}` : ""} ${deck ? "decked" : ""}`} role="dialog" aria-label="Now Playing">
+    <div className={`nowplaying ${lyricsFocus ? "focus" : watch ? "watch" : video ? "film" : ""} ${beside ? "lay-side" : record ? "lay-record" : layout ? `lay-${layout}` : ""} ${deck ? "decked" : ""}`} role="dialog" aria-label="Now Playing">
+      {layout && layout !== "cover" && track.thumb && <Soft key={track.thumb} src={picture(track.thumb, 96, undefined, 1)!} />}
       <Visualiser />
-      {video && <Film track={track} bare={!watch} subs={watch || (panel === "queue" && !deck)} chip={!split && layout !== "cover"} />}
+      {video && <Film track={track} bare={!watch} subs={watch || (panel === "queue" && !deck)} chip={layout !== "cover"} />}
       <Drag />
       <div className="np-head">
         <button className="icon-btn round big" title={lyricsFocus ? "Back" : "Close (Esc)"} aria-label={lyricsFocus ? "Leave full-page lyrics" : "Close Now Playing"} onClick={() => (lyricsFocus ? setFocus(false) : patch({ nowOpen: false }))}>
@@ -653,24 +659,28 @@ export function NowPlaying({ split, wide }: { split: boolean; wide: boolean }) {
               <Meta track={track} />
               <LineNow track={track} />
             </div>
-          ) : split && video && !lyricsFocus && panel === "lyrics" ? (
-            // Sleeve keeps its panel; the video takes the page beside it, with the line being sung under it.
-            <div className="np-film">
-              <div className="video-slot" />
-              <LineNow track={track} />
-            </div>
           ) : (
             <div className="np-body">
-              {!split && !lyricsFocus && (
+              {!lyricsFocus && (
                 <section className="np-left" aria-label="Player">
-                  {video ? <div className="video-slot" /> : <CoverBox track={track} vinyl={layout === "stage"} />}
+                  {video ? <div className="video-slot" /> : <CoverBox track={track} vinyl={layout === "stage" && !beside} />}
                   {layout === "centre" && <Meta track={track} />}
+                  {beside && <Controls track={track} />}
                 </section>
               )}
               {!watch && side}
             </div>
           )}
-          {layout && dock}
+          {record ? (
+            <div className="nr-base">
+              <SongTrouble />
+              <div className="nr-top">
+                <Words track={track} />
+                <Tools track={track}><LikeButton track={track} size={20} /><AddButton track={track} className="icon-btn np-add" size={20} /><Volume /></Tools>
+              </div>
+              <div className="nr-keys"><Transport big /><Seek big /></div>
+            </div>
+          ) : layout && !beside && dock}
         </>
       )}
     </div>

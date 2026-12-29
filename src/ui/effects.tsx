@@ -11,6 +11,8 @@ import { Art } from "./common";
 
 const POWER = { off: 0, gentle: 0.6, normal: 1, strong: 1.9 };
 
+const BACK = ".backdrop:not(:has(.drawn)), .backdrop .drawn canvas"; // why not the whole of a drawn one: styles.css, .app.now
+
 /** Swells the element on every beat. `amount` is the growth of a normal beat (0.02 = 2%). */
 export function useBeat(target: RefObject<Element | null> | string, on: boolean, amount: number) {
   const power = useSettings((s) => (motionOf(s) === "off" ? 0 : POWER[s.beat]));
@@ -18,7 +20,7 @@ export function useBeat(target: RefObject<Element | null> | string, on: boolean,
     if (!on || !power) return;
     return onBeat((strength) => {
       // Resizing the whole window's picture while the page scrolls over it drops frames.
-      if (target === ".backdrop" && document.querySelector(".main.scrolling")) return;
+      if (target === BACK && document.querySelector(".main.scrolling")) return;
       const el = typeof target === "string" ? document.querySelector(target) : target.current;
       // "scale" stacks with "transform", so the sung line stays bigger than the others.
       el?.animate([{ scale: 1 + amount * power * (0.5 + strength) }, { scale: 1 }], { duration: 340, easing: "cubic-bezier(.2,.7,.3,1)" });
@@ -84,7 +86,7 @@ export function Cover({ track }: { track?: Track }) {
 
 export function BeatBackdrop() {
   const on = useSettings((s) => s.beatBack);
-  useBeat(".backdrop", on, 0.016);
+  useBeat(BACK, on, 0.016);
   return null;
 }
 

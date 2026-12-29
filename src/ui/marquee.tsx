@@ -24,7 +24,7 @@ type Part = { w: number; h: number };
 export const HERO: Part = { w: 1, h: 0.78 };
 export const cut = (url: string, { w, h }: Part) => picture(url, innerWidth * w, innerHeight * h)!;
 /** Its colours, melted into each other. Blurred once while tiny, then only stretched, so it costs nothing to scroll. */
-export function Soft({ src }: { src: string }) {
+export function Soft({ src, fade = false }: { src: string; fade?: boolean }) {
   const at = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const img = new Image();
@@ -34,10 +34,18 @@ export function Soft({ src }: { src: string }) {
       if (!g) return;
       g.filter = "blur(9px) saturate(1.25)";
       g.drawImage(img, -24, -40, 144, 144); // well over the edges, which the blur would make see-through
+      if (!fade) return;
+      // Out at the top and bottom. In the picture, as a mask over one this large costs more than everything else on the page.
+      const out = g.createLinearGradient(0, 0, 0, 64);
+      [0, 1, 1, 0].forEach((a, i) => out.addColorStop([0, 0.22, 0.62, 1][i], `rgb(0 0 0 / ${a})`));
+      g.filter = "none";
+      g.globalCompositeOperation = "destination-in";
+      g.fillStyle = out;
+      g.fillRect(0, 0, 96, 64);
     };
     img.src = src;
     return () => void (img.onload = null);
-  }, [src]);
+  }, [src, fade]);
   return <canvas ref={at} className="mq-soft" width={96} height={64} />;
 }
 

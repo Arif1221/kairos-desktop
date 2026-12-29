@@ -1,5 +1,5 @@
 /* The full player: what its three layouts share, then Stage, Big cover and Centre.
-   Sleeve's panel, a video and full-page lyrics keep the arrangements in styles.css. */
+   A video and full-page lyrics keep the arrangements in styles.css. */
 
 /* ---- top row ---- */
 .np-head { position: absolute; z-index: 4; inset: 0 max(var(--pad), var(--winbtns)) auto var(--pad); display: flex; align-items: center; gap: 12px; height: var(--top-h); }
@@ -8,7 +8,7 @@
 .np-head > * { pointer-events: auto; }
 /* "Aa" sits beside the window buttons. */
 .nowplaying .lyr-tools { z-index: 5; top: -47px; right: max(0px, calc(var(--winbtns) - var(--pad) + 4px)); }
-.nowplaying:is(.focus, .beside) .lyr-tools { top: -37px; }
+.nowplaying.focus .lyr-tools { top: -37px; }
 /* ---- audio or video, at the top of the cover ---- */
 .cover-box { position: relative; }
 .mode-switch {
@@ -20,28 +20,14 @@
 /* Over a playing video it goes with the video's own controls. */
 .np-video:not(.awake) .mode-switch:not(:focus-visible) { opacity: 0; }
 
-/* ---- Sleeve's panel: the artwork takes all the height the controls leave, and melts into the page below and beside it ---- */
-.sleeve:has(.np-meta) .cover-box { flex: 1 1 0; min-height: 0; display: grid; place-items: center; }
-.sleeve:has(.np-meta):has(.cover-cover) .cover-box { margin: -20px -22px -10px; }
-.sleeve .cover-box .cover-cover { width: 100%; height: 100%; min-height: 0; mask-image: linear-gradient(#000 68%, rgb(0 0 0 / 0.55) 86%, transparent); }
-.sleeve .cover-cover .np-art { height: 100%; aspect-ratio: auto; border-radius: 0; box-shadow: none; }
-.sleeve .mode-switch { top: 14px; right: 14px; width: 36px; height: 36px; padding: 0; justify-content: center; }
-.sleeve .mode-switch span { display: none; }
-.sleeve .cover:not(.cover-cover) + .mode-switch { top: 0; right: 0; }
-.sleeve .np-meta h1 { font-size: 30px; font-weight: 750; letter-spacing: -0.02em; line-height: 1.12; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; padding-bottom: 0.06em; }
-.sleeve .np-meta { align-items: flex-end; }
-.sleeve .np-tools { gap: 4px; }
 .np-tools .tool { border-radius: 10px; }
 /* Half a window has no room for it; it is in the ⋯ menu there. */
 .lay-cover .np-tools [aria-label="Add to playlist"] { display: none; }
-/* Beside Sleeve's panel the queue's header shares a row with the close and full screen buttons. */
-.beside .np-right:has(.queue-tools) { padding-top: 0; }
-.beside .queue-tools { height: var(--top-h); padding: 0 max(40px, calc(var(--winbtns) - var(--pad) + 44px)) 0 44px; }
 
 /* ---- the controls, straight on the page. Every edge keeps the same --pad. ---- */
 :is(.lay-stage, .lay-cover, .lay-centre) { --pad: 40px; }
-.np-dock, .sleeve { --accent: var(--hot); --accent-fill: var(--hot); }
-:is(.np-dock, .sleeve) .play-btn { background: rgb(var(--hot)); color: var(--on-hot); }
+.np-dock { --accent: var(--hot); --accent-fill: var(--hot); }
+.np-dock .play-btn { background: rgb(var(--hot)); color: var(--on-hot); }
 .np-dock { position: relative; flex: none; }
 /* Times on both sides of the line instead of under it. */
 .np-dock .seek-big { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 14px; padding-top: 0; }
@@ -70,6 +56,47 @@
 :is(.lay-stage, .lay-centre) .np-left { width: 100%; }
 :is(.lay-stage, .lay-centre) .np-art { border-radius: calc(var(--r-lg) + 8px); box-shadow: 0 22px 60px rgb(0 0 0 / 0.42); }
 .cover-record .np-art { border-radius: 50% !important; }
+
+/* ---- the player stands on its cover's colours, with whatever is behind the app still in them ---- */
+.nowplaying > .mq-soft { z-index: -1; opacity: 0.6; }
+[data-theme="light"] .nowplaying > .mq-soft { opacity: 0.4; }
+[data-theme="black"] .nowplaying > .mq-soft { opacity: 0.3; }
+/* The words or what's next, with the tools of the words on the same line. */
+.np-tabs { flex: none; align-self: flex-start; }
+:is(.lay-side, .lay-record) .np-right { padding-top: 0; }
+:is(.lay-side, .lay-record) .lyr-tools { top: -51px; right: 0; }
+
+/* ---- Sleeve's own: its Home, opened on one record. The record above, its name and a ruler of the song along the bottom. ---- */
+.nowplaying.lay-record { --pad: 40px; --art: min(100vh - 366px, 30vw, 620px); --mono: 550 13px/1.3 ui-monospace, "Cascadia Mono", Consolas, monospace; gap: 18px; padding-bottom: 26px; }
+.lay-record .np-body { grid-template-columns: calc(var(--art) * 1.47) minmax(0, 1fr); gap: clamp(36px, 5vw, 96px); padding-top: calc(var(--top-h) + 4px); }
+.lay-record .np-left { justify-self: start; width: var(--art); }
+.lay-record .np-art { box-shadow: 0 26px 70px rgb(0 0 0 / 0.4); }
+.lay-record .np-vinyl .hm-out { translate: 47% 0; }
+.lay-record .np-arm { display: none; }
+.nr-base { --accent: var(--hot); --accent-fill: var(--hot); flex: none; display: flex; flex-direction: column; gap: 14px; }
+.nr-top { display: flex; align-items: flex-end; justify-content: space-between; gap: 32px; }
+.nr-words { min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+.nr-words .rc-facts { flex-wrap: nowrap; }
+.nr-words h1 { padding-bottom: 0.1em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-left: -0.04em; font-size: clamp(40px, 5.2vw, 88px); font-weight: 780; letter-spacing: -0.045em; line-height: 1; animation: rc-say 0.42s var(--out); }
+.nr-words h1.sm { font-size: clamp(32px, 3.8vw, 64px); }
+.nr-words h1.xs { font-size: clamp(26px, 2.6vw, 44px); }
+.nr-words .np-artists { font-size: 17px; }
+.nr-top .np-tools { flex: none; gap: 4px; margin: 0 -8px 0 0; }
+.nr-top .volume { flex: 0 0 150px; }
+.nr-keys { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 28px; }
+.nr-keys .transport.big { gap: 6px; margin: 0 0 0 -10px; }
+.nr-keys .transport.big .play-btn { width: 58px; height: 58px; background: rgb(var(--hot)); color: var(--on-hot); }
+/* Times on both sides, and under the line a tick for every hundredth of the song, longer at each tenth */
+.nr-keys .seek-big { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0 16px; padding: 12px 0 0; }
+.nr-keys .seek-times { display: contents; }
+.nr-keys .seek-times .time { font: var(--mono); }
+.nr-keys .seek-times .time:first-child { order: -1; }
+.nr-keys .seek-big .sk { margin-block: 0; }
+.nr-keys .seek-big::after { --tick: rgb(var(--text) / 0.5); content: ""; order: 9; grid-column: 2; height: 10px; border-right: 1px solid var(--tick); background: linear-gradient(90deg, var(--tick) 1px, transparent 1px) 0 0 / 10% 10px, linear-gradient(90deg, var(--tick) 1px, transparent 1px) 0 0 / 2% 5px repeat-x; }
+.film.lay-record { --art: min(46vw, (100vh - 366px) * 16 / 9); }
+.film.lay-record .np-body { grid-template-columns: var(--art) minmax(0, 1fr); }
+@media (max-width: 1360px) { .nr-top .volume input { display: none; } .nr-top .volume { flex: none; margin: 0; } }
+@media (max-height: 720px) { .nowplaying.lay-record { --art: min(100vh - 326px, 30vw); gap: 10px; padding-bottom: 16px; } .nr-base { gap: 6px; } .nr-words h1 { font-size: 40px; } }
 
 /* ---- Big cover: the artwork fills the left and melts into the page ---- */
 .np-bleed { position: absolute; z-index: -1; inset: 0 auto 0 calc(var(--pad) * -1); width: 68vw; mask-image: linear-gradient(90deg, #000 42%, rgb(0 0 0 / 0.84) 55%, rgb(0 0 0 / 0.5) 70%, rgb(0 0 0 / 0.17) 86%, transparent); }
@@ -116,7 +143,7 @@
 .line-now .on { opacity: 1; }
 [data-motion="off"] .deck-item { transition: none; }
 
-@media (max-width: 1100px) {
+@media (max-width: 1180px) {
   :is(.lay-stage, .lay-centre) { --art: min(100vh - 246px, 38vw); }
   .dock-row { gap: 10px; }
   .np-dock .volume input { display: none; }
@@ -151,10 +178,6 @@
 .film .deck-item[data-d="1"] { transform: translateX(calc(82% + var(--wide))) rotateY(-36deg) scale(0.82); }
 .film .deck-item[data-d="-2"] { transform: translateX(calc(-130% - var(--wide))) rotateY(42deg) scale(0.68); }
 .film .deck-item[data-d="2"] { transform: translateX(calc(130% + var(--wide))) rotateY(-42deg) scale(0.68); }
-/* Sleeve: the video takes the page beside the panel. */
-.np-film { flex: 1; min-height: 0; padding-top: 56px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 26px; }
-.np-film .video-slot { width: min(100%, (100vh - 196px) * 16 / 9); }
-.np-film .line-now { font-size: clamp(24px, 2.4vw, 36px); }
 
 /* ---- light theme: the same layouts, with the artwork melting into white ---- */
 [data-theme="light"] .np-bleed::after { background: linear-gradient(rgb(255 255 255 / 0.62), transparent 16%), linear-gradient(transparent 44%, rgb(255 255 255 / 0.9) 92%), linear-gradient(90deg, transparent 48%, rgb(255 255 255 / 0.5) 82%); }
@@ -175,11 +198,6 @@
 .scene-bar .icon-btn { color: #fff; }
 .scene-bar .pill { margin-left: 6px; }
 .scene-box:is(:hover, :focus-within) .scene-bar { opacity: 1; }
-.nothing:has(> .scene) { --text: 255 255 255; --muted: 255 255 255 / 0.84; color: #fff; text-shadow: 0 1px 12px rgb(0 0 0 / 0.6); }
-.nothing > .scene { position: absolute; z-index: -1; inset: 0; filter: brightness(0.72); }
-.sleeve:has(> .nothing > .scene) { position: relative; isolation: isolate; overflow: hidden; }
-.nothing:has(> .scene) .btn:not(.primary) { color: #fff; border-color: transparent; background: rgb(255 255 255 / 0.2); text-shadow: none; }
-.nothing:has(> .scene) .btn.primary { text-shadow: none; }
 
 /* ---- at rest: only the cover, the words, the seek bar and the main buttons stay (useRest in shell.tsx) ---- */
 .app.now > .titlebar, .nowplaying :is(.mq-tools, .mq-tabs, .lyr-tools, .np-head, .np-tools, .dock-left, .mq-deck .volume, .mq-keys .next-up, .mode-switch, .np-meta > button, .transport.big > :is(:first-child, :last-child)) { transition: opacity 0.3s ease; }

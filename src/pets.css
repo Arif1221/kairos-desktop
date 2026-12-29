@@ -62,7 +62,6 @@
 .seek-pet.big { bottom: calc(50% + 1px); }
 .sk:is(.scene, .sk-bars, .sk-waveform) .seek-pet.big { bottom: calc(100% - 3px); }
 .seek-big:has(.seek-pet) { padding-top: 22px; }
-[data-template="studio"] .seek-pet:not(.big) { bottom: calc(100% + 26px); }
 [data-template="marquee"] .seek-pet:not(.big) { bottom: calc(50% + 1px); }
 .loose-pet { position: fixed; z-index: 80; transform: translate(-50%, -100%); touch-action: none; will-change: transform; }
 .app:has(.np-video.full) .loose-pet { display: none; }

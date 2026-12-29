@@ -36,13 +36,6 @@
 .queue-end { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; padding: 18px 12px 26px; font-size: 14px; color: rgb(var(--muted)); text-align: center; }
 .queue-end .spinner { width: 18px; height: 18px; border-width: 2px; }
 
-/* ---- nothing playing ---- */
-.nothing { margin: auto; display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; }
-.nothing h2 { font-size: 24px; font-weight: 750; letter-spacing: -0.02em; }
-.nothing p { color: rgb(var(--muted)); }
-.nothing .empty-acts { margin-top: 10px; }
-.nothing-disc { position: relative; display: grid; place-items: center; width: min(230px, 32vh); aspect-ratio: 1; margin-bottom: 16px; border-radius: 50%; background: radial-gradient(#0000 40%, #0b0b0d 41%), repeating-radial-gradient(#141417 0 2px, #26262b 3px 4px); color: #8c8c94; box-shadow: 0 18px 48px rgb(0 0 0 / 0.35); }
-.nothing-disc .art { width: 42%; }
 .pb-art .art svg { opacity: 0.8; }
 
 /* ---- the top bar while offline ---- */

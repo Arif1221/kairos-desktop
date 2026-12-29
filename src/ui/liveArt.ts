@@ -635,7 +635,6 @@ export function live(id: LiveId | StillId, w: number, h: number, accent: [number
       const y = Math.floor((ph * b) / bands);
       gl.scissor(0, y, pw, Math.floor((ph * (b + 1)) / bands) - y);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
-      gl.flush();
     }
     gl.disable(gl.SCISSOR_TEST);
   };

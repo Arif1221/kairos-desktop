@@ -3,7 +3,7 @@
 import { createContext, Fragment, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { usePlayer } from "../player/store";
 import { audioElement, seek, shownVideo, toggle, useVideo } from "../player/engine";
-import { useSettings } from "../theme/settings";
+import { alignOf, useSettings } from "../theme/settings";
 import { useAsync } from "../lib/useAsync";
 import { activeLine, toLrc, translateLines, type LyricLine, type SourceId, type Word } from "../lib/lyrics";
 import { lyricsPlan } from "../lib/lyricsLoad";
@@ -31,7 +31,7 @@ export const WORD_MOTIONS = { rise: "Rise", sweep: "Sweep", pop: "Pop", glow: "G
 export const DIMS = { bright: "Bright", soft: "Soft", faint: "Faint", blur: "Blurred" } as const;
 /** The class names that carry the lyrics look, for the player and the sample in Settings. */
 export const useLyricsLook = () =>
-  useSettings((s) => `size-${s.lyricsSize} al-${s.lyricsAlign} sp-${s.lyricsSpacing} now-${s.lyricsNow} word-${s.lyricsWord} dim-${s.lyricsDim}`);
+  useSettings((s) => `size-${s.lyricsSize} al-${alignOf(s)} sp-${s.lyricsSpacing} now-${s.lyricsNow} word-${s.lyricsWord} dim-${s.lyricsDim}`);
 export const MOTIONS = { grow: "Grow", wave: "Wave", slide: "Slide", glow: "Glow", fade: "Fade" } as const;
 
 
@@ -132,22 +132,40 @@ const middle = (list: HTMLElement, line: HTMLElement) => line.offsetTop - list.o
 
 const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-/** The list jumps to the line at once, and every line glides over from where it was. With a gap, each starts a little after the one above it. */
-function glideTo(list: HTMLElement, line: HTMLElement, cur: number, gap: number) {
+/** What each list showed last: its sung line, and the room made for it. */
+const shown = new WeakMap<HTMLElement, { cur: number; room: number }>();
+
+/**
+ * The list jumps to the line at once, and every line glides over from where it was. With a gap, each starts a little after the one above it.
+ * One plain movement a line, with the step aside for the sung line in it: a second one, or one that adds to another, the graphics side
+ * refuses, and then the page moves every line itself, a whole pixel at a time.
+ */
+function glideTo(list: HTMLElement, line: HTMLElement, cur: number, gap: number, scroll = true) {
+  const was = shown.get(list) ?? { cur, room: 0 };
+  const room = parseFloat(list.style.getPropertyValue("--room")) || 0;
+  shown.set(list, { cur, room });
   const from = list.scrollTop;
-  list.scrollTop = middle(list, line);
+  if (scroll) list.scrollTop = middle(list, line);
   const moved = list.scrollTop - from;
-  if (Math.abs(moved) < 1 || still() || document.hidden) return;
+  if (still() || document.hidden) return;
   const top = list.scrollTop - Math.abs(moved) - 100;
   const bottom = list.scrollTop + list.clientHeight + Math.abs(moved) + 100;
   let i = 0;
+  const glides: [HTMLElement, number, number, number][] = [];
   for (const el of list.children as HTMLCollectionOf<HTMLElement>) {
     if (el.dataset.i) i = Number(el.dataset.i);
     const y = el.offsetTop - list.offsetTop;
     if (y + el.offsetHeight < top || y > bottom) continue;
-    const behind = moved > 0 ? i - cur : cur - i;
-    // "add": a new line while the last wave still moves carries on from where each line is.
-    el.animate([{ translate: `0 ${moved}px` }, { translate: "0 0" }], { duration: 1000, delay: Math.min(10, Math.max(0, behind)) * gap, easing: SPRING, fill: "backwards", composite: "add" });
+    const side = el.style.getPropertyValue("--side");
+    const before = side && was.cur >= 0 ? Math.sign(i - was.cur) || (el.dataset.i ? 0 : 1) : 0;
+    // Still gliding: on from where it is now.
+    const at = el.getAnimations().some((a) => a.id === "glide") ? parseFloat(getComputedStyle(el).translate.split(" ")[1]) || 0 : before * was.room;
+    const to = Number(side) * room;
+    if (Math.abs(at + moved - to) >= 0.5) glides.push([el, at + moved, to, Math.max(0, moved >= 0 ? i - cur : cur - i)]);
+  }
+  for (const [el, at, to, behind] of glides) {
+    for (const a of el.getAnimations()) if (a.id === "glide") a.cancel();
+    el.animate([{ translate: `0 ${at}px` }, { translate: `0 ${to}px` }], { id: "glide", duration: 1000, delay: Math.min(10, behind) * gap, easing: SPRING, fill: "backwards" });
   }
 }
 
@@ -165,7 +183,7 @@ export function LyricsView({ track, focus, page, settings }: ViewProps) {
   const follow = useSettings((s) => s.lyricsFollow);
   const { res, key, source, custom } = useLyricsOf(track);
   const size = useSettings((s) => s.lyricsSize);
-  const align = useSettings((s) => s.lyricsAlign);
+  const align = useSettings(alignOf);
   const motion = useSettings((s) => s.lyricsMotion);
   const nowSize = useSettings((s) => s.lyricsNow);
   const dim = useSettings((s) => s.lyricsDim);
@@ -184,23 +202,26 @@ export function LyricsView({ track, focus, page, settings }: ViewProps) {
   // The line being sung. Selecting the line, not the clock, redraws the list only when the line changes.
   const cur = usePlayer((s) => (lines ? activeLine(lines, s.position + 0.15 - offset) : -1));
 
-  useEffect(() => {
-    // Keep the sung line in the middle, unless the user scrolled in the last 4 s.
-    if (!follow && placed.current) return;
-    if (cur < 0 || Date.now() - userScrolled.current < 4000) return;
-    const el = box.current?.querySelector<HTMLElement>(`[data-i="${cur}"]`);
-    if (!el) return;
-    // Start on the line; only glide between lines. Gliding from the top while the player opens dropped frames.
-    if (placed.current) glideTo(box.current!, el, cur, motion === "wave" ? 45 : 0);
-    else box.current!.scrollTop = middle(box.current!, el);
-    placed.current = true;
-  }, [cur, focus, size, nowSize, motion, follow]);
-
   // The sung line grows without taking more room, so the lines above and below step aside by what it gains.
   useLayoutEffect(() => {
     const el = box.current?.querySelector<HTMLElement>(`[data-i="${cur}"]`);
     if (el) box.current!.style.setProperty("--room", `${((Number(getComputedStyle(el).getPropertyValue("--big")) || 1) - 1) * el.offsetHeight * 0.42}px`);
   }, [cur, focus, size, nowSize, align]);
+
+  // Before the frame is drawn, or the lines show at their new places for a moment.
+  useLayoutEffect(() => {
+    const el = cur >= 0 && box.current?.querySelector<HTMLElement>(`[data-i="${cur}"]`);
+    if (!el) return;
+    // Keep the sung line in the middle, unless the user scrolled in the last 4 s.
+    const scroll = !placed.current || (follow && Date.now() - userScrolled.current >= 4000);
+    // Start on the line; only glide between lines. Gliding from the top while the player opens dropped frames.
+    if (placed.current) glideTo(box.current!, el, cur, motion === "wave" ? 45 : 0, scroll);
+    else {
+      box.current!.scrollTop = middle(box.current!, el);
+      shown.set(box.current!, { cur, room: parseFloat(box.current!.style.getPropertyValue("--room")) || 0 });
+    }
+    placed.current = true;
+  }, [cur, focus, size, nowSize, motion, follow]);
 
   // Words wait until the player has slid open; animating both at once dropped frames.
   const [settled, setSettled] = useState(false);
