@@ -75,8 +75,10 @@ export function SeekArt({ scene, id, share, big, live, peek = null, held = false
     const picture = isPicture(scene);
     const rest = scene === "aurora" ? 32 : 19; // the northern lights are many strips, and slow anyway
     const every = picture && fx === "off" ? rest : big ? 20 : 31; // ms between drawings: some 48 a second, and 29 for the small bar, whatever the screen has. Only your finger and a jump get every frame
+    // Always draw on a copy first, then show it in one go: clearing the visible canvas
+    // and painting straight onto it can leave a blank frame, which reads as a flash.
     // With an effect on top, a picture still redraws less often: the effect flies over a copy of it.
-    const copy = picture && fx !== "off" && live ? document.createElement("canvas") : null;
+    const copy = document.createElement("canvas");
     let painted = 0;
     let nap = 0;
     const still = hears && mode === "music" ? feel() : undefined;
@@ -126,9 +128,9 @@ export function SeekArt({ scene, id, share, big, live, peek = null, held = false
         g.setTransform(dpr, 0, 0, dpr, ROOM * dpr, ROOM * dpr);
         g.clearRect(-ROOM, -ROOM, w + ROOM * 2, h + ROOM * 2);
         const f: Frame = { g, w, h, x, lift, peek: at === null || grab ? null : at * w, t, going: live, big, seed, beat: hears ? follow(mode === "demo" ? demo(stamp / 1000) : pulse, dt) : STILL, look: paint, tint };
-        const back = copy?.getContext("2d");
-        if (copy && back) {
-          if (settling || stamp - painted > rest || copy.width !== el.width || copy.height !== el.height) {
+        const back = copy.getContext("2d");
+        if (back) {
+          if (!picture || fx === "off" || settling || stamp - painted > rest || copy.width !== el.width || copy.height !== el.height) {
             painted = stamp;
             if (copy.width !== el.width || copy.height !== el.height) [copy.width, copy.height] = [el.width, el.height];
             back.setTransform(dpr, 0, 0, dpr, ROOM * dpr, ROOM * dpr);
@@ -152,11 +154,16 @@ export function SeekArt({ scene, id, share, big, live, peek = null, held = false
     wake.current = ask;
     const size = new ResizeObserver(() => {
       const dpr = window.devicePixelRatio || 1;
-      w = el.offsetWidth - ROOM * 2;
-      h = el.offsetHeight - ROOM * 2;
-      el.width = Math.round((w + ROOM * 2) * dpr);
-      el.height = Math.round((h + ROOM * 2) * dpr);
+      const nw = el.offsetWidth - ROOM * 2;
+      const nh = el.offsetHeight - ROOM * 2;
+      const pw = Math.round((nw + ROOM * 2) * dpr);
+      const ph = Math.round((nh + ROOM * 2) * dpr);
+      if (nw === w && nh === h && pw === el.width && ph === el.height) return; // nothing moved: keep the picture
+      [w, h] = [nw, nh];
+      el.width = pw; // resizing clears the canvas…
+      el.height = ph;
       x = -1;
+      drawn = 0; // …so the next drawing must paint, not be skipped by the throttle
       draw(performance.now()); // at once: a resized canvas is empty
     });
     size.observe(el);
