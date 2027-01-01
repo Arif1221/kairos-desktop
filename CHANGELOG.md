@@ -3,6 +3,11 @@
 Each version's notes are also on its [release page](https://github.com/Arif1221/kairos-desktop/releases).
 The release workflow takes them from this file.
 
+## 0.16.2
+
+**Fixed**
+- **The seek bar no longer flashes while a song plays.** It is drawn on a copy and shown in one go, so a blank frame never reaches the screen.
+
 ## 0.16.1
 
 **Better**
