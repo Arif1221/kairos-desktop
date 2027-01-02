@@ -31,8 +31,8 @@ vec3 dyed(vec3 c) {
   return y + (d - y) * min(1., (1. - y) / max(max(d.r, max(d.g, d.b)) - y, .001));
 }
 vec3 scene(vec2 uv, vec2 p) {
-  vec2 at = uv + ${n(sway)} * vec2(sin(p.y * 3.3 + T * .42 + 1.4 * sin(p.x * 2.1 + T * .23)), 1.5 * cos(p.x * 2.9 - T * .37 + 1.2 * sin(p.y * 2.4 - T * .19)));
-  vec3 way = texture(B, in_(at)).rgb; vec2 v = ${rush ? `-(at - vec2(.4596, .5026)) * ${n(slide)}` : `(way.xy - .502) * ${n(slide * 2)}`};
+  vec2 at = uv + ${n(sway * 1.35)} * vec2(sin(p.y * 3.3 + T * .42 + 1.4 * sin(p.x * 2.1 + T * .23)), 1.5 * cos(p.x * 2.9 - T * .37 + 1.2 * sin(p.y * 2.4 - T * .19)));
+  vec3 way = texture(B, in_(at)).rgb; vec2 v = ${rush ? `-(at - vec2(.4596, .5026)) * ${n(slide * 1.15)}` : `(way.xy - .502) * ${n(slide * 2.3)}`};
   float f = T * ${rush ? ".55" : ".1"}, a = fract(f), b = fract(f + .5); // two copies that slide and start over in turn, each while only the other shows
   vec3 c = mix(texture(A, in_(at - v * (a - .5))).rgb, texture(A, in_(at - v * (b - .5))).rgb, abs(a * 2. - 1.));
   if (C[5].g > 0.) c = dyed(c);

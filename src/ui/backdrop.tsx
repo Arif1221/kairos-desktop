@@ -20,6 +20,7 @@ import { hearing } from "../player/sounds";
 export const useSpeed = () => useSettings((s) => (SPEED[motionOf(s)] * s.backSpeed) / 100);
 
 const SPEED = { off: 0, slow: 0.6, normal: 1, fast: 1.5 };
+const LIVELY = 1.35; // behind the app they move a little more than as pictures to watch
 const EVERY = 1000 / 24; // ms between two looks at the music; the frames keep their own time (crayon.worker.ts)
 const MOST = 2.1e6; // dots in one frame: a full HD screen
 
@@ -55,7 +56,7 @@ export type BackId = LiveId | OwnId;
 /** One of the backgrounds. With the lyrics (`view`) it's the dark one, sharp to watch or dimmed `behind` the words. */
 export function Sheet({ id, view, idle = false, rest = false }: { id: BackId; view?: "behind" | "watch"; idle?: boolean; rest?: boolean }) {
   const box = useRef<HTMLDivElement>(null);
-  const speed = useSpeed();
+  const speed = useSpeed() * (view ? 1 : LIVELY);
   const beat = useSettings((s) => (s.beatBack && motionOf(s) !== "off" ? s.beat : "off"));
   const dim = useSettings((s) => s.backDim);
   const picked = useSettings((s) => (view === "watch" ? 0 : s.backBlur));
