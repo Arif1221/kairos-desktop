@@ -2,6 +2,7 @@
 // online/Together.kt, so a phone and a PC can be in one room: change them together. No network and no player here, so it's tested.
 
 import type { Track } from "../yt/types";
+import { readPerson, writePerson, type Person } from "./profile.ts";
 
 export type Invite = { room: string; key: Uint8Array<ArrayBuffer> };
 /** What plays, sent whole every time, so any one message is enough to catch up. Times in ms; `song` is null for a file on the host's PC. */
@@ -17,11 +18,12 @@ export type Snapshot = {
   control: boolean; // friends may play, pause, seek and skip
   friends: number;
   video: boolean; // a video often has its own intro and length, so everyone plays the same one
+  people?: Person[]; // from the host: who is here. Missing from versions without profiles
 };
 export type Message =
   | { kind: "state"; s: Snapshot }
   | { kind: "skip"; seq: number; from: string; forward: boolean }
-  | { kind: "presence"; seq: number; from: string; here: boolean };
+  | { kind: "presence"; seq: number; from: string; here: boolean; who?: Person };
 
 const b64 = (b: Uint8Array) => btoa(String.fromCharCode(...b));
 const unb64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
@@ -61,13 +63,23 @@ const cut = (s: string) => s.slice(0, LONGEST);
 export const writeSong = (t: Track) => ({ id: t.id, t: cut(t.title), a: cut(t.artists.map((a) => a.name).join(", ")), d: Math.round((t.duration ?? 0) * 1000), al: cut(t.album?.name ?? ""), art: t.thumb?.startsWith("https://") ? t.thumb : "" });
 
 export const writeSkip = (seq: number, from: string, forward: boolean) => JSON.stringify({ v: 1, seq, from, skip: forward ? "next" : "previous" });
-export const writePresence = (seq: number, from: string, here: boolean) => JSON.stringify({ v: 1, seq, from, presence: here ? "here" : "gone" });
-export const writeState = (s: Snapshot) =>
+export const writePresence = (seq: number, from: string, here: boolean, who?: Person) => JSON.stringify({ v: 1, seq, from, presence: here ? "here" : "gone", ...(who && { who: writePerson(who) }) });
+const ROOM = 2800; // bytes of a message that still fit in the relay's 4 KB once sealed
+/** As many of the people as there is room for. */
+export function writeState(s: Snapshot): string {
+  for (let n = s.people?.length ?? 0; n > 0; n--) {
+    const t = stateText(s, s.people!.slice(0, n));
+    if (new TextEncoder().encode(t).length <= ROOM) return t;
+  }
+  return stateText(s);
+}
+const stateText = (s: Snapshot, people?: Person[]) =>
   JSON.stringify({
     v: 1, seq: s.seq, at: Math.round(s.at), playing: s.playing, pos: Math.round(s.pos),
     song: s.song && writeSong(s.song),
     from: s.from,
     ...(s.end && { end: true }), ...(!s.host && { h: false }), ...(!s.control && { ctl: false }), ...(s.video && { vid: true }), ...(s.friends > 0 && { n: s.friends }),
+    ...(people && { room: people.map(writePerson) }),
   });
 
 const text = (v: unknown) => (typeof v === "string" ? cut(v) : "");
@@ -87,12 +99,12 @@ export function readMessage(json: string): Message | null {
   }
   if (o?.v !== 1 || !Number.isSafeInteger(o.seq)) return null;
   const seq: number = o.seq, from = text(o.from);
-  if (typeof o.presence === "string") return { kind: "presence", seq, from, here: o.presence === "here" };
+  if (typeof o.presence === "string") return { kind: "presence", seq, from, here: o.presence === "here", ...(o.who && { who: readPerson(o.who) ?? undefined }) };
   if (typeof o.skip === "string") return { kind: "skip", seq, from, forward: o.skip === "next" };
   if (!Number.isFinite(o.at) || !Number.isFinite(o.pos) || typeof o.playing !== "boolean") return null;
   const song = o.song ? readSong(o.song) : null;
   if (o.song && !song) return null;
-  return { kind: "state", s: { seq, from, at: o.at, playing: o.playing, pos: o.pos, song, host: o.h !== false, end: o.end === true, control: o.ctl !== false, friends: Number.isSafeInteger(o.n) ? o.n : 0, video: o.vid === true } };
+  return { kind: "state", s: { seq, from, at: o.at, playing: o.playing, pos: o.pos, song, host: o.h !== false, end: o.end === true, control: o.ctl !== false, friends: Number.isSafeInteger(o.n) ? o.n : 0, video: o.vid === true, ...(Array.isArray(o.room) && { people: o.room.slice(0, 50).flatMap((x: unknown) => readPerson(x) ?? []) }) } };
 }
 
 /** The body of a line of the relay's stream; null for its "still here" lines. */

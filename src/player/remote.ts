@@ -6,27 +6,34 @@ import { listen } from "@tauri-apps/api/event";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { inTauri } from "../lib/inTauri";
-import { inviteOf, keyOf, pairText, queueFor, readOrder, type Order } from "../lib/remote";
-import { newInvite, open, seal, writeSong, type Invite } from "../lib/together";
+import { inParts, joiner } from "../lib/inStep";
+import { CAN, inviteOf, keyOf, pairText, queueFor, readOrder, type Mine, type Order } from "../lib/remote";
+import { newInvite, open, readSong, seal, writeSong, type Invite } from "../lib/together";
 import { isLocalId } from "../library/localFiles";
+import { useLibrary } from "../library/store";
+import type { Track } from "../yt/types";
 import { toast } from "../ui/toast";
+import { libraryText, onLibrary, takeLibrary } from "./inStep";
 import { next, pauseNow, prev, seek, toggle } from "./engine";
 import { room } from "./room";
 import { usePlayer } from "./store";
 
-export type Device = { room: string; key: string; name: string };
+/** `step`: playlists and likes are kept the same on both; `stepAt`: when they last were. */
+export type Device = { room: string; key: string; name: string; step?: boolean; stepAt?: number };
 export const useDevices = create<{ paired: Device[] }>()(persist(() => ({ paired: [] as Device[] }), { name: "kairos.devices" }));
-/** What plays on a phone itself. */
-export type Phone = { title: string; art?: string; on: boolean };
+/** What plays on a phone itself, since `at`, and what it understands. Its queue begins at number `from`. */
+export type Phone = Mine & { at: number; queue: Track[]; from: number; can: string[] };
+const NOTHING: Phone = { title: "", on: false, at: 0, queue: [], from: 0, can: [] };
+export const phonePos = (p: Phone, now = Date.now()) => Math.min((p.pos ?? 0) + (p.on ? now - p.at : 0), p.dur || Infinity);
 /** The phones that are here now, by room, the code to scan while one is shown, and why it can't be. */
 export const useRemote = create<{ here: Record<string, Phone>; code: string; trouble: string }>(() => ({ here: {}, code: "", trouble: "" }));
 
-type Line = { ip: string; word: string; seen: number; room?: string; invite?: Invite; nonce?: string; phone?: Phone; said: number; work: Promise<unknown>; late: number };
+type Line = { ip: string; word: string; seen: number; heard: number; room?: string; invite?: Invite; nonce?: string; phone: Phone; said: number; work: Promise<unknown>; late: number; list: ReturnType<typeof joiner>; sync: ReturnType<typeof joiner>; sign: string };
 const lines = new Map<number, Line>();
 let pairing: Invite | null = null;
 
 const player = usePlayer.getState;
-const here = () => useRemote.setState({ here: Object.fromEntries([...lines.values()].flatMap((l) => (l.nonce && l.room ? [[l.room, l.phone ?? { title: "", on: false }]] : []))) });
+const here = () => useRemote.setState({ here: Object.fromEntries([...lines.values()].flatMap((l) => (l.nonce && l.room ? [[l.room, l.phone]] : []))) });
 const close = (id: number) => void invoke("remote_close", { id }).catch(() => undefined);
 
 /** One thing after another on each line, so nothing overtakes. */
@@ -35,11 +42,13 @@ const inTurn = (id: number, f: (l: Line) => Promise<unknown>) => {
   if (l) l.work = l.work.then(() => (lines.has(id) ? f(l) : undefined)).catch((e) => console.warn("[kairos] remote", e));
 };
 const say = (id: number, what: object) => inTurn(id, async (l) => l.invite && l.nonce && invoke("remote_send", { id, line: await seal(l.invite, JSON.stringify({ n: l.nonce, seq: ++l.said, ...what })) }));
+/** Something too long for one message. */
+const sayLong = (id: number, is: "list" | "sync", text: string) => inParts(text, crypto.randomUUID()).forEach((p) => say(id, { is, ...p }));
 const sayAll = (what: () => object) => lines.forEach((l, id) => l.nonce && say(id, what()));
 
 const state = () => {
-  const { playing, position, duration, volume, muted, index } = player(), t = player().current();
-  return { is: "state", song: t ? { ...writeSong(t), ...(isLocalId(t.id) && { id: "" }) } : null, playing, pos: Math.round(position * 1000), dur: Math.round((duration || t?.duration || 0) * 1000), vol: muted ? 0 : volume, index };
+  const { playing, position, duration, volume, muted, index, shuffle, repeat } = player(), t = player().current();
+  return { is: "state", song: t ? { ...writeSong(t), ...(isLocalId(t.id) && { id: "" }) } : null, playing, pos: Math.round(position * 1000), dur: Math.round((duration || t?.duration || 0) * 1000), vol: muted ? 0 : volume, index, shuf: shuffle, rep: repeat, liked: !!t && useLibrary.getState().isLiked(t.id), can: CAN };
 };
 const queue = () => ({ is: "queue", ...queueFor(player().queue, player().index, (t) => isLocalId(t.id)) });
 
@@ -48,9 +57,30 @@ function obey(id: number, l: Line, o: Order) {
   switch (o.do) {
     case "hello": return;
     case "ping": return say(id, { is: "pong" });
-    case "mine":
-      l.phone = { title: o.title, art: o.art, on: o.on };
+    case "?": return;
+    case "mine": {
+      const { do: _, ...now } = o;
+      l.phone = { ...now, at: Date.now(), queue: l.phone.queue, from: l.phone.from, can: l.phone.can };
       return here();
+    }
+    case "queue":
+      l.phone = { ...l.phone, queue: o.songs, from: o.from };
+      return here();
+    case "move": return idAt(o.from) === o.id && o.to < s.queue.length ? s.moveInQueue(o.from, o.to) : say(id, queue());
+    case "drop": return idAt(o.index) === o.id && o.index !== s.index ? s.removeAt(o.index) : say(id, queue());
+    case "last": return o.songs.forEach((t) => player().addToQueue(t));
+    case "clear": return s.setUpcoming([]);
+    case "shuffle": return o.on === s.shuffle ? undefined : s.toggleShuffle();
+    case "repeat": return s.patch({ repeat: o.to });
+    case "like": {
+      const t = s.current();
+      return t?.id === o.id && useLibrary.getState().isLiked(o.id) !== o.on ? useLibrary.getState().toggleLike(t) : undefined;
+    }
+    case "list": {
+      const text = l.list(o.piece);
+      return text === null ? undefined : gotList(nameOf(l.room), text);
+    }
+    case "sync": return "off" in o ? setStep(l.room, false) : gotLibrary(id, l, l.sync(o.piece));
     case "next": return next();
     case "prev": return prev();
     case "play": return o.on === s.playing ? undefined : o.on ? toggle() : room.tap() || pauseNow();
@@ -65,6 +95,63 @@ function obey(id: number, l: Line, o: Order) {
       if (o.pos > 0) toast(`The music came over from ${nameOf(l.room)}`);
   }
 }
+/** The song at a place of the queue as the phone knows it: a file here has no id there. */
+const idAt = (i: number) => { const t = player().queue[i]; return t && (isLocalId(t.id) ? "" : t.id); };
+function gotList(from: string, text: string) {
+  try {
+    const { name, songs } = JSON.parse(text) as { name?: unknown; songs?: unknown };
+    const tracks = (Array.isArray(songs) ? songs : []).flatMap((x) => readSong(x) ?? []);
+    if (!tracks.length || typeof name !== "string") return;
+    useLibrary.getState().saveAsPlaylist(name.slice(0, 200), tracks);
+    toast(`“${name.slice(0, 60)}” came from ${from}: ${count(tracks.length)}`);
+  } catch {
+    /* not a list */
+  }
+}
+
+// ---- playlists and likes, the same on both ----
+const setStep = (room: string | undefined, step: boolean, at?: number) =>
+  useDevices.setState(({ paired }) => ({ paired: paired.map((d) => (d.room === room ? { ...d, step, stepAt: at ?? d.stepAt } : d)) }));
+const count = (n: number, what = "song") => `${n} ${what}${n === 1 ? "" : "s"}`;
+/** Sends this PC's library, unless the phone has the same one already. */
+async function offer(id: number, l: Line) {
+  const mine = await libraryText();
+  if (mine.sign === l.sign) return;
+  l.sign = mine.sign;
+  sayLong(id, "sync", mine.text);
+}
+async function gotLibrary(id: number, l: Line, text: string | null) {
+  const got = text && (await takeLibrary(text));
+  if (!got) return;
+  l.sign = got.sign;
+  setStep(l.room, true, Date.now());
+  if (got.answer) sayLong(id, "sync", got.answer);
+  const { lists, likes } = got.came;
+  const came = [lists && count(lists, "playlist"), likes && count(likes, "like")].filter(Boolean).join(" and ");
+  if (got.first) toast(came ? `Playlists and likes are the same on both now. ${came} came from ${nameOf(l.room)}.` : `Playlists and likes are the same as on ${nameOf(l.room)} now.`);
+}
+export function keepInStep(d: Device, on: boolean) {
+  setStep(d.room, on);
+  const id = lineOf(d), l = id !== undefined && lines.get(id);
+  if (id === undefined || !l) return;
+  l.sign = "";
+  if (on) void offer(id, l).catch((e) => console.warn("[kairos] sync", e));
+  else say(id, { is: "sync", off: true });
+}
+/** Gives a phone a playlist, as a new one there. */
+export function sendList(d: Device, name: string, tracks: Track[]) {
+  const id = lineOf(d), songs = tracks.filter((t) => !isLocalId(t.id));
+  if (id === undefined || !songs.length) return void toast(songs.length ? `${d.name} isn't connected` : "Files on this PC can't go to your phone.");
+  sayLong(id, "list", JSON.stringify({ name, songs: songs.map(writeSong) }));
+  toast(`Sent “${name}” to ${d.name}${songs.length < tracks.length ? `, without ${count(tracks.length - songs.length, "file")} of this PC` : ""}`);
+}
+/** Steers what plays on the phone. */
+export function tell(d: Device, order: object) {
+  const id = lineOf(d), l = id !== undefined && lines.get(id);
+  if (id === undefined || !l || !l.phone.can.includes("steer")) return;
+  say(id, { is: "do", ...order });
+}
+
 const nameOf = (r?: string) => useDevices.getState().paired.find((d) => d.room === r)?.name || "your phone";
 
 async function heard(id: number, l: Line, line: string) {
@@ -78,9 +165,11 @@ async function heard(id: number, l: Line, line: string) {
   const got = plain === null ? null : readOrder(plain, l.word, l.seen);
   if (!got || (!l.nonce && got.order.do !== "hello")) return close(id); // not one of yours
   l.seen = got.seq;
+  l.heard = Date.now();
   if (got.order.do !== "hello") return obey(id, l, got.order);
   clearTimeout(l.late);
   l.nonce = got.order.nonce;
+  l.phone = { ...l.phone, can: got.order.can };
   const { paired } = useDevices.getState(), name = got.order.name || "Phone", known = paired.some((d) => d.room === r);
   useDevices.setState({ paired: known ? paired.map((d) => (d.room === r ? { ...d, name } : d)) : [...paired, { room: r, key: keyOf(l.invite!), name }] });
   if (!known) {
@@ -91,6 +180,7 @@ async function heard(id: number, l: Line, line: string) {
   here();
   say(id, state());
   say(id, queue());
+  if (l.phone.can.includes("sync") && useDevices.getState().paired.some((d) => d.room === r && d.step)) void offer(id, l).catch((e) => console.warn("[kairos] sync", e));
 }
 
 type Around = { name: string; phones: string[] };
@@ -99,19 +189,24 @@ async function call(ip: string) {
   const id = await invoke<number>("remote_connect", { ip });
   const word = crypto.randomUUID();
   const rooms = [...useDevices.getState().paired.map((d) => d.room), ...(pairing ? [pairing.room] : [])];
-  lines.set(id, { ip, word, seen: 0, said: 0, work: invoke("remote_send", { id, line: JSON.stringify({ v: 1, nonce: word, rooms }) }), late: window.setTimeout(() => close(id), 10_000) });
+  lines.set(id, { ip, word, seen: 0, heard: Date.now(), said: 0, phone: NOTHING, list: joiner(), sync: joiner(), sign: "", work: invoke("remote_send", { id, line: JSON.stringify({ v: 1, nonce: word, rooms }) }), late: window.setTimeout(() => close(id), 10_000) });
 }
 
 const refused = new Map<string, number>(); // phones that aren't yours: not called again for a minute
+const QUIET = 13_000; // a phone says something every 10 s
+const silent = (l: Line) => Date.now() - l.heard > QUIET;
 /** Looks for your phones, while there is one to look for. */
 async function look() {
   const { paired } = useDevices.getState();
-  if (!pairing && paired.every((d) => lineOf(d) !== undefined)) return;
+  if (!pairing && paired.every((d) => { const id = lineOf(d); return id !== undefined && !silent(lines.get(id)!); })) return;
   const { phones } = await invoke<Around>("remote_find");
+  // A phone that slept and woke up answers, though its old line is dead: a new one now, not when the old one times out.
+  lines.forEach((l, id) => { if (silent(l) && phones.includes(l.ip)) { close(id); lines.delete(id); } });
   for (const ip of phones) if (![...lines.values()].some((l) => l.ip === ip) && !(refused.get(ip)! > Date.now())) await call(ip).catch(() => undefined);
 }
 
 let started = false;
+let lost = 0; // when a phone last went: it is often back in a moment
 async function start() {
   if (started) return;
   started = true;
@@ -121,18 +216,21 @@ async function start() {
     if (!l) return;
     clearTimeout(l.late);
     if (!l.nonce) refused.set(l.ip, Date.now() + 60_000);
+    else lost = Date.now();
     lines.delete(id);
     here();
   });
   usePlayer.subscribe((s, p) => {
     if (s.queue !== p.queue) sayAll(queue);
     const jumped = Math.abs(s.position - p.position) > 1.5;
-    if (jumped || s.queue !== p.queue || s.index !== p.index || s.playing !== p.playing || s.duration !== p.duration || s.volume !== p.volume || s.muted !== p.muted) soon();
+    if (jumped || s.queue !== p.queue || s.index !== p.index || s.playing !== p.playing || s.duration !== p.duration || s.volume !== p.volume || s.muted !== p.muted || s.shuffle !== p.shuffle || s.repeat !== p.repeat) soon();
   });
+  useLibrary.subscribe((s, p) => s.liked !== p.liked && soon());
+  onLibrary(() => lines.forEach((l, id) => l.nonce && l.phone.can.includes("sync") && useDevices.getState().paired.some((d) => d.room === l.room && d.step) && void offer(id, l).catch((e) => console.warn("[kairos] sync", e))));
   setInterval(() => sayAll(state), 5000);
   for (;;) {
     await look().catch((e) => console.warn("[kairos] remote", e));
-    await new Promise((r) => setTimeout(r, pairing ? 1000 : 3000));
+    await new Promise((r) => setTimeout(r, pairing || Date.now() - lost < 120_000 ? 1000 : 3000));
   }
 }
 

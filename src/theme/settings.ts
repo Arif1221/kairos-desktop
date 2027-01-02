@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
+import { COLOURS, PICTURES } from "../lib/profile.ts";
 
 const PETS = ["off", "dj", "guitar", "idol", "lofi", "ninja", "cat", "ghost"] as const;
 const GONE = ["kai", "dog", "bunny", "fox", "panda", "penguin", "robot"]; // pets up to 0.4
@@ -50,6 +51,7 @@ export const CHOICES = {
   uiSize: ["s", "m", "l", "xl"],
   dlSound: ["high", "normal", "low"], // the sound of downloads: Opus, AAC that plays everywhere, or small
   autoBackup: ["off", "daily", "weekly"],
+  myPic: PICTURES, // your picture in Listen together
   awake: ["off", "lyrics", "playing"], // when Kairos keeps the screen from turning off
 } as const;
 
@@ -78,6 +80,8 @@ export type Values = { [K in keyof typeof CHOICES]: Pick<K> } & {
   slides: boolean; // Marquee's Home goes from artist to artist
   seekTint: boolean; // picture seek bars in the accent colour
   petName: string;
+  myName: string; // in Listen together
+  myColour: number;
   petX: number; // its place, as a share of what it stands on (or of the window, where you put it)
   petY: number;
   pet2X: number;
@@ -174,6 +178,9 @@ export const DEFAULTS: Values = {
   slides: true,
   seekTint: true,
   petName: "",
+  myName: "",
+  myPic: "record",
+  myColour: 0,
   petX: 0.94,
   petY: 0.86,
   pet2X: 0.3,
@@ -233,6 +240,7 @@ export function clean(raw: Record<string, unknown>): Partial<Values> {
       : k === "backBlur" ? typeof v === "number" && v >= 0 && v <= 30
       : k === "backSpeed" ? typeof v === "number" && v >= 0 && v <= 300
       : k === "backDim" ? typeof v === "number" && v >= 10 && v <= 90
+      : k === "myColour" ? Number.isInteger(v) && !!COLOURS[v as number]
       : k === "dlAtOnce" ? Number.isInteger(v) && (v as number) >= 1 && (v as number) <= 5
       : k === "hidden" ? Array.isArray(v) && v.every((x) => typeof x === "string")
       : typeof d === "number" ? Number.isFinite(v)

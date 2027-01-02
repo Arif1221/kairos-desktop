@@ -1229,3 +1229,49 @@ button.time:hover { color: rgb(var(--text)); }
 .th-dark { --b: #29292c; --s: #37373b; --l: #8c8c92; }
 .th-black { --b: #000; --s: #111112; --l: #5d5d62; }
 .th-system::after { content: ""; position: absolute; inset: 0; clip-path: polygon(62% 0, 100% 0, 100% 100%, 38% 100%); background: linear-gradient(#8c8c92, #8c8c92) 78% 22% / 34% 5px no-repeat, linear-gradient(#8c8c92, #8c8c92) 78% 40% / 34% 5px no-repeat, #29292c; }
+
+/* A phone's player and queue in My devices, and the faces of Listen together. */
+.ph-now { display: flex; flex-direction: column; gap: 14px; padding: 16px 18px 14px; border-radius: 24px; background: var(--tile); }
+.ph-head { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; color: rgb(var(--muted)); }
+.ph-here { padding: 0; border: 0; background: none; color: rgb(var(--accent)); font: inherit; font-weight: 700; }
+.ph-here:hover { text-decoration: underline; }
+.ph-song { display: flex; align-items: center; gap: 18px; }
+.ph-song > div { flex: 1; min-width: 0; }
+.ph-song > div > :is(b, small) { display: block; }
+.ph-song b { font-size: 19px; font-weight: 750; letter-spacing: -0.01em; }
+.ph-song small { margin-bottom: 10px; font-size: 13.5px; color: rgb(var(--muted)); }
+.ph-times { display: flex; justify-content: space-between; margin-top: 4px; font-size: 12px; font-variant-numeric: tabular-nums; color: rgb(var(--muted)); }
+.ph-times i { font-style: normal; }
+.ph-now input[type="range"] { width: 100%; min-width: 0; }
+.ph-keys { display: flex; align-items: center; justify-content: center; gap: 16px; }
+.ph-now .icon-btn.on { color: rgb(var(--accent)); }
+.ph-play { display: grid; place-items: center; width: 54px; height: 54px; border: 0; border-radius: 50%; background: rgb(var(--accent-fill)); color: #141414; }
+[data-theme="light"] .ph-play { background: rgb(var(--accent)); color: #fff; }
+.ph-vol { display: flex; align-items: center; gap: 12px; color: rgb(var(--muted)); }
+.ph-queue { display: flex; flex-direction: column; gap: 2px; margin: 0 -8px; }
+.ph-queue .qrow { grid-template-columns: minmax(0, 1fr) auto; }
+.ph-queue .qrow-tools { grid-area: 1 / 2; }
+.ph-queue .qrow-tools .grip { opacity: 0.6; }
+.ph-row { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; }
+.ph-row .art { flex: none; width: 42px; border-radius: 10px; }
+.ph-row > span:last-child { min-width: 0; }
+.ph-row :is(b, small), .ph-gone :is(b, small) { display: block; }
+.ph-row b, .ph-gone b { font-size: 14.5px; font-weight: 650; }
+.ph-row small, .ph-gone small { font-size: 12.5px; color: rgb(var(--muted)); }
+.ph-gone { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.ph-gone > span { min-width: 0; }
+.face { display: block; border-radius: 50%; }
+.my-face { padding: 0; }
+.my-face.open .face { box-shadow: 0 0 0 2px rgb(var(--text)); }
+.tg-seat.face-in { position: relative; border: 0; width: 60px; height: 60px; color: rgb(var(--text)); }
+.tg-seat.face-in .face, .tg-you .face { box-shadow: 0 0 0 2.5px rgb(255 255 255 / 0.92); }
+.tg-seat.face-in small { position: absolute; top: 100%; left: 50%; max-width: 92px; margin-top: 6px; transform: translateX(-50%); font-size: 13px; font-weight: 650; }
+.tg-seat.face-in > b { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; background: rgb(var(--ink)); color: rgb(var(--ink-on)); font-size: 18px; }
+.tg-you { z-index: 2; grid-column: 1 / -1; justify-self: center; margin: -46px 0 -4px; }
+.pf-me { display: grid; place-items: center; padding: 6px 0 2px; }
+.pf-pics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px 8px; padding: 18px 12px; border-radius: 22px; background: var(--tile); }
+.pf-pics button { display: grid; place-items: center; padding: 0; border: 0; background: none; }
+.pf-pics [aria-checked="true"] .face { box-shadow: 0 0 0 3px rgb(var(--text)); }
+.pf-cols { display: flex; justify-content: space-between; padding: 18px 20px; border-radius: 22px; background: var(--tile); }
+.pf-cols button { width: 30px; height: 30px; padding: 0; border: 0; border-radius: 50%; }
+.pf-cols [aria-checked="true"] { box-shadow: 0 0 0 3px rgb(var(--text)); }

@@ -43,7 +43,7 @@ export function useReorder(move: (from: number, to: number) => void) {
       if (e.button !== 0 || !list) return;
       e.currentTarget.setPointerCapture(e.pointerId);
       const start = { from: i, to: i };
-      live.current = { drag: start, list, scroller: e.currentTarget.closest<HTMLElement>(".queue, .main"), y: e.clientY, raf: requestAnimationFrame(follow) };
+      live.current = { drag: start, list, scroller: e.currentTarget.closest<HTMLElement>(".queue, .main, .board-body"), y: e.clientY, raf: requestAnimationFrame(follow) };
       setDrag(start);
     },
     onPointerMove: (e: PointerEvent) => {

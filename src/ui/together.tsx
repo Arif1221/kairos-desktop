@@ -7,6 +7,8 @@ import { usePlayer } from "../player/store";
 import { Toggle } from "./controls";
 import { Art } from "./common";
 import { IPeople, IPlus } from "./icons";
+import { together, type Person } from "../lib/profile";
+import { Face } from "./faces";
 import { Code } from "./qr";
 import { toast } from "./toast";
 
@@ -16,6 +18,11 @@ const copy = (invite: string) => navigator.clipboard.writeText(invite).then(() =
 /** A friend's link that opened Kairos, until you answer it. */
 export const useAsked = create(() => ({ link: "" }));
 const answer = (join: boolean) => (join && joinRoom(useAsked.getState().link), useAsked.setState({ link: "" }));
+
+/** A place beside the record: a friend with their name, how many more there are, or a free one. */
+const Seat = ({ who, more = 0 }: { who?: Person; more?: number }) => (
+  <span className={`tg-seat ${who ? "face-in" : ""}`}>{more ? <b>+{more}</b> : who ? <><Face who={who} size={56} /><small className="ellipsis">{who.name || "A friend"}</small></> : <IPlus size={18} />}</span>
+);
 
 /** In a word or two, for under the button; "" when it's off. */
 export function useTogetherOn(): string {
@@ -27,7 +34,7 @@ const SAYS = { connecting: "Finding the room…", live: "You hear the same secon
 
 export function TogetherPanel() {
   const asked = useAsked((a) => a.link);
-  const { mode, status, invite, friends, control } = useTogether();
+  const { mode, status, invite, friends, control, people, me } = useTogether();
   const song = usePlayer((s) => s.queue[s.index]);
   const playing = usePlayer((s) => s.playing);
   const [scan, setScan] = useState(false);
@@ -35,6 +42,9 @@ export function TogetherPanel() {
   const [wrong, setWrong] = useState(false);
   const join = () => (joinRoom(text) ? setText("") : setWrong(true));
   const on = mode !== "off", host = mode === "host";
+  // Who is here, by name, when the host's Kairos says so. You are always one of them.
+  const named = on && people.some((p) => p.id === me) && people.length > 1;
+  const others = people.filter((p) => p.id !== me), mine = people.find((p) => p.id === me);
   if (asked)
     return (
       <div className="board-page together" role="alertdialog" aria-label="Join your friend?">
@@ -45,12 +55,13 @@ export function TogetherPanel() {
   return (
     <div className="board-page together">
       {host && scan ? <Code text={invite.slice(invite.indexOf("kairos-together:"))} /> : <div className={`tg-stage ${on ? "on" : ""} ${playing ? "" : "still"}`}>
-        <span className="tg-seat">{friends > 1 || (mode === "guest" && friends) ? <IPeople size={20} /> : <IPlus size={18} />}</span>
+        {named ? <Seat who={others[0]} /> : <span className="tg-seat">{friends > 1 || (mode === "guest" && friends) ? <IPeople size={20} /> : <IPlus size={18} />}</span>}
         <span className="hm-disc" aria-hidden="true">{song ? <Art src={song.thumb} round /> : <i><IPeople size={26} /></i>}</span>
-        <span className={`tg-seat ${mode === "guest" || friends ? "in" : ""}`}>{friends > 1 ? <b>{friends}</b> : <IPeople size={20} />}</span>
+        {named ? <Seat who={others[1]} more={others.length > 2 ? others.length - 1 : 0} /> : <span className={`tg-seat ${mode === "guest" || friends ? "in" : ""}`}>{friends > 1 ? <b>{friends}</b> : <IPeople size={20} />}</span>}
+        {named && mine && <span className="tg-you"><Face who={mine} size={54} /></span>}
         <div role="status">
-          <b className="ellipsis">{!on ? "One song, everywhere" : host ? (friends ? `${friendsAre(friends)} listening` : "Your room is open") : status === "live" ? song?.title : "Listening together"}</b>
-          <span>{!on ? "Friends hear what you play, at the same moment" : host ? (friends ? "They hear the same second of it" : "Waiting for the first friend") : SAYS[status]}</span>
+          <b className="ellipsis">{!on ? "One song, everywhere" : named ? together(people, me) : host ? (friends ? `${friendsAre(friends)} listening` : "Your room is open") : status === "live" ? song?.title : "Listening together"}</b>
+          <span>{!on ? "Friends hear what you play, at the same moment" : named && (host || status === "live") ? "All on the same second" : host ? (friends ? "They hear the same second of it" : "Waiting for the first friend") : SAYS[status]}</span>
         </div>
       </div>}
       {!on && <>

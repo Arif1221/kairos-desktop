@@ -12,6 +12,7 @@ import { LyricsFix, LyricsStylePanel } from "./lyrics";
 import { LookExtras, LookPlayer, openSettings } from "./settings";
 import { EffectPanel, EqPanel, MixPanel, MoodPanel } from "./sound";
 import { DevicesPanel } from "./devices";
+import { Face, FaceShade, ProfilePanel, useMe } from "./faces";
 import { TogetherPanel, useAsked, useTogetherOn } from "./together";
 import { useZen } from "../player/mood";
 import { parseInvite } from "../lib/together";
@@ -114,6 +115,13 @@ function AppBack() {
   return <div className="board-page"><BackPanel /></div>;
 }
 
+const PROFILE = "Your profile";
+/** Your picture, in the header of the panel: opens your profile, and goes back. */
+function MyFace({ open }: { open: boolean }) {
+  const me = useMe();
+  return <button className={`icon-btn my-face ${open ? "open" : ""}`} title={PROFILE} aria-label={PROFILE} aria-pressed={open} onClick={() => useBoard.setState((d) => ({ page: { ...d.page, together: open ? undefined : PROFILE } }))}><FaceShade /><Face who={me} size={30} /></button>;
+}
+
 export function Board() {
   const { open, tab, from, page } = useBoard();
   const box = useRef<HTMLElement>(null);
@@ -139,17 +147,19 @@ export function Board() {
   }, [open, tab, from]);
   if (!open) return null;
   const { title, icon: Icon, settings, pages }: Panel = PANELS[tab];
-  const names = Object.keys(pages), now = names.find((n) => n === page[tab]) ?? names[0], Page = pages[now];
+  const profile = tab === "together" && page.together === PROFILE;
+  const names = Object.keys(pages), now = profile ? PROFILE : names.find((n) => n === page[tab]) ?? names[0], Page = profile ? ProfilePanel : pages[now];
   const close = () => useBoard.setState({ open: false });
   return (
     <section ref={box} className={`board board-${tab}`} aria-label={title}>
       <header>
         <span className="hm-disc" aria-hidden="true"><i><Icon size={15} /></i></span>
         <h2>{title}</h2>
+        {tab === "together" && <MyFace open={profile} />}
         <button className="icon-btn" title="All settings" aria-label="All settings" onClick={() => (close(), openSettings(settings))}><ISettings size={18} /></button>
         <button className="icon-btn" title="Close (Esc)" aria-label={`Close ${title}`} onClick={close}><IClose size={18} /></button>
       </header>
-      {names.length > 1 && <nav className="board-pages"><Segs label={title} list={names.map((n) => [n, n] as const)} value={now} set={(n) => useBoard.setState({ page: { ...page, [tab]: n } })} /></nav>}
+      {names.length > 1 && <nav className="board-pages"><Segs label={title} list={names.map((n) => [n, n] as const)} value={profile ? null : now} set={(n) => useBoard.setState({ page: { ...page, [tab]: n } })} /></nav>}
       <div className="board-body" key={tab + now}><Page /></div>
     </section>
   );

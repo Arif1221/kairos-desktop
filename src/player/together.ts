@@ -6,6 +6,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { create } from "zustand";
 import { httpFetch, inTauri, OFFLINE } from "../lib/http";
 import { AWAY, countFriends, expected, HERE_EVERY, inviteText, isNewer, newInvite, open, parseInvite, readMessage, relayLine, seal, stepFor, syncRate, topicOf, writePresence, writeSkip, writeState, type Invite, type Message, type Snapshot } from "../lib/together";
+import { cleanName, type Person } from "../lib/profile";
 import { isLocalId } from "../library/localFiles";
 import { useSettings } from "../theme/settings";
 import { toast } from "../ui/toast";
@@ -14,8 +15,8 @@ import { room } from "./room";
 import { usePlayer } from "./store";
 
 type Status = "connecting" | "live" | "reconnecting" | "away" | "file" | "stuck";
-type Together = { mode: "off" | "host" | "guest"; status: Status; invite: string; friends: number; control: boolean };
-const OFF: Together = { mode: "off", status: "connecting", invite: "", friends: 0, control: true };
+type Together = { mode: "off" | "host" | "guest"; status: Status; invite: string; friends: number; control: boolean; people: Person[]; me: string };
+const OFF: Together = { mode: "off", status: "connecting", invite: "", friends: 0, control: true, people: [], me: "" };
 export const useTogether = create<Together>(() => OFF);
 
 const RELAY = "https://ntfy.sh/";
@@ -100,7 +101,11 @@ function start(invite: Invite, host: boolean) {
   let lastSeq = -1, lastFrom = "", otherSince = false;
   let heardAt = Date.now(), jumps = 0;
   let settled: Status = "connecting"; // what to go back to when reconnecting brings nothing new
-  const seen = new Map<string, number>(), skips = new Set<string>();
+  const seen = new Map<string, number>(), skips = new Set<string>(), known = new Map<string, Person>();
+  const self = (): Person => { const s = useSettings.getState(); return { id: me, name: cleanName(s.myName), pic: s.myPic, colour: s.myColour, on: "windows", host }; };
+  /** Everyone here, the host first. Versions without profiles are there without a name. */
+  const everyone = (): Person[] => [self(), ...[...seen].filter(([, t]) => Date.now() - t <= AWAY).map(([id]) => known.get(id) ?? { id, name: "", pic: "letter" as const, colour: 6, on: "" as const, host: false })];
+  const nameOf = (id: string) => (host ? known.get(id) : state().people.find((p) => p.id === id))?.name || "A friend";
 
   const cur = () => usePlayer.getState().current();
   const pos = () => {
@@ -152,7 +157,7 @@ function start(invite: Invite, host: boolean) {
       if (!song) return; // nothing loaded yet: say nothing
       sentAt = Date.now();
       otherSince = false;
-      const s: Snapshot = { seq: ++clock, from: me, at: now(), playing: wants(), pos: pos(), song: isLocalId(song.id) ? null : song, host, end: false, control: !host || state().control, friends: host ? state().friends : 0, video: filming() };
+      const s: Snapshot = { seq: ++clock, from: me, at: now(), playing: wants(), pos: pos(), song: isLocalId(song.id) ? null : song, host, end: false, control: !host || state().control, friends: host ? state().friends : 0, video: filming(), ...(host && { people: everyone() }) };
       if (host) sent = s;
       else (last = s), (jumps = 0); // your tap is the newest now; staying in step with the host's older one would undo it
       void tell(writeState(s));
@@ -185,13 +190,21 @@ function start(invite: Invite, host: boolean) {
     if (host && p.buffering && !s.buffering && s.playing && sent && Math.abs(pos() - expected(sent, now())) > 400) schedule();
     if (s.seq !== p.seq || s.playing !== p.playing || s.queue[s.index]?.id !== p.queue[p.index]?.id) schedule();
   });
+  let hello = send, told = 0; // what tells the others who you are
+  const unwatchMe = useSettings.subscribe((s, p) => {
+    if (s.myName === p.myName && s.myPic === p.myPic && s.myColour === p.myColour) return;
+    clearTimeout(told);
+    told = window.setTimeout(() => !over.signal.aborted && hello(), 2000); // not at every letter
+  });
   const unwatchVideo = useVideo.subscribe((v, p) => v.on !== p.on && schedule());
 
   // ---- what the others do ----
-  const joined = () => {
+  const joined = (who = "A friend") => {
     const n = countFriends(seen, Date.now()), was = state().friends;
+    const all = everyone();
+    if (JSON.stringify(all) !== JSON.stringify(state().people)) set({ people: all });
     if (n === was) return;
-    toast(n > was ? "A friend joined" : "A friend left");
+    toast(`${who} ${n > was ? "joined" : "left"}`);
     set({ friends: n });
     send(); // the new one needs to know what plays
   };
@@ -206,7 +219,11 @@ function start(invite: Invite, host: boolean) {
       if (!host || m.from === me) return;
       if (m.here) seen.set(m.from, Date.now());
       else seen.delete(m.from);
-      return joined();
+      const was = JSON.stringify(known.get(m.from)), n = state().friends;
+      if (m.who) known.set(m.from, { ...m.who, id: m.from, host: false });
+      joined(nameOf(m.from));
+      if (m.who && was && was !== JSON.stringify(known.get(m.from)) && n === state().friends) send(); // a new name or picture
+      return;
     }
     if (m.kind === "skip") {
       const id = `${m.from} ${m.seq}`;
@@ -215,14 +232,14 @@ function start(invite: Invite, host: boolean) {
       tappedAt = Date.now();
       if (m.forward) next();
       else prev();
-      return toast(m.forward ? "A friend skipped" : "A friend went back");
+      return toast(`${nameOf(m.from)} ${m.forward ? "skipped" : "went back"}`);
     }
     const s = m.s;
     if (!isNewer(s.seq, s.from, lastSeq, lastFrom)) return;
     [lastSeq, lastFrom] = [s.seq, s.from];
     if (s.host) {
       hostSong = s.song?.id ?? null;
-      if (!host) set({ control: s.control, friends: s.friends });
+      if (!host) set({ control: s.control, friends: s.friends, people: s.people ?? [] });
     } else hostSong ??= s.song?.id ?? null; // you joined just after a friend's tap: it names the host's song
     // Our own message came back as the newest. If we did what a friend did meanwhile, ours still won everywhere else.
     if (s.from === me && !otherSince) return;
@@ -255,7 +272,7 @@ function start(invite: Invite, host: boolean) {
       } else if (step === "seek") seek(expected(s, now()) / 1000);
       match(s.playing);
     });
-    if ((step === "play" || step === "pause") && (host || live)) toast(step === "play" ? "A friend pressed play" : "A friend paused");
+    if ((step === "play" || step === "pause") && (host || live)) toast(`${nameOf(s.from)} ${step === "play" ? "pressed play" : "paused"}`);
     if (!host) set({ status: (settled = "live") });
   };
 
@@ -268,8 +285,9 @@ function start(invite: Invite, host: boolean) {
       joined();
     });
   else {
-    const here = () => void tell(writePresence(++clock, me, true));
+    const here = () => void tell(writePresence(++clock, me, true, self()));
     here();
+    hello = here;
     every(HERE_EVERY, here);
     every(1000, () => {
       if (!last || Date.now() - tappedAt < TAPPED + 1000) return;
@@ -295,6 +313,7 @@ function start(invite: Invite, host: boolean) {
     clearTimeout(pending);
     unwatch();
     unwatchVideo();
+    unwatchMe();
     Object.assign(room, { guest: false, tap: () => false, skip: () => false });
     if (!host) slide(useSpeed.getState().rate);
     session = null;
@@ -303,7 +322,7 @@ function start(invite: Invite, host: boolean) {
     void post(invite, host ? writeState({ seq: ++clock, from: me, at: now(), playing: false, pos: 0, song: null, host, end: true, control: true, friends: 0, video: false }) : writePresence(++clock, me, false));
   };
   session = { stop, send };
-  useTogether.setState({ ...OFF, mode: host ? "host" : "guest", invite: host ? inviteText(invite) : "" });
+  useTogether.setState({ ...OFF, me, people: host ? [self()] : [], mode: host ? "host" : "guest", invite: host ? inviteText(invite) : "" });
   if (!host) setSpeed(1);
 
   void (async () => {

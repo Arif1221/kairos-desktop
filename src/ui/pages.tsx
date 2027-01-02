@@ -18,6 +18,7 @@ import { motionOf, useSettings } from "../theme/settings";
 import { useLibrary, type SavedItem, type SortBy } from "../library/store";
 import { AUTO_LISTS, autoPlaylist, blend, lastWeek, songsBy, stats, taste, type AutoId, type MixId } from "../library/insights";
 import { useNav } from "./nav";
+import { sendList, useDevices, useRemote } from "../player/remote";
 import { toast } from "./toast";
 import { deleteList, inOrder, ManagedList, playlistMenu, renameList, thisHour, useAuto, useMixes } from "./lists";
 import { Art, Artists, confirmed, CardTile, Carousel, Made, QuickPicks, Spinner, TrackList, useMenu } from "./common";
@@ -725,6 +726,8 @@ export function LocalPlaylist({ id }: { id: string }) {
                   if (id2) go({ name: "local", id: id2 });
                 },
               },
+              // A phone that is here and doesn't get every playlist anyway.
+              ...useDevices.getState().paired.filter((d) => !d.step && useRemote.getState().here[d.room]?.can.includes("list")).map((d) => ({ label: `Send to ${d.name}`, onClick: () => sendList(d, pl.name, pl.tracks) })),
             ]);
           }}
         >
