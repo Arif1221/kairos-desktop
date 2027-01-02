@@ -139,6 +139,7 @@ const INDEX: [string, Section, number, string][] = [
   ["Desktop widget", "general", 0, "mini player small window floating always on top lyrics zen breathe focus timer pomodoro clock"],
   ["Widget design", "general", 0, "slim cover record vinyl poster cassette tape mini player"],
   ["Performance mode", "general", 0, "slow old pc lag laggy fast speed low memory cpu gpu battery lite light weak smooth reduce"],
+  ["Count me once a day", "general", 0, "analytics statistics users privacy tracking visits"],
   ["Start page", "general", 0, "open home library startup"],
   ["Collapse the side", "general", 0, "sidebar menu icons hide panel narrow resize width wider"],
   ["Menu items", "general", 0, "sidebar hide show navigation tabs auto playlists made for you"],
@@ -336,6 +337,11 @@ function GeneralSettings() {
   return (
     <>
       <Card title="Speed of this PC"><Performance /></Card>
+      <Card title="Privacy">
+        <Item title="Count me once a day" note="Opens a tiny page on Kairos's own site once a day, so its maker sees how many people use it. Nothing about you goes along.">
+          <Pick of="dailyCount" label="Count me once a day" list={[["on", "On"], ["off", "Off"]]} />
+        </Item>
+      </Card>
       <Card title="Navigation">
         <Item title="Start page" note="Kairos opens on this page">
           <select className="select" value={s.startPage} aria-label="Start page" onChange={(e) => s.set({ startPage: e.target.value as Values["startPage"] })}>
@@ -743,7 +749,7 @@ function AboutSettings() {
         <p className="setting-note">Lyrics from LRCLIB, KuGou, NetEase and YouTube Music. Listen together goes through ntfy.sh by Philipp C. Heckel and the ntfy project. Font: Urbanist.</p>
         <div className="tabs"><button className="btn" onClick={() => openRepo("blob/main/CREDITS.md")}>Every recording and licence</button></div>
       </Card>
-      <Card title="Kairos Music" note="Reads YouTube Music anonymously from your own PC. No account, no ads, no tracking: your likes, playlists and history stay on this PC. Not affiliated with YouTube or Google.">
+      <Card title="Kairos Music" note="Reads YouTube Music anonymously from your own PC. No account and no ads. Your likes, playlists and history stay on this PC, unless you turn on 'Same playlists and likes' for a phone in My devices. Not affiliated with YouTube or Google.">
         <div className="tabs"><button className="btn" onClick={() => openRepo("tree/main")}>Source code</button></div>
       </Card>
     </>

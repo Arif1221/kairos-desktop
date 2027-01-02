@@ -26,7 +26,7 @@ export const isLive = (l: SharedList) => lastEdit(l) > l.gone;
 export function songsOf(l: SharedList): Track[] {
   const known = new Set(l.order);
   const late = [...l.songs].filter(([id, m]) => !m.off && !known.has(id)).sort(([a, m], [b, n]) => m.at - n.at || compare(a, b)).map(([id]) => id);
-  return [...l.order, ...late].flatMap((id) => { const m = l.songs.get(id); return m && !m.off ? [m.song] : []; });
+  return [...new Set([...l.order, ...late])].flatMap((id) => { const m = l.songs.get(id); return m && !m.off ? [m.song] : []; });
 }
 export const likesOf = (d: LibraryDoc): Track[] => [...d.likes].filter(([, m]) => !m.off).sort(([a, m], [b, n]) => n.at - m.at || compare(a, b)).map(([, m]) => m.song);
 
@@ -48,8 +48,8 @@ export function notice(was: LibraryDoc, likes: Track[], lists: Mine[], now: numb
     const at = first ? 1 : now;
     const next: SharedList = old
       ? { ...old, ...(old.name !== l.name && { name: l.name, nameAt: now }), songs: marks(old.songs, l.songs, () => now) }
-      : { id: l.id, name: l.name, nameAt: at, made: l.made, gone: 0, order: l.songs.map((s) => s.id), orderAt: at, songs: marks(new Map(), l.songs, () => at) };
-    const order = l.songs.map((s) => s.id);
+      : { id: l.id, name: l.name, nameAt: at, made: l.made, gone: 0, order: [...new Set(l.songs.map((s) => s.id))], orderAt: at, songs: marks(new Map(), l.songs, () => at) };
+    const order = [...new Set(l.songs.map((s) => s.id))];
     if (songsOf(next).map((s) => s.id).join() !== order.join()) Object.assign(next, { order, orderAt: now });
     doc.lists.set(l.id, next);
   }

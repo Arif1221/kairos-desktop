@@ -81,6 +81,7 @@ export type Values = { [K in keyof typeof CHOICES]: Pick<K> } & {
   seekTint: boolean; // picture seek bars in the accent colour
   petName: string;
   myName: string; // in Listen together
+  dailyCount: "ask" | "on" | "off"; // see ui/dailyCount.ts
   myColour: number;
   petX: number; // its place, as a share of what it stands on (or of the window, where you put it)
   petY: number;
@@ -179,6 +180,7 @@ export const DEFAULTS: Values = {
   seekTint: true,
   petName: "",
   myName: "",
+  dailyCount: "ask",
   myPic: "record",
   myColour: 0,
   petX: 0.94,

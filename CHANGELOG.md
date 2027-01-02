@@ -3,6 +3,17 @@
 Each version's notes are also on its [release page](https://github.com/Arif1221/kairos-desktop/releases).
 The release workflow takes them from this file.
 
+## Next release
+
+**New**
+- **My devices is a real player.** The phone's record, its controls, its queue to reorder and your own queue beside it. The phone gets the same page for this PC.
+- **Same playlists and likes** on your phone and this PC, if you turn it on in My devices. Or send one playlist. A playlist deleted elsewhere can be taken back.
+- **A profile**: your name, a picture and a colour, shown to friends in Listen together.
+- **A daily count**, so Kairos's maker sees how many people use it. No ID, nothing about your music, and you can turn it off.
+
+**Better**
+- The link to your phone comes back sooner after a break, and keeps showing the last song meanwhile.
+
 ## 0.16.2
 
 **Fixed**

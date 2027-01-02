@@ -62,7 +62,11 @@ function apply(d: LibraryDoc, renamed: Map<string, string>) {
   const s = useLibrary.getState();
   const have = new Map([...s.liked, ...s.playlists.flatMap((p) => p.tracks)].map((t) => [t.id, t])); // these know more of a song than the phone does
   const best = (l: Track[]) => l.map((t) => have.get(t.id) ?? t);
-  const put = (now: Track[], wanted: Track[]) => { const out = weave(now, best(wanted), own, idOf); return same(now, out) ? now : out; };
+  const put = (now: Track[], wanted: Track[]) => {
+    // The same songs in the same order: also when one is in the list twice here.
+    if (same([...new Map(now.filter(shared).map((t) => [t.id, t])).values()], wanted)) return now;
+    const out = weave(now, best(wanted), own, idOf); return same(now, out) ? now : out;
+  };
   const liked = put(s.liked, likesOf(d)), before = new Set(s.liked.map(idOf));
   const here = s.playlists.map((p) => ({ ...p, id: renamed.get(p.id) ?? p.id }));
   const known = new Set(here.map((p) => p.id));

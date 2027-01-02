@@ -23,6 +23,7 @@ import "./player/sound"; // equaliser, built when turned on
 import "./player/mood"; // rain and other sounds beside the song
 import { endOpening } from "./lib/opening";
 import "./widget/host"; // desktop widget and taskbar buttons
+import "./ui/dailyCount"; // how many people use Kairos, if you allow it
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

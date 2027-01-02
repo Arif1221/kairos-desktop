@@ -5,7 +5,7 @@
 # Kairos Music for Windows
 
 YouTube Music, your playlists and synced lyrics in one desktop player.
-No Google account, no ads, no tracking.
+No Google account and no ads. It counts that it was used that day, without an ID, and you can turn that off.
 
 [![Latest release](https://img.shields.io/github/v/release/Arif1221/kairos-desktop?label=release&color=8B6CFF)](https://github.com/Arif1221/kairos-desktop/releases/latest)
 
