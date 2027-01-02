@@ -8,10 +8,12 @@ The release workflow takes them from this file.
 **New**
 - **My devices is a real player.** The phone's record, its controls, its queue to reorder and your own queue beside it. The phone gets the same page for this PC.
 - **Same playlists and favourites** (songs, artists and albums) on your phone and this PC, if you turn it on in My devices. Or send one playlist. A playlist deleted elsewhere can be taken back.
+- **Crossfade**, up to 12 s: the next song really starts while this one fades. Songs of one album are left alone.
 - **A profile**: your name, a picture and a colour, shown to friends in Listen together.
 - **A daily count**, so Kairos's maker sees how many people use it. No ID, nothing about your music, and you can turn it off.
 
 **Better**
+- Backgrounds move a little more.
 - The link to your phone comes back sooner after a break, and keeps showing the last song meanwhile.
 
 ## 0.16.2
