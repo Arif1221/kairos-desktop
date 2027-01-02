@@ -8,7 +8,9 @@ import { useSettings } from "../theme/settings";
 import { confirmed } from "./common";
 
 const PAGE = "https://kairos-music.vercel.app/count/windows";
-const LAST = "kairos.counted";
+const LAST = "kairos.counted.on"; // the last day that was counted
+const TRIED = "kairos.counted.tries"; // "2027-01-02 1"
+let busy = false;
 const today = () => new Date().toLocaleDateString("en-CA");
 
 async function count() {
@@ -20,14 +22,26 @@ async function count() {
     s.set({ dailyCount: ok ? "on" : "off" });
     if (!ok) return;
   }
-  if (localStorage.getItem(LAST) === today()) return;
-  localStorage.setItem(LAST, today()); // first: whatever goes wrong, it isn't tried over and over
+  const day = today(), [when, n] = (localStorage.getItem(TRIED) ?? "").split(" ");
+  const tries = when === day ? Number(n) || 0 : 0;
+  if (busy || localStorage.getItem(LAST) === day || tries >= 3) return;
+  localStorage.setItem(TRIED, `${day} ${tries + 1}`); // first: whatever goes wrong, it isn't tried over and over
+  busy = true;
   const frame = Object.assign(document.createElement("iframe"), { src: PAGE, title: "", tabIndex: -1 });
   frame.setAttribute("sandbox", "allow-scripts allow-same-origin");
   frame.setAttribute("aria-hidden", "true");
   Object.assign(frame.style, { position: "fixed", width: "1px", height: "1px", left: "-9px", border: "0" });
+  // The page says so once the visit has really gone out; only then is the day done.
+  const heard = (e: MessageEvent) => {
+    if (e.source === frame.contentWindow && e.data === "kairos-counted") localStorage.setItem(LAST, day);
+  };
+  window.addEventListener("message", heard);
   document.body.append(frame);
-  setTimeout(() => frame.remove(), 15_000);
+  setTimeout(() => {
+    frame.remove();
+    window.removeEventListener("message", heard);
+    busy = false;
+  }, 20_000);
 }
 
 if (inTauri) {
