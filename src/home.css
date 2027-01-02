@@ -3,7 +3,7 @@
 
 .home { container: home / inline-size; }
 .page { --glass: rgb(30 30 35 / 0.6); --track: rgb(var(--text) / 0.2); --edge: inset 0 0 0 1px rgb(255 255 255 / 0.11), 0 12px 34px rgb(0 0 0 / 0.16); --wave: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='132' height='30'%3E%3Cpath d='M2 12v6M8 9v12M14 11v8M20 6v18M26 9v12M32 3v24M38 8v14M44 5v20M50 10v10M56 7v16M62 2v26M68 8v14M74 4v22M80 10v10M86 12v6M92 6v18M98 9v12M104 3v24M110 8v14M116 11v8M122 9v12M128 12v6' stroke='%23000' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E"); }
-[data-theme="black"] .page { --glass: rgb(10 10 11 / 0.82); }
+[data-theme="black"] .page { --glass: rgb(24 24 26 / 0.86); --edge: inset 0 0 0 1px rgb(255 255 255 / 0.28), 0 12px 34px rgb(0 0 0 / 0.16); }
 [data-theme="light"] .page { --glass: rgb(255 255 255 / 0.68); --track: rgb(20 20 30 / 0.15); --edge: 0 0 0 1px rgb(20 20 40 / 0.05), 0 12px 34px rgb(20 20 40 / 0.12); }
 .hm-top { display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); gap: 56px; padding: 8px 0 14px; }
 .hm-left { display: flex; flex-direction: column; min-width: 0; }

@@ -129,7 +129,8 @@ const INDEX: [string, Section, number, string][] = [
   ["Carry on where you left off", "playback", 0, "resume queue start"],
   ["Load the next song early", "playback", 0, "prefetch preload buffer data"],
   ["Gapless", "playback", 0, "gap pause between songs"],
-  ["Crossfade", "playback", 0, "fade between songs transition overlap"],
+  ["Crossfade", "sound", 2, "fade between songs transition overlap"],
+  ["Softer vocals", "sound", 2, "karaoke sing along voice singer instrumental"],
   ["Pause when muted", "playback", 0, "mute volume"],
   ["Mix your own", "sound", 1, "preset save sounds mixer levels"],
   ["Scenes and sounds", "sound", 1, "moods lofi rain study ambience background noise fire waves wind vinyl thunder train crickets mix forest storm stream river birds"],
@@ -388,9 +389,6 @@ function PlaybackSettings() {
       <Card title="Between songs">
         <Switch of="prefetch" title="Load the next song early" note="It starts loading once this one is ready, with its lyrics, cover and video, so Next is instant. Uses a little more data when you skip." />
         <Switch of="gapless" title="Gapless" note="The next song is ready before this one ends, so it starts at once" />
-        <Item title="Crossfade" note="The next song starts while this one fades. Songs of the same album, and videos, are left alone.">
-          <Pick of="fade" label="Crossfade" list={[[0, "Off"], [2, "2 s"], [4, "4 s"], [6, "6 s"], [8, "8 s"], [12, "12 s"]]} />
-        </Item>
         <Switch of="pauseMuted" title="Pause when muted" note="Turning the sound back up plays again, if the mute was what paused it" />
       </Card>
     </>

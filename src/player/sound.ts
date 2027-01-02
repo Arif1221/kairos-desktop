@@ -37,6 +37,7 @@ type Sound = {
   gains: number[]; // dB per band, -12..12
   bass: number; // extra low shelf, 0..12 dB
   level: boolean; // even out loud and quiet songs
+  soft: boolean; // the singer turned down, to sing along
   tone: Tone; // how the song itself sounds
   space: Space; // the reverb
   wet: number; // how much of it, 5 to 100
@@ -50,7 +51,7 @@ type Sound = {
 
 export const useSound = create<Sound>()(
   persist(
-    (set) => ({ on: false, preset: "Flat", gains: PRESETS.Flat, bass: 0, level: false, tone: "normal", space: "off", wet: 40, mix: {}, blend: 50, feel: false, own: null, mine: {}, mixes: {}, set: (p) => set(p) }),
+    (set) => ({ on: false, preset: "Flat", gains: PRESETS.Flat, bass: 0, level: false, soft: false, tone: "normal", space: "off", wet: 40, mix: {}, blend: 50, feel: false, own: null, mine: {}, mixes: {}, set: (p) => set(p) }),
     {
       name: "kairos.sound.v1", version: 7, migrate: (old, from) => {
         const s = old as Sound, mix = renew(s.mix ?? {}), { space = "off", wet = 40 } = s;
@@ -70,7 +71,7 @@ export const setFeel = (feel: boolean) => useSound.setState((s) => {
 });
 
 type Toned = { gain: AudioParam; drop: () => void };
-type Graph = { ctx: AudioContext; ear: AnalyserNode; after: AnalyserNode; filters: BiquadFilterNode[]; bass: BiquadFilterNode; pre: GainNode; comp: DynamicsCompressorNode; out: GainNode; tone: Tone; toned: Toned; dry: GainNode; limit: DynamicsCompressorNode; end: AudioNode; space: Space; echo: Toned | null };
+type Graph = { ctx: AudioContext; ear: AnalyserNode; after: AnalyserNode; filters: BiquadFilterNode[]; bass: BiquadFilterNode; pre: GainNode; comp: DynamicsCompressorNode; out: GainNode; tone: Tone; toned: Toned; dry: GainNode; limit: DynamicsCompressorNode; end: AudioNode; space: Space; echo: Toned | null; input: AudioNode; duck: Toned | null };
 let graph: Graph | null = null;
 
 function build(): Graph {
@@ -111,7 +112,7 @@ function build(): Graph {
   const after = new AnalyserNode(ctx, { fftSize: 4096 }); // hears the song as you do
   limit.connect(after);
   out.connect(dry).connect(limit).connect(new GainNode(ctx, { gain: 0.5 })).connect(round).connect(ctx.destination);
-  return { ctx, ear, after, filters, bass, pre, comp, out, tone: "normal", toned: toned(ctx, "normal", comp, out, 1), dry, limit, end: limit, space: "off", echo: null };
+  return { ctx, ear, after, filters, bass, pre, comp, out, tone: "normal", toned: toned(ctx, "normal", comp, out, 1), dry, limit, end: limit, space: "off", echo: null, input, duck: null };
 }
 
 /** Rings like one of the spaces. */
@@ -128,6 +129,19 @@ function echo(ctx: AudioContext, space: keyof typeof SPACES, source: AudioNode, 
   const end = new GainNode(ctx, { gain: 0 });
   source.connect(from).connect(soft).connect(convolver(ctx, space)).connect(end).connect(to);
   return { gain: end.gain, drop: () => (source.disconnect(from), end.disconnect()) };
+}
+
+const DUCK = 0.88; // of the voice's range in the middle; the rest keeps the song whole
+/** Takes the singer down. A voice is nearly always mixed to the middle, so what both sides share between 180 Hz and 7 kHz is laid over the song upside down. Bass, air and the sides stay. */
+function ducked(ctx: AudioContext, source: AudioNode, to: AudioNode): Toned {
+  const middle = new GainNode(ctx, { channelCount: 1, channelCountMode: "explicit", channelInterpretation: "speakers" });
+  const end = new GainNode(ctx, { gain: 0 });
+  source.connect(middle);
+  middle.connect(new GainNode(ctx, { gain: -1 })).connect(end);
+  middle.connect(new BiquadFilterNode(ctx, { type: "lowpass", frequency: 180, Q: -3 })).connect(end);
+  middle.connect(new BiquadFilterNode(ctx, { type: "highpass", frequency: 7000, Q: -3 })).connect(end);
+  end.connect(to);
+  return { gain: end.gain, drop: () => (source.disconnect(middle), end.disconnect()) };
 }
 
 /** The song through one of the tones, from `source` to `to`. */
@@ -194,7 +208,7 @@ export function louder(gains: number[], bass: number) {
 }
 
 /** Whether the song has to go through here at all. */
-const used = (s: Sound) => s.on || s.tone !== "normal" || s.space !== "off";
+const used = (s: Sound) => s.on || s.soft || s.tone !== "normal" || s.space !== "off";
 
 function apply() {
   const s = useSound.getState();
@@ -217,6 +231,13 @@ function apply() {
   g.comp.ratio.setTargetAtTime(lv ? 4 : 1, t, 0.05);
   g.comp.knee.setTargetAtTime(lv ? 12 : 0, t, 0.05);
   g.out.gain.setTargetAtTime(lv ? 1.35 : 1, t, 0.05);
+  if (s.soft !== !!g.duck) {
+    const old = g.duck;
+    old?.gain.setTargetAtTime(0, t, 0.1);
+    if (old) setTimeout(old.drop, 900);
+    g.duck = s.soft ? ducked(g.ctx, g.input, g.filters[0]) : null;
+    g.duck?.gain.setTargetAtTime(DUCK, t, 0.1);
+  }
   if (g.tone !== s.tone) {
     // The new one comes in as the old one goes, so nothing clicks.
     const old = g.toned;

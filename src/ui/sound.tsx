@@ -5,6 +5,7 @@ import { setPitch, setSpeed, useSpeed } from "../player/engine";
 import { BANDS, listen, pickMood, PRESETS, setFeel, useSound } from "../player/sound";
 import { AIRS, heard, hearing, KINDS, likest, MOODS, savedAside, SOUNDS, SPACES, TONES, TUNES, type Air, type Mix, type Saved, type SoundId, type Space } from "../player/sounds";
 import { usePlayer } from "../player/store";
+import { useSettings } from "../theme/settings";
 import type { BackId } from "./backdrop";
 import { askText } from "./common";
 import { draw, named, Part, photo, Segs, Switch, Toggle } from "./controls";
@@ -247,10 +248,14 @@ const SPACE_PICS: Record<Space, ReactNode> = {
 const SPACE_LIST = [["off", "Off"], ...Object.entries(SPACES).map(([k, s]) => [k as Space, s.name] as const)] as (readonly [Space, string])[];
 
 export function EffectPanel() {
-  const { space, wet, tone, set } = useSound();
+  const { space, wet, tone, soft, set } = useSound();
+  const fade = useSettings((s) => s.fade);
   const { rate, pitch } = useSpeed();
   return (
     <div className="board-page">
+      <Slide name="Crossfade" value={fade} min={0} max={12} rest={0} say={fade ? `${fade} s` : "Off"} set={(fade) => useSettings.getState().set({ fade })} />
+      <p className="fine">The next song starts while this one fades. Songs of the same album, and videos, are left alone.</p>
+      <Toggle title="Softer vocals" note="Turns the singer down, so you can sing" on={soft} onChange={(soft) => set({ soft })} />
       <Part title="Reverb">
         <div className="spaces"><Segs label="Reverb" list={SPACE_LIST} value={space} set={(space) => set({ space })} pic={(k) => <span className="line-pic">{draw(SPACE_PICS[k])}</span>} /></div>
         <Slide name="Amount" value={wet} min={5} max={100} step={5} rest={40} say={space === "off" ? "Off" : `${wet}%`} set={(wet) => set({ wet, ...(space === "off" && { space: "hall" }) })} />
