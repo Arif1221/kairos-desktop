@@ -372,8 +372,8 @@ const isReady = (t: Track | undefined) => !!t && prepared?.id === t.id && prepar
 let givenUp = { id: "", until: 0 }; // a next song that couldn't be prepared isn't asked for again and again
 
 async function prepareNext() {
-  const { gapless, prefetch } = useSettings.getState();
-  if (preparing || !inTauri || !(gapless || prefetch)) return;
+  const { gapless, prefetch, fade } = useSettings.getState();
+  if (preparing || leaving || !inTauri || !(gapless || prefetch || fade)) return;
   const nxt = upcoming();
   const cur = store.getState().current();
   if (!nxt || !cur || nxt.id === cur.id || isReady(nxt) || (givenUp.id === nxt.id && Date.now() < givenUp.until)) return;
@@ -414,6 +414,23 @@ function took(track: Track, playId: string, s: Source) {
   playingLocal = s.kind !== "stream";
 }
 
+function silence(el: HTMLAudioElement) {
+  el.pause();
+  el.removeAttribute("src");
+  el.load();
+}
+
+/** Crossfade: the last song, while it still sounds under this one, and how many seconds of it there were. */
+let leaving: { el: HTMLAudioElement; secs: number } | null = null;
+let crossing = 0; // set while one song hands over to the next: how long both will sound
+function endLeaving() {
+  if (!leaving) return;
+  const { el } = leaving;
+  leaving = null;
+  silence(el);
+  applyVolume();
+}
+
 /** Starts the prepared element if it holds this song; true when it did. */
 async function swapToPrepared(track: Track, aim: Target, token: number): Promise<boolean> {
   const p = prepared;
@@ -422,9 +439,8 @@ async function swapToPrepared(track: Track, aim: Target, token: number): Promise
   const old = audio;
   audio = p.el;
   target = null;
-  old.pause();
-  old.removeAttribute("src");
-  old.load();
+  if (crossing) leaving = { el: old, secs: crossing };
+  else silence(old);
   took(track, p.playId, p);
   applyVolume();
   if (aim.play) {
@@ -445,6 +461,7 @@ async function swapToPrepared(track: Track, aim: Target, token: number): Promise
 let lastLoad = 0;
 async function load(track: Track, startAt = 0, autoplay = true, firstClient = preferred, live = false) {
   const token = ++loadToken;
+  if (!crossing) endLeaving();
   const playId = playIdOf(track);
   const aim: Target = { id: track.id, playId, at: startAt, play: autoplay, live };
   target = aim;
@@ -707,17 +724,13 @@ export const audioElement = () => audio;
 // ---- reacting to the store -------------------------------------------------
 
 const sameAlbum = (a?: Track, b?: Track) => !!a && !!b && (a.id === b.id || (!!a.album?.name && a.album.name === b.album?.name));
-let autoNext = false; // the next start is the queue moving on by itself
-let fadeIn = false;
 
-/** Fade between songs: how loud this moment is. A dip, not an overlap; songs of one album run on. */
-function songFade(): number {
+/** Crossfade: how many seconds the next song may sound over the end of this one. Songs of one album run on by themselves. */
+function seam(): number {
   const secs = useSettings.getState().fade;
-  if (!secs || useVideo.getState().on || !isFinite(audio.duration) || audio.duration < secs * 4) return 1;
-  const up = fadeIn ? audio.currentTime / secs : 1;
   const nxt = upcoming();
-  const down = nxt && !sameAlbum(store.getState().current(), nxt) ? (audio.duration - audio.currentTime) / secs : 1;
-  return Math.min(1, up, down);
+  if (!secs || !nxt || room.guest || useVideo.getState().on || useSleep.getState().endOfSong || !isFinite(audio.duration) || sameAlbum(store.getState().current(), nxt)) return 0;
+  return Math.min(secs, audio.duration / 3, (nxt.duration || Infinity) / 3); // a short clip isn't mostly fade
 }
 
 /** 1, and down to 0 in the last seconds of the sleep timer. */
@@ -726,17 +739,26 @@ export function sleepFade(): number {
   return at ? Math.min(1, (at - Date.now()) / FADE_MS) : 1;
 }
 
+const leftOf = (el: HTMLAudioElement) => (el.duration - el.currentTime) / (el.playbackRate || 1);
 // timeupdate comes about 4 times a second, which you would hear as steps.
 setInterval(() => {
-  if (useSettings.getState().fade && !audio.paused) applyVolume();
+  if (leaving) return leaving.el.ended || !(leftOf(leaving.el) > 0.02) ? endLeaving() : applyVolume();
+  if (!useSettings.getState().fade || audio.paused || between()) return;
+  const left = leftOf(audio), most = seam();
+  // A next song that isn't here yet starts later, or right after this one.
+  if (!most || !(left <= most) || left < 0.3 || !isReady(upcoming()) || prepared!.el.readyState < 3) return;
+  crossing = left;
+  void moveOn(true).finally(() => (crossing = 0));
 }, 40);
 
 function applyVolume() {
   const { volume, muted } = store.getState();
-  const fade = sleepFade() * songFade();
+  const fade = sleepFade();
   // Ears hear loudness on a curve, so squaring makes the slider feel even.
   const v = muted ? 0 : volume * volume * Math.max(0, Math.min(1, fade));
-  for (const el of players) el.volume = v;
+  // While two songs sound, they go along a quarter circle: together they stay as loud as one.
+  const gone = leaving ? Math.max(0, Math.min(1, 1 - leftOf(leaving.el) / leaving.secs || 0)) * (Math.PI / 2) : 0;
+  for (const el of players) el.volume = !leaving ? v : v * (el === leaving.el ? Math.cos(gone) : Math.sin(gone));
 }
 
 let topping: Promise<void> | null = null;
@@ -792,8 +814,6 @@ store.subscribe((s, prev) => {
   if (s.seq !== prev.seq) {
     const cur = s.current();
     switches = 0;
-    fadeIn = autoNext && !sameAlbum(prev.queue[prev.index], cur);
-    autoNext = false;
     mutePaused = false;
     waiting = null;
     if (cur) {
@@ -848,7 +868,7 @@ on("play", () => {
   mutePaused = false;
   store.getState().patch({ playing: true, ended: false });
 });
-on("pause", () => store.getState().patch({ playing: false }));
+on("pause", () => (endLeaving(), store.getState().patch({ playing: false })));
 on("waiting", () => store.getState().patch({ buffering: true }));
 on("playing", () => {
   const s = store.getState();
@@ -870,9 +890,7 @@ on("ended", () => {
     return;
   }
   if (room.guest) return store.getState().patch({ playing: false }); // the host's next song is on its way
-  autoNext = true;
   void moveOn(true);
-  autoNext = false;
 });
 on("error", () => {
   const cur = store.getState().current();
