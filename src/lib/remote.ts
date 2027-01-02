@@ -6,6 +6,7 @@
 // other has listed it in `can`; and what it doesn't know, it now passes over. Extra fields were always passed over.
 
 import type { Track } from "../yt/types";
+import type { StepWord } from "./stepTalk.ts";
 import { inviteText, parseInvite, readSong, writeSong, type Invite } from "./together.ts";
 
 /** What the QR code says, as a link that opens Kairos on the phone: a name and a key only the two know, and what this PC is called. */
@@ -13,8 +14,9 @@ export const pairText = (i: Invite, pc: string) => `${inviteText(i).replace(/^.*
 export const inviteOf = (room: string, key: string): Invite | null => parseInvite(`kairos-together:${room}.${key}`);
 export const keyOf = (i: Invite) => inviteText(i).split(".").pop()!;
 
-/** What this version understands beyond the first one: editing the queue, steering the phone, playlists as a whole, and keeping the libraries the same. */
-export const CAN = ["queue", "steer", "list", "sync"];
+/** What this version understands beyond the first one: editing the queue, steering the phone, playlists as a whole, and keeping the
+ * libraries the same ("step"; "sync" was a test version that could wait forever for an answer). */
+export const CAN = ["queue", "steer", "list", "step"];
 /** A piece of something long (lib/inStep.ts puts them together). */
 export type Piece = { id: string; i: number; of: number; d: string };
 /** What plays on a phone. `title` is "" for nothing. A song that is a file there has no id. */
@@ -33,7 +35,8 @@ export type Order =
   | { do: "repeat"; to: Repeat }
   | { do: "like"; id: string; on: boolean }
   | { do: "queue"; songs: Track[]; from: number } // the phone's own
-  | { do: "list" | "sync"; piece: Piece }
+  | { do: "list"; piece: Piece }
+  | { do: "sync"; word: StepWord }
   | { do: "sync"; off: true }
   | { do: "ping" | "next" | "prev" }
   | { do: "play"; on: boolean }
@@ -88,10 +91,11 @@ export function readOrder(json: string, word: string, after: number): { seq: num
       case "repeat": { const to = repeat(o.to); return to && { do: "repeat", to }; }
       case "like": return videoId(o.id) ? { do: "like", id: o.id, on: o.on === true } : null;
       case "queue": return Array.isArray(o.songs) ? { do: "queue", songs: o.songs.slice(0, MOST).flatMap((x: unknown) => row(x) ?? []), from: place(o.from) ?? 0 } : null;
-      case "sync": case "list": {
-        if (o.do === "sync" && o.off === true) return { do: "sync", off: true };
-        const p = piece(o);
-        return p && { do: o.do, piece: p };
+      case "list": { const p = piece(o); return p && { do: "list", piece: p }; }
+      case "sync": {
+        if (o.off === true) return { do: "sync", off: true };
+        const word = typeof o.same === "string" ? { same: o.same } : o.sorry === true ? { sorry: true as const } : piece(o);
+        return word ? { do: "sync", word } : { do: "?" };
       }
       case "at": return Number.isSafeInteger(o.index) ? { do: "at", index: o.index } : null;
       case "add": { const list = songs(o.songs); return list.length ? { do: "add", songs: list } : null; }

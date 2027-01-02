@@ -20,6 +20,9 @@ test("only the room's key opens a message", async () => {
   assert.equal(await open(newInvite(), body), null);
   assert.equal(await open(i, "not base64 !"), null);
   assert.equal(await open(i, ""), null);
+  // Long ones too: a library has hundreds of thousands of letters, and the call that made them text once took only some 120,000.
+  const long = "é".repeat(300_000);
+  assert.ok((await open(i, await seal(i, long))) === long);
 });
 
 test("messages have the shape Kairos on Android writes and reads", () => {

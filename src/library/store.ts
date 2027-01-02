@@ -8,7 +8,9 @@ import { uid } from "../lib/format";
 
 export type LocalPlaylist = { id: string; name: string; tracks: Track[]; created: number; pinned?: boolean };
 /** An album, online playlist or artist you saved from its page. */
-export type SavedItem = { kind: "album" | "playlist" | "artist"; id: string; title: string; subtitle?: string; thumb?: string; at: number };
+export type SavedItem = { kind: "album" | "playlist" | "artist"; id: string; title: string; subtitle?: string; thumb?: string; at: number; list?: string };
+/** An album saved here and the same one from your phone have different ids, but one list of songs. */
+const sameItem = (a: Omit<SavedItem, "at">, b: Omit<SavedItem, "at">) => a.kind === b.kind && (a.id === b.id || (a.kind === "album" && (a.list ?? a.id) === (b.list ?? b.id)));
 /** One listen: which song and when (ms). Kept for stats and auto playlists. */
 export type Play = { id: string; at: number };
 export type SortBy = "title" | "artist" | "album" | "shuffle" | "reverse";
@@ -31,7 +33,7 @@ type Library = {
   pushHistory: (t: Track) => void;
   clearHistory: () => void;
   forgetPlays: () => void; // also empties Stats and what Home learned
-  isSaved: (kind: SavedItem["kind"], id: string) => boolean;
+  isSaved: (item: Omit<SavedItem, "at">) => boolean;
   toggleSaved: (item: Omit<SavedItem, "at">) => boolean;
   saveAsPlaylist: (name: string, tracks: Track[]) => string;
   setTracks: (id: string, tracks: Track[]) => void;
@@ -105,11 +107,11 @@ export const useLibrary = create<Library>()(
         }),
       clearHistory: () => set({ history: [] }),
       forgetPlays: () => set({ history: [], plays: [], known: {} }),
-      isSaved: (kind, id) => get().saved.some((x) => x.kind === kind && x.id === id),
+      isSaved: (item) => get().saved.some((x) => sameItem(x, item)),
       toggleSaved: (item) => {
-        const had = get().isSaved(item.kind, item.id);
+        const had = get().isSaved(item);
         set((s) => ({
-          saved: had ? s.saved.filter((x) => !(x.kind === item.kind && x.id === item.id)) : [{ ...item, at: Date.now() }, ...s.saved],
+          saved: had ? s.saved.filter((x) => !sameItem(x, item)) : [{ ...item, at: Date.now() }, ...s.saved],
         }));
         return !had;
       },

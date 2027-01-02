@@ -34,6 +34,8 @@ export type Collection = {
   thumb?: string;
   description?: string;
   tracks: Track[];
+  /** An album as the list of its songs: the one name of it that other apps know too. */
+  list?: string;
   /** An album's other versions, and more like it. */
   shelves?: Shelf[];
 };

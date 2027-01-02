@@ -179,6 +179,28 @@
      ]
     ]
    }
+  ],
+  "kept": [
+   [
+    {
+     "k": "artist",
+     "id": "UC0C-w0YjGpqDXGB8IHb662A",
+     "t": "Anna"
+    },
+    3,
+    0
+   ],
+   [
+    {
+     "k": "album",
+     "id": "OLAK5uy_kAbCdEfGhIjK",
+     "t": "Sea",
+     "s": "Anna",
+     "a": "https://x/y"
+    },
+    8,
+    0
+   ]
   ]
  },
  "b": {
@@ -385,9 +407,38 @@
      ]
     ]
    }
+  ],
+  "kept": [
+   [
+    {
+     "k": "album",
+     "id": "OLAK5uy_kAbCdEfGhIjK",
+     "t": "Sea"
+    },
+    9,
+    1
+   ],
+   [
+    {
+     "k": "playlist",
+     "id": "PLabc",
+     "t": "Mix"
+    },
+    4,
+    0
+   ],
+   [
+    {
+     "k": "song",
+     "id": "x",
+     "t": "no"
+    },
+    4,
+    0
+   ]
   ]
  },
- "sign": "song0000001:5:0,song0000002:9:1,song0000003:7:0,song0000004:2:0\nB-own|Rain|50|45|0|50|song0000005|song0000005:50:0,song0000006:45:0\nold|Gone|5|5|60|70|song0000001,song0000007|song0000001:5:0,song0000007:70:0\np1|Gym 2|30|10|35|20|song0000003,song0000001|song0000001:10:0,song0000002:40:1,song0000003:10:0,song0000004:30:0\ntie|Beta|20|20|0|20|song0000002,song0000001|song0000001:20:0,song0000002:20:0",
+ "sign": "song0000001:5:0,song0000002:9:1,song0000003:7:0,song0000004:2:0\nOLAK5uy_kAbCdEfGhIjK:9:1,PLabc:4:0,UC0C-w0YjGpqDXGB8IHb662A:3:0\nB-own|Rain|50|45|0|50|song0000005|song0000005:50:0,song0000006:45:0\nold|Gone|5|5|60|70|song0000001,song0000007|song0000001:5:0,song0000007:70:0\np1|Gym 2|30|10|35|20|song0000003,song0000001|song0000001:10:0,song0000002:40:1,song0000003:10:0,song0000004:30:0\ntie|Beta|20|20|0|20|song0000002,song0000001|song0000001:20:0,song0000002:20:0",
  "renamed": {
   "a-own": "B-own"
  }

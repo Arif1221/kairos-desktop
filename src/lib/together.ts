@@ -25,7 +25,12 @@ export type Message =
   | { kind: "skip"; seq: number; from: string; forward: boolean }
   | { kind: "presence"; seq: number; from: string; here: boolean; who?: Person };
 
-const b64 = (b: Uint8Array) => btoa(String.fromCharCode(...b));
+/** In pieces: every byte is an argument of its own, and some 120,000 are more than a call takes. */
+const b64 = (b: Uint8Array) => {
+  let s = "";
+  for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000));
+  return btoa(s);
+};
 const unb64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 const url = (b: Uint8Array) => b64(b).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 const random = (n: number) => crypto.getRandomValues(new Uint8Array(n));

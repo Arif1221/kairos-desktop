@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { time } from "../lib/format";
 import { inTauri } from "../lib/inTauri";
 import { restoreList, useDeleted } from "../player/inStep";
-import { fetchFrom, keepInStep, pair, phonePos, sendTo, stopPairing, tell, unpair, useDevices, useRemote, type Device as Paired, type Phone } from "../player/remote";
+import { fetchFrom, keepInStep, pair, phonePos, sendTo, stopPairing, tell, unpair, useDevices, useRemote, useSteps, type Device as Paired, type Phone } from "../player/remote";
 import { usePlayer } from "../player/store";
 import { Art, Grip } from "./common";
 import { Toggle } from "./controls";
@@ -100,9 +100,11 @@ const ago = (at: number) => { const m = Math.round((Date.now() - at) / 60_000); 
 /** Playlists and likes, kept the same on both or not. */
 function Step({ d, p }: { d: Paired; p?: Phone }) {
   useTick(30_000);
-  const old = !!p && !p.can.includes("sync");
-  return <Toggle title={`Same playlists and likes as ${d.name}`} on={!!d.step} disabled={old} onChange={(on) => keepInStep(d, on)}
-    note={old ? `Update Kairos on ${d.name} for this` : !d.step ? "The first time nothing is removed, only added. After that, a change on one shows on the other." : d.stepAt ? `In step, ${ago(d.stepAt)}` : p ? "Comparing them now" : "As soon as the phone is here"} />;
+  const old = !!p && !p.can.includes("step"), now = useSteps((s) => s[d.room]), failed = !!d.step && !old && now === "failed";
+  const last = d.stepAt ? `The same on both, ${ago(d.stepAt)}` : "";
+  return <><Toggle title={`Same playlists and favourites as ${d.name}`} on={!!d.step} disabled={old} onChange={(on) => keepInStep(d, on)}
+    note={old ? `Update Kairos on ${d.name} for this` : !d.step ? "The first time nothing is removed, only added. After that, a change on one shows on the other." : failed ? `Comparing didn't work, and nothing was removed.${last ? ` Last time: ${ago(d.stepAt!)}.` : ""}` : now === "busy" ? "Comparing them now" : last || (p ? "Comparing them now" : "As soon as the phone is here")} />
+    {failed && p && <button className="btn sm" onClick={() => keepInStep(d, true)}>Try again</button>}</>;
 }
 function Deleted() {
   const lists = useDeleted((s) => s.lists);

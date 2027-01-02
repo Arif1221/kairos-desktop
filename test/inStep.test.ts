@@ -84,7 +84,7 @@ test("old marks are forgotten, and long texts travel in parts", () => {
   assert.deepEqual([p.likes.size, p.lists.get("l")!.songs.size, isLive(p.lists.get("l")!)], [0, 0, false]);
   const text = "é".repeat(400_000), join = joiner();
   const got = inParts(text, "x").map(join);
-  assert.deepEqual([got.length, got[0], got[1], got[2] === text], [3, null, null, true]);
+  assert.deepEqual([got.length, got[0], got.at(-2), got.at(-1) === text], [8, null, null, true]);
   assert.equal(join({ id: "y", i: 1, of: 2, d: "" }), null);
 });
 

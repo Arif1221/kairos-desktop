@@ -2,9 +2,12 @@
 // last time (lib/inStep.ts), so nothing else in the app has to know about it. player/remote.ts carries it over your Wi-Fi.
 
 import { create } from "zustand";
-import { emptyDoc, isLive, KEEP_DELETED, likesOf, merge, notice, prune, readDoc, sign, songsOf, weave, writeDoc, type LibraryDoc, type SharedList } from "../lib/inStep";
+import { emptyDoc, isLive, KEEP_DELETED, keptOf, likesOf, merge, notice, prune, readDoc, sign, songsOf, weave, writeDoc, type Kept, type LibraryDoc, type SharedList } from "../lib/inStep";
 import { autoBackup } from "../library/backup";
-import { useLibrary } from "../library/store";
+import { useLibrary, type SavedItem } from "../library/store";
+import { cutOff } from "../lib/online";
+import { yt } from "../yt/client";
+import { album } from "../yt/music";
 import type { Track } from "../yt/types";
 
 /** Playlists that were deleted here or on the phone, for as long as they can come back. */
@@ -32,6 +35,24 @@ const shared = (t: Track) => /^[\w-]{11}$/.test(t.id); // a file of this PC stay
 const own = (t: Track) => !shared(t);
 const idOf = (t: Track) => t.id;
 
+// ---- artists, albums and online playlists you saved ----
+/** What both devices call it, or null while that isn't known here. */
+const keyOf = (x: SavedItem) => {
+  const id = x.kind === "album" ? x.list ?? (x.id.startsWith("OLAK5uy_") ? x.id : "") : x.id.replace(/^VL/, "");
+  return /^[\w-]{2,80}$/.test(id) && (x.kind !== "artist" || id.startsWith("UC")) ? id : null;
+};
+const toKept = (x: SavedItem): Kept[] => { const id = keyOf(x); return id ? [{ k: x.kind, id, title: x.title, ...(x.subtitle && { sub: x.subtitle }), ...(x.thumb?.startsWith("https://") && { art: x.thumb }) }] : []; };
+const tried = new Set<string>();
+/** Albums saved before this version don't have their list yet. Each page is asked for once, a few at a time. */
+async function fillLists() {
+  const some = useLibrary.getState().saved.filter((x) => x.kind === "album" && !keyOf(x) && !tried.has(x.id)).slice(0, 5);
+  for (const x of cutOff() ? [] : some) {
+    tried.add(x.id);
+    const list = await Promise.race([yt().then((y) => album(y, x.id)).then((a) => a.list, () => undefined), new Promise<undefined>((r) => setTimeout(r, 6000))]);
+    if (list) useLibrary.setState((s) => ({ saved: s.saved.map((o) => (o.kind === "album" && o.id === x.id ? { ...o, list } : o)) }));
+  }
+}
+
 /** One thing at a time: reading, merging and writing don't mix. */
 let turn: Promise<unknown> = Promise.resolve();
 const inTurn = <T,>(f: () => Promise<T>): Promise<T> => {
@@ -45,10 +66,11 @@ async function look(): Promise<LibraryDoc> {
     const kept = await run<string | undefined>("readonly", (s) => s.get("doc"));
     doc = (kept && readDoc(kept, Date.now())) || emptyDoc();
   }
-  const { liked, playlists } = useLibrary.getState(), was = doc;
+  void fillLists().catch(() => undefined); // what it finds is a change, and goes over on its own
+  const { liked, playlists, saved } = useLibrary.getState(), was = doc;
   // A list with only files of this PC would be an empty one on the phone.
   const lists = playlists.filter((p) => was.lists.has(p.id) || !p.tracks.length || p.tracks.some(shared));
-  return (doc = notice(was, liked.filter(shared), lists.map((p) => ({ id: p.id, name: p.name, made: p.created, songs: p.tracks.filter(shared) })), Date.now()));
+  return (doc = notice(was, liked.filter(shared), lists.map((p) => ({ id: p.id, name: p.name, made: p.created, songs: p.tracks.filter(shared) })), Date.now(), saved.flatMap(toKept)));
 }
 async function keep(d: LibraryDoc) {
   doc = d;
@@ -75,9 +97,13 @@ function apply(d: LibraryDoc, renamed: Map<string, string>) {
     ...here.filter((p) => { const l = d.lists.get(p.id); return !l || isLive(l); }).map((p) => { const l = d.lists.get(p.id); return l ? { ...p, name: l.name, tracks: put(p.tracks, songsOf(l)) } : p; }),
     ...fresh.map((l) => ({ id: l.id, name: l.name, tracks: best(songsOf(l)), created: l.made || Date.now() })),
   ];
-  const changed = liked !== s.liked || playlists.length !== s.playlists.length || playlists.some((p, i) => { const q = s.playlists[i]; return p.id !== q.id || p.name !== q.name || p.tracks !== q.tracks; });
-  if (changed) useLibrary.setState({ liked, playlists });
-  return { lists: fresh.length, likes: liked.filter((t) => !before.has(t.id)).length };
+  const kept = new Map(s.saved.flatMap((x) => { const k = keyOf(x); return k ? [[k, x] as const] : []; }));
+  const wanted = keptOf(d).map((k): SavedItem => kept.get(k.id) ?? { kind: k.k, id: k.id, title: k.title, ...(k.sub && { subtitle: k.sub }), ...(k.art && { thumb: k.art }), at: d.kept.get(k.id)!.at, ...(k.k === "album" && { list: k.id }) });
+  const out = weave(s.saved, wanted, (x) => !keyOf(x), (x) => keyOf(x) ?? x.id);
+  const saved = out.length === s.saved.length && out.every((x, i) => x === s.saved[i]) ? s.saved : out;
+  const changed = saved !== s.saved || liked !== s.liked || playlists.length !== s.playlists.length || playlists.some((p, i) => { const q = s.playlists[i]; return p.id !== q.id || p.name !== q.name || p.tracks !== q.tracks; });
+  if (changed) useLibrary.setState({ liked, playlists, saved });
+  return { lists: fresh.length, likes: liked.filter((t) => !before.has(t.id)).length + wanted.filter((x) => !kept.has(keyOf(x)!)).length };
 }
 
 /** This PC's library as text, and a sign to tell it from others. */
@@ -110,7 +136,7 @@ export const restoreList = (id: string) => inTurn(async () => {
 export function onLibrary(f: () => void) {
   let t = 0;
   return useLibrary.subscribe((s, p) => {
-    if (s.liked === p.liked && s.playlists === p.playlists) return;
+    if (s.liked === p.liked && s.playlists === p.playlists && s.saved === p.saved) return;
     clearTimeout(t);
     t = window.setTimeout(f, 3000);
   });

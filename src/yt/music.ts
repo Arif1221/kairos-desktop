@@ -310,6 +310,7 @@ function headerArtists(h: Node): ArtistRef[] {
 }
 
 export async function album(yt: Innertube, id: string): Promise<Collection> {
+  if (id.startsWith("OLAK5uy_")) return { ...(await playlist(yt, id)), kind: "album", list: id }; // it came from your phone, which knows albums by their songs
   const a: Node = await yt.music.getAlbum(id);
   const h = a.header;
   const thumb = pickThumb(h?.thumbnail) ?? pickThumb(a.background);
@@ -326,6 +327,7 @@ export async function album(yt: Innertube, id: string): Promise<Collection> {
     artists,
     thumb,
     description: text(h?.description?.description) || undefined,
+    list: [a.url, ...(h?.buttons ?? []).map((b: Node) => b?.endpoint?.payload?.playlistId)].map((x) => `${x ?? ""}`.match(/OLAK5uy_[\w-]+/)?.[0]).find(Boolean),
     tracks,
     shelves: (a.sections ?? []).map(shelfFrom).filter((s: Shelf | null): s is Shelf => !!s),
   };

@@ -749,7 +749,7 @@ function AboutSettings() {
         <p className="setting-note">Lyrics from LRCLIB, KuGou, NetEase and YouTube Music. Listen together goes through ntfy.sh by Philipp C. Heckel and the ntfy project. Font: Urbanist.</p>
         <div className="tabs"><button className="btn" onClick={() => openRepo("blob/main/CREDITS.md")}>Every recording and licence</button></div>
       </Card>
-      <Card title="Kairos Music" note="Reads YouTube Music anonymously from your own PC. No account and no ads. Your likes, playlists and history stay on this PC, unless you turn on 'Same playlists and likes' for a phone in My devices. Not affiliated with YouTube or Google.">
+      <Card title="Kairos Music" note="Reads YouTube Music anonymously from your own PC. No account and no ads. Your likes, playlists and history stay on this PC, unless you turn on 'Same playlists and favourites' for a phone in My devices. Not affiliated with YouTube or Google.">
         <div className="tabs"><button className="btn" onClick={() => openRepo("tree/main")}>Source code</button></div>
       </Card>
     </>

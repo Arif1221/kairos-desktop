@@ -17,7 +17,7 @@ test("orders count once, in order, and only on the line they were meant for", ()
   assert.equal(say({ do: "next" }, "another line"), null);
   assert.equal(say({ do: "next" }, "w", 1), null);
   assert.deepEqual(say({ do: "volume", to: 7 }), { do: "volume", to: 1 });
-  for (const bad of [{ do: "volume", to: "1" }, { do: "seek" }, { do: "drop", index: 1, id: "../" }, { do: "move", from: -1, to: 0, id: "" }, { do: "repeat", to: "x" }, { do: "sync", id: "a", i: 0, of: 1 }, {}, { do: "at", index: 1.5 }, { do: "add", songs: [{ id: "../x" }] }, { do: "songs", songs: {} }]) assert.equal(say(bad), null);
+  for (const bad of [{ do: "volume", to: "1" }, { do: "seek" }, { do: "drop", index: 1, id: "../" }, { do: "move", from: -1, to: 0, id: "" }, { do: "repeat", to: "x" }, { do: "list", id: "a", i: 0, of: 1 }, {}, { do: "at", index: 1.5 }, { do: "add", songs: [{ id: "../x" }] }, { do: "songs", songs: {} }]) assert.equal(say(bad), null);
   assert.deepEqual(say({ do: "mine", title: "S", art: "javascript:1", on: true }), { do: "mine", title: "S", on: true });
   // The first song is a file of the phone, without an id: the one picked is still the one that plays.
   const list = say({ do: "songs", songs: [{ id: "" }, writeSong(song(1)), writeSong(song(2))], index: 2, pos: 5000 });
@@ -33,7 +33,10 @@ test("old and new versions get along", () => {
   const q = say({ do: "queue", songs: [{ id: "", t: "File", a: "Me" }, writeSong(song(1)), 7], from: 2 });
   assert.deepEqual(q?.do === "queue" && q.songs.map((s) => [s.id, s.title]), [["", "File"], [song(1).id, "S1"]]);
   assert.deepEqual(say({ do: "sync", off: true }), { do: "sync", off: true });
-  assert.deepEqual(say({ do: "sync", id: "a", i: 0, of: 1, d: "{}" }), { do: "sync", piece: { id: "a", i: 0, of: 1, d: "{}" } });
+  assert.deepEqual(say({ do: "sync", id: "a", i: 0, of: 1, d: "{}" }), { do: "sync", word: { id: "a", i: 0, of: 1, d: "{}" } });
+  assert.deepEqual(say({ do: "sync", same: "x" }), { do: "sync", word: { same: "x" } });
+  assert.deepEqual(say({ do: "sync", sorry: true }), { do: "sync", word: { sorry: true } });
+  assert.deepEqual(say({ do: "sync", later: 1 }), { do: "?" }); // a newer one's word doesn't end the line
 });
 
 test("the phone gets the songs around the one that plays", () => {

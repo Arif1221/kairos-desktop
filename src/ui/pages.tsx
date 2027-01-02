@@ -466,7 +466,7 @@ export function LocalFiles() {
 
 /** Saves an album, online playlist or artist to your Library (the heart on its page). */
 function SaveButton({ item }: { item: Omit<SavedItem, "at"> }) {
-  const saved = useLibrary((s) => s.saved.some((x) => x.kind === item.kind && x.id === item.id));
+  const saved = useLibrary((s) => s.isSaved(item));
   const toggle = useLibrary((s) => s.toggleSaved);
   const label = item.kind === "artist" ? (saved ? "Following" : "Follow") : saved ? "Saved" : "Save";
   return (
@@ -515,7 +515,7 @@ export function Collection({ kind, id }: { kind: "album" | "playlist"; id: strin
       >
         <PlayButtons tracks={c.tracks} />
         <DownloadButton tracks={c.tracks} />
-        <SaveButton item={{ kind, id, title: c.title, subtitle: c.artists.map((a) => a.name).join(", ") || c.subtitle, thumb: c.thumb }} />
+        <SaveButton item={{ kind, id, title: c.title, subtitle: c.artists.map((a) => a.name).join(", ") || c.subtitle, thumb: c.thumb, ...(c.list && { list: c.list }) }} />
         <button
           className="icon-btn"
           title="Copy to your playlists"
